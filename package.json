@@ -1,10 +1,11 @@
 {
   "name": "vaadpro",
-  "version": "2.14.100",
+  "version": "2.14.101",
   "description": "VaadPro — SaaS לניהול ועד בית",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "postinstall": "node -e \"try{require('./scripts/patch-baileys.js').applyBaileysPatch()}catch(e){console.log('patch-baileys skipped: '+e.message)}\"",
     "test": "npm run check:syntax && npm run check:guide && npm run test:match && npm run test:split && npm run test:money && npm run test:contract && npm run test:render",
     "check:syntax": "node scripts/check-syntax.js",
     "check:guide": "node scripts/check-guide-coverage.js",

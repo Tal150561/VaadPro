@@ -17,6 +17,7 @@ const { loadServer, enrichTenants, portalCurrent, readSource, makeRunner } = req
 
 const S = loadServer();
 const t = makeRunner('server→page contract');
+const __waRuns = []; const await_ = fn => { __waRuns.push(__waRuns.length ? __waRuns[__waRuns.length - 1].then(fn) : Promise.resolve().then(fn)); };
 const TS = '2026-07-15T10:00:00.000Z';
 const bank = (amt, payer) => 'bank_import_' + TS + '_' + amt + '_payer_' + (payer || 'x');
 
@@ -357,4 +358,144 @@ t.eq('receipt (lastBankSyncImport) includes alreadyImported',
   t.eq('route is read-only (no saveTenantData in handler)', /saveTenantData|writeFileSync/.test(body), false);
 }
 
-process.exit(t.done() ? 1 : 0);
+// ════════════════════════════════════════════════════════════════
+// v2.14.101 — WhatsApp 405: Platform patch + one reconnect chain + stop after
+// repeated 405 (1.12.2026: Tal's building logged `closed — code=405` every 1–2s,
+// no QR; the page showed 0 tenants because data loaded only on 'ready').
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.101 — WhatsApp 405 (platform patch + reconnect loop)');
+  const { extractFunctions: XF, runInSandbox: RS } = require('./test-lib');
+  const srv = readSource('server.js');
+  const PB = require('./patch-baileys.js');
+
+  // 1. the patch, on a copy of Baileys 6.7.24's getUserAgent / getWebInfo
+  const vc6 = [
+    "const getUserAgent = (config) => {",
+    "    return {",
+    "        appVersion: { primary: config.version[0] },",
+    "        platform: proto.ClientPayload.UserAgent.Platform.WEB,",
+    "        releaseChannel: proto.ClientPayload.UserAgent.ReleaseChannel.RELEASE,",
+    "    };",
+    "};",
+    "const getWebInfo = (config) => {",
+    "    let webSubPlatform = proto.ClientPayload.WebInfo.WebSubPlatform.WEB_BROWSER;",
+    "    return { webSubPlatform };",
+    "};", ""].join('\n');
+  const r1 = PB.patchPlatformSource(vc6);
+  t.eq('patch: 6.7.24 getUserAgent → MACOS', [r1.status, r1.src.includes('UserAgent.Platform.MACOS'), r1.src.includes('UserAgent.Platform.WEB')], ['patched', true, false]);
+  t.eq('patch: WEB_BROWSER (webSubPlatform) untouched', r1.src.includes('WebSubPlatform.WEB_BROWSER'), true);
+  t.eq('patch: only that one line differs', vc6.split('\n').filter((l, i) => l !== r1.src.split('\n')[i]).length, 1);
+  t.eq('patch: idempotent (second run = already, same text)', [PB.patchPlatformSource(r1.src).status, PB.patchPlatformSource(r1.src).src === r1.src], ['already', true]);
+  const vc7 = vc6.replace('platform: proto.ClientPayload.UserAgent.Platform.WEB,', "platform: config.browser[1].toLocaleLowerCase().includes('android')\n            ? proto.ClientPayload.UserAgent.Platform.ANDROID\n            : proto.ClientPayload.UserAgent.Platform.WEB,");
+  const r7 = PB.patchPlatformSource(vc7);
+  t.eq('patch: 7.x ternary form → MACOS, ANDROID kept', [r7.status, r7.src.includes('Platform.ANDROID'), /Platform\.WEB\b/.test(r7.src)], ['patched', true, false]);
+  t.eq('patch: unknown file / no getUserAgent / not a string → notfound, unchanged', [PB.patchPlatformSource('const x = 1;').status, PB.patchPlatformSource('const getUserAgent = () => {\n return {};\n};').status, PB.patchPlatformSource(null).status], ['notfound', 'notfound', 'notfound']);
+  // applyBaileysPatch on disk (temp dir), never throws
+  {
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-pb-'));
+    const f = path.join(dir, 'node_modules', '@whiskeysockets', 'baileys', 'lib', 'Utils');
+    fs.mkdirSync(f, { recursive: true });
+    fs.writeFileSync(path.join(f, 'validate-connection.js'), vc6);
+    const logs = [];
+    const a = PB.applyBaileysPatch({ dir, log: m => logs.push(m) });
+    const b = PB.applyBaileysPatch({ dir, log: m => logs.push(m) });
+    t.eq('applyBaileysPatch: patched then already; file on disk has MACOS', [a.status, b.status, fs.readFileSync(path.join(f, 'validate-connection.js'), 'utf8').includes('Platform.MACOS')], ['patched', 'already', true]);
+    t.eq('applyBaileysPatch: no Baileys installed → missing, no throw', PB.applyBaileysPatch({ dir: path.join(dir, 'nothing'), log: () => {} }).status, 'missing');
+    t.eq('applyBaileysPatch: logs one line per run', logs.length, 2);
+  }
+  // wiring: patch runs BEFORE Baileys is required; postinstall tolerant
+  t.eq('server.js: applyBaileysPatch() before require(@whiskeysockets/baileys), inside try',
+    [srv.indexOf("require('./scripts/patch-baileys').applyBaileysPatch()") > 0, srv.indexOf("require('./scripts/patch-baileys').applyBaileysPatch()") < srv.indexOf("} = require('@whiskeysockets/baileys');"), /try \{ BAILEYS_PATCH = require\('\.\/scripts\/patch-baileys'\)/.test(srv)], [true, true, true]);
+  const pkg = JSON.parse(readSource('package.json'));
+  t.eq('package.json: postinstall runs the patch inside try (a missing file never breaks npm install)', [/patch-baileys/.test(pkg.scripts.postinstall || ''), /try\{/.test(pkg.scripts.postinstall || '')], [true, true]);
+
+  // 2. pure decision
+  const D = RS(XF(srv, ['waRejectDecision']) + 'module.exports={D:waRejectDecision};', { WA_REJECT_MAX: 3 }).D;
+  t.eq('waRejectDecision: 405 ×1, ×2 → retry; ×3 → stop', [D(405, 0).action, D(405, 1).action, D(405, 2).action, D(405, 2).rejectCount], ['retry', 'retry', 'stop-rejected', 3]);
+  t.eq('waRejectDecision: another code resets the count', [D(428, 2).action, D(428, 2).rejectCount, D(0, 5).rejectCount], ['retry', 0, 0]);
+  t.eq('WA_REJECT_MAX = 3', /const WA_REJECT_MAX = 3;/.test(srv), true);
+
+  // 3. initWa EXECUTED with a fake Baileys socket + fake timers
+  function harness() {
+    const timers = []; let nextId = 1;
+    const env = {
+      WA_MODE: 'server', deletedTenants: new Set(), waClients: {}, WA_SESSIONS_DIR: '/x',
+      path: require('path'), fs: { existsSync: () => true, mkdirSync() {}, rmSync() {} },
+      pinoLogger: {}, QR_MAX_REFRESHES: 4, QR_IDLE_TIMEOUT_MS: 90000, WA_REJECT_MAX: 3,
+      DisconnectReason: { loggedOut: 401 },
+      Boom: class Boom { constructor(code) { this.output = { statusCode: code }; } },
+      qrcode: { toDataURL: async q => 'data:' + q },
+      loadUsers: () => [], saveUsers() {}, restartWa() {}, closeIdleQr() {},
+      useMultiFileAuthState: async () => ({ state: {}, saveCreds() {} }),
+      fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
+      sockets: [],
+      makeWASocket() { const h = {}; const s = { ev: { on(e, f) { h[e] = f; } }, emit: (e, u) => h[e] && h[e](u), user: { id: '972500000000:1@s' } }; env.sockets.push(s); return s; },
+      setTimeout(fn, ms) { const id = nextId++; timers.push({ id, fn, ms }); return id; },
+      clearTimeout(id) { const i = timers.findIndex(x => x.id === id); if (i >= 0) timers.splice(i, 1); },
+      Date, Map, Set, Promise, console: { log() {}, error() {}, warn() {} }
+    };
+    const code = XF(srv, ['getWa', 'stopQrWatch', 'scheduleWaReconnect', 'waRejectDecision', 'initWa']) + 'module.exports={initWa, getWa};';
+    const M = RS(code, env);
+    return { env, M, timers, fire: async () => { const tt = timers.splice(0); for (const x of tt) await x.fn(); await new Promise(r => setImmediate(r)); } };
+  }
+  const flush = () => new Promise(r => setImmediate(r));
+  {
+    const H = harness();
+    await_(async () => {
+      await H.M.initWa('b1');
+      const wa = H.M.getWa('b1');
+      t.eq('initWa: one socket, initPending cleared once the socket exists', [H.env.sockets.length, wa.initPending], [1, false]);
+      // close 405 → ONE reconnect timer (5s)
+      wa.client = H.env.sockets[0];
+      await H.env.sockets[0].emit('connection.update', { connection: 'close', lastDisconnect: { error: new H.env.Boom(405) } });
+      t.eq('405 #1 → one reconnect timer of 5s, not stopped', [H.timers.length, H.timers[0] && H.timers[0].ms, wa.connectError || null, wa.rejectCount], [1, 5000, null, 1]);
+      // a click / boot reconnect while the timer is pending must not start a 2nd chain
+      await H.M.initWa('b1');
+      t.eq('initWa during a pending reconnect supersedes it (still ONE chain: 2 sockets total, 0 timers)', [H.env.sockets.length, H.timers.length], [2, 0]);
+      await H.env.sockets[1].emit('connection.update', { connection: 'close', lastDisconnect: { error: new H.env.Boom(405) } });
+      t.eq('405 #2 → one timer', [H.timers.length, wa.rejectCount], [1, 2]);
+      await H.fire();
+      t.eq('timer fires → socket #3', H.env.sockets.length, 3);
+      await H.env.sockets[2].emit('connection.update', { connection: 'close', lastDisconnect: { error: new H.env.Boom(405) } });
+      t.eq('405 #3 → STOP: no timer, connectError rejected, status disconnected', [H.timers.length, wa.connectError, wa.status], [0, 'rejected', 'disconnected']);
+    });
+  }
+  {
+    const H = harness();
+    await_(async () => {
+      const p1 = H.M.initWa('b2'); const p2 = H.M.initWa('b2'); await p1; await p2;
+      t.eq('two initWa calls at once → ONE socket (initPending guard)', H.env.sockets.length, 1);
+      const wa = H.M.getWa('b2'); wa.rejectCount = 2;
+      await H.env.sockets[0].emit('connection.update', { qr: 'Q' });
+      t.eq('a QR resets the 405 count + error', [wa.rejectCount, wa.connectError, wa.status], [0, null, 'qr']);
+      wa.rejectCount = 2; wa.connectError = 'rejected';
+      await H.env.sockets[0].emit('connection.update', { connection: 'open' });
+      t.eq('open resets the 405 count + error', [wa.rejectCount, wa.connectError, wa.status], [0, null, 'ready']);
+    });
+  }
+  {
+    const H = harness();
+    await_(async () => {
+      await H.M.initWa('b3'); const wa = H.M.getWa('b3');
+      await H.env.sockets[0].emit('connection.update', { connection: 'close', lastDisconnect: { error: new H.env.Boom(428) } });
+      await H.env.sockets[0].emit('connection.update', { connection: 'close', lastDisconnect: { error: new H.env.Boom(428) } });
+      t.eq('network drop (428) twice → still ONE pending timer, never stopped', [H.timers.length, wa.connectError || null], [1, null]);
+      const H2 = harness(); H2.M.getWa('b4').initPending = Date.now() - 61000;
+      await H2.M.initWa('b4');
+      t.eq('a start older than 60s is treated as hung → a new start runs', H2.env.sockets.length, 1);
+    });
+  }
+  // routes
+  const st = (srv.match(/app\.get\('\/api\/status'[\s\S]*?\n\}\);/) || [''])[0];
+  t.eq('/api/status ships connectError', /connectError:\s+wa\.connectError \|\| null/.test(st), true);
+  const wi = (srv.match(/app\.post\('\/api\/wa\/init'[\s\S]*?\n\}\);/) || [''])[0];
+  t.eq('/api/wa/init: no start while one is pending; a click clears the stop state', [/!\(wa\.initPending && Date\.now\(\) - wa\.initPending < 60000\) && !wa\.reconnectTimer/.test(wi), /wa\.rejectCount = 0; wa\.connectError = null;/.test(wi)], [true, true]);
+  const rbw2 = (srv.match(/function resetBuildingWa\(tenantId\)[\s\S]*?\n\}/) || [''])[0];
+  t.eq('resetBuildingWa: cancels the pending reconnect + clears the stop state', [/clearTimeout\(wa\.reconnectTimer\)/.test(rbw2), /wa\.connectError = null/.test(rbw2)], [true, true]);
+  const iw = XF(srv, ['initWa']);
+  t.eq('initWa: no raw setTimeout(() => initWa(...)) left in the close handler', /setTimeout\(\(\) => initWa\(tenantId\), 5000\)/.test(iw), false);
+}
+
+Promise.all(__waRuns).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

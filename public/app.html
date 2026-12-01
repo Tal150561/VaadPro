@@ -2021,7 +2021,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.100';
+const HTML_VERSION = '2.14.101';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -3209,6 +3209,10 @@ async function checkStatus() {
       if(c) c.innerHTML='<div class="qr-loading" style="font-size:13px;text-align:center;color:var(--text2);">⏱ הברקוד פג תוקף<br><button onclick="handleConnClick()" style="margin-top:8px;background:var(--accent);color:#fff;border:none;border-radius:6px;padding:6px 14px;cursor:pointer;">ברקוד חדש</button></div>';
       _lastQrTime = null;
     }
+    // v2.14.101 — the building's data loads on the FIRST status answer, whatever the
+    // WhatsApp state. It used to wait for 'ready': with WhatsApp down (1.12.2026, 405)
+    // the whole app showed 0 tenants / empty tables although the data was intact.
+    if(!_dataLoadedOnce){ _dataLoadedOnce=true; await loadData(); fillForm(); render(); }
     if(s.status==='ready'){
       closeQR();
       _waDisconnectedSince = null;
@@ -3221,7 +3225,6 @@ async function checkStatus() {
       // OVERWROTE whatever the user was typing in the message-template textarea
       // (the "chip appears then vanishes / text reverts" bug). A module-level flag
       // survives the data reassignment, so fillForm runs exactly once.
-      if(!_dataLoadedOnce){ _dataLoadedOnce=true; await loadData(); fillForm(); render(); }
     }
     // ניהול banner ניתוק
     _waResetPending = !!s.resetPending;
@@ -3230,6 +3233,8 @@ async function checkStatus() {
       // reset יזום (שדרוג מנוע WhatsApp) → הצג מיד, בלי המתנה של 5 דקות
       if (_waResetPending) {
         showWaBanner(true, '🔄 עדכנו את מנוע ה-WhatsApp — יש להתחבר מחדש: לחץ "חיבור מחדש" וסרוק ברקוד');
+      } else if (waConnectErrorText(s)) {
+        showWaBanner(true, waConnectErrorText(s)); // v2.14.101 — no 5-minute wait: WhatsApp refused us
       } else {
         const minsSince = (Date.now() - _waDisconnectedSince) / 60000;
         if (minsSince >= 5) {
@@ -3253,6 +3258,13 @@ async function checkStatus() {
     if (_checkTimeoutId) { clearTimeout(_checkTimeoutId); _checkTimeoutId = null; }
     updateConnBadge({status:'disconnected'});
   }
+}
+
+// v2.14.101 — server /api/status.connectError → one user-facing line ('' = no error).
+// 'rejected' = WhatsApp answered 405 several times in a row and the server stopped retrying.
+function waConnectErrorText(st) {
+  if (st && st.connectError === 'rejected') return '❌ WhatsApp דחה את החיבור (שגיאה 405). לחצו "חיבור מחדש" כדי לנסות שוב; אם זה חוזר — פנו לתמיכה.';
+  return '';
 }
 
 function showWaBanner(show, msg) {
@@ -3302,8 +3314,9 @@ function handleConnClick() {
         fetch(API+'/status').then(function(r){ return r.json(); }).then(function(st){
           if(st.qrDataUrl){ clearInterval(poll); showQR(st.qrDataUrl); }
           else if(st.status==='ready'){ clearInterval(poll); closeQR(); }
+          else if(waConnectErrorText(st)){ clearInterval(poll); document.getElementById('qrContainer').innerHTML='<div class="qr-loading" style="font-size:14px;line-height:1.6;">'+esc(waConnectErrorText(st))+'</div>'; }
           else if(attempts >= 30){ clearInterval(poll); document.getElementById('qrContainer').innerHTML='<div class="qr-loading">❌ לא הצליח – נסה שוב</div>'; }
-        }).catch(function(){ clearInterval(poll); });
+        }).catch(function(){ clearInterval(poll); document.getElementById('qrContainer').innerHTML='<div class="qr-loading">❌ שגיאת חיבור לשרת – נסה שוב</div>'; });
       }, 1000);
     })
     .catch(function(){
@@ -3332,6 +3345,7 @@ async function bannerReconnect(forceReset) {
       fetch(API+'/status').then(function(res){ return res.json(); }).then(function(st){
         if(st.qrDataUrl){ clearInterval(poll); showQR(st.qrDataUrl); if(btn){btn.disabled=false;btn.textContent='חיבור מחדש';} }
         else if(st.status==='ready'){ clearInterval(poll); closeQR(); if(btn){btn.disabled=false;btn.textContent='חיבור מחדש';} }
+        else if(waConnectErrorText(st)){ clearInterval(poll); document.getElementById('qrContainer').innerHTML='<div class="qr-loading" style="font-size:14px;line-height:1.6;">'+esc(waConnectErrorText(st))+'</div>'; if(btn){btn.disabled=false;btn.textContent='חיבור מחדש';} }
         else if(attempts >= 30){ clearInterval(poll); document.getElementById('qrContainer').innerHTML='<div class="qr-loading">❌ לא הצליח – נסה שוב</div>'; if(btn){btn.disabled=false;btn.textContent='חיבור מחדש';} }
       }).catch(function(){ clearInterval(poll); if(btn){btn.disabled=false;btn.textContent='חיבור מחדש';} });
     }, 1000);

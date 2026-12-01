@@ -4898,7 +4898,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
 {
   const appX = readSource('public/app.html'), gdX = readSource('public/vaadpro-guide.js'), pkgX = JSON.parse(readSource('package.json'));
   t.section('v2.14.100 — month-close status bar');
-  t.eq('HTML_VERSION === package.json (2.14.100)', [appX.includes("const HTML_VERSION = '" + pkgX.version + "';"), pkgX.version], [true, '2.14.100']);
+  t.eq('HTML_VERSION === package.json', appX.includes("const HTML_VERSION = '" + pkgX.version + "';"), true);   // v2.14.101: version literal dropped on purpose
   t.eq('card #monthCloseCard / #monthCloseBar is the FIRST card of the payments tab, hidden by default',
     /id="tab-payments">\s*<!--[\s\S]*?-->\s*<div class="card" id="monthCloseCard" style="display:none;">\s*<div class="card-body" id="monthCloseBar"[^>]*><\/div>\s*<\/div>\s*<div class="card">\s*<!-- v2\.14\.81/.test(appX), true);
   const escSrc = extractFunctions(appX, ['esc']);
@@ -4944,6 +4944,96 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guide: status-bar box (auto / catch-up / manual / before tracking / open / warning / history / 🧹 🧨)',
     [gdX.includes('id="vpg-month-close-bar"'), gdX.includes('אוטומטית (סגירת השלמה)'), gdX.includes('"ידנית"'), gdX.includes('נסגר (לפני תיעוד)'), gdX.includes('פתוח — ייסגר אוטומטית'), gdX.includes('עוד לא נסגר'), gdX.includes('החודשים הקודמים'), gdX.includes('מוחקים גם את היסטוריית הסגירות')],
     [true, true, true, true, true, true, true, true]);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.101 — WhatsApp 405: data loads without WhatsApp; a clear error instead
+// of an endless "⏳ מפעיל ווטסאפ..." (Tal, 1.12.2026: 0 tenants on the dashboard).
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.101 — WhatsApp refused (405): data still loads, error shown');
+  // microtask-only waits: a macrotask wait would let an unrelated older test's stray
+  // rejection surface before the suite exits.
+  const __micro = async n => { for (let k = 0; k < n; k++) await null; };
+  const appW = readSource('public/app.html');
+  const gdW = readSource('public/vaadpro-guide.js');
+  const escW = extractFunctions(appW, ['esc']);
+  const W = runInSandbox(extractFunctions(appW, ['waConnectErrorText']) + 'module.exports={W:waConnectErrorText};').W;
+  t.eq('waConnectErrorText: rejected → Hebrew line with 405 + "חיבור מחדש"', [W({ connectError: 'rejected' }).includes('405'), W({ connectError: 'rejected' }).includes('חיבור מחדש')], [true, true]);
+  t.eq('waConnectErrorText: no error / other / null → empty', [W({}), W({ connectError: null }), W({ connectError: 'x' }), W(null)], ['', '', '', '']);
+
+  // checkStatus EXECUTED: status disconnected (+ rejected) → data loads ONCE, banner at once
+  function runCheck(statuses) {
+    const calls = { load: 0, fill: 0, render: 0, banner: [] };
+    const els = {};
+    const el = id => els[id] || (els[id] = { style: {}, textContent: '', innerHTML: '', className: '', classList: { add() {}, remove() {} } });
+    let i = 0;
+    const env = {
+      API: '/api', data: {}, setTimeout: () => 1, clearTimeout() {},
+      fetch: async () => ({ json: async () => statuses[Math.min(i++, statuses.length - 1)] }),
+      document: { getElementById: el },
+      loadData: async () => { calls.load++; }, fillForm() { calls.fill++; }, render() { calls.render++; },
+      updateConnBadge() {}, showQR() {}, closeQR() {}, showDeliveryBanner() {},
+      showWaBanner(show, msg) { calls.banner.push(show ? msg : false); }
+    };
+    const vars = 'var _waDisconnectedSince = null, _checkTimeoutId = null, _lastQrTime = null, _waResetPending = false; var _dataLoadedOnce = false;\n';
+    const M = runInSandbox(vars + extractFunctions(appW, ['waConnectErrorText', 'checkStatus']) + 'module.exports={C:checkStatus};', env);
+    return { calls, run: async n => { for (let k = 0; k < n; k++) await M.C(); } };
+  }
+  const R1 = runCheck([{ status: 'disconnected', connectError: 'rejected' }]);
+  global.__crRuns = global.__crRuns || [];
+  global.__crRuns.push(R1.run(3).then(() => {
+    t.eq('checkStatus: WhatsApp DISCONNECTED → data loads once (fillForm + render), not on every poll', [R1.calls.load, R1.calls.fill, R1.calls.render], [1, 1, 1]);
+    t.eq('checkStatus: rejected → banner shown at once with the 405 text (no 5-minute wait)', R1.calls.banner.some(m => typeof m === 'string' && m.includes('405')), true);
+  }));
+  const R2 = runCheck([{ status: 'ready', phoneConnected: '0500' }]);
+  global.__crRuns.push(R2.run(2).then(() => {
+    t.eq('checkStatus: ready → still loads once (unchanged behaviour)', R2.calls.load, 1);
+  }));
+  const R3 = runCheck([{ status: 'qr', qrDataUrl: 'data:x' }]);
+  global.__crRuns.push(R3.run(1).then(() => {
+    t.eq('checkStatus: QR showing → data already loaded', R3.calls.load, 1);
+  }));
+  const csW = extractFunctions(appW, ['checkStatus']);
+  t.eq('checkStatus: the boot load is NOT inside the ready branch', csW.indexOf('if(!_dataLoadedOnce)') < csW.indexOf("if(s.status==='ready')"), true);
+
+  // handleConnClick EXECUTED: server answers rejected → message, poll stopped
+  {
+    const els = {};
+    const el = id => els[id] || (els[id] = { textContent: '', innerHTML: '', classList: { add() {}, remove() {} } });
+    el('connText').textContent = 'לחץ לחיבור';
+    let intervalFn = null, cleared = false;
+    const env = {
+      API: '/api', document: { getElementById: el },
+      fetch: url => Promise.resolve({ json: () => Promise.resolve(url.endsWith('/wa/init') ? { ok: true, status: 'disconnected', qrDataUrl: null } : { status: 'disconnected', qrDataUrl: null, connectError: 'rejected' }) }),
+      setInterval(fn) { intervalFn = fn; return 7; }, clearInterval() { cleared = true; },
+      showQR() {}, closeQR() {}
+    };
+    const M = runInSandbox(escW + extractFunctions(appW, ['waConnectErrorText', 'handleConnClick']) + 'module.exports={H:handleConnClick};', env);
+    M.H();
+    global.__crRuns.push(__micro(30).then(() => { intervalFn(); return __micro(30); }).then(() => {
+      t.eq('handleConnClick: rejected → poll stopped + the 405 message replaces "מפעיל ווטסאפ"', [cleared, els.qrContainer.innerHTML.includes('405'), els.qrContainer.innerHTML.includes('מפעיל')], [true, true, false]);
+    }));
+  }
+  {
+    // a network error during the poll no longer leaves the spinner forever
+    const els = {};
+    const el = id => els[id] || (els[id] = { textContent: '', innerHTML: '', classList: { add() {}, remove() {} } });
+    el('connText').textContent = 'לחץ לחיבור';
+    let intervalFn = null;
+    const env = {
+      API: '/api', document: { getElementById: el },
+      fetch: url => url.endsWith('/wa/init') ? Promise.resolve({ json: () => Promise.resolve({ ok: true, status: 'disconnected' }) }) : Promise.reject(new Error('net')),
+      setInterval(fn) { intervalFn = fn; return 7; }, clearInterval() {}, showQR() {}, closeQR() {}
+    };
+    const M = runInSandbox(escW + extractFunctions(appW, ['waConnectErrorText', 'handleConnClick']) + 'module.exports={H:handleConnClick};', env);
+    M.H();
+    global.__crRuns.push(__micro(30).then(() => { intervalFn(); return __micro(30); }).then(() => {
+      t.eq('handleConnClick: network error in the poll → error text, not the spinner', [els.qrContainer.innerHTML.includes('שגיאת חיבור'), els.qrContainer.innerHTML.includes('מפעיל')], [true, false]);
+    }));
+  }
+  t.eq('bannerReconnect also stops on rejected', /waConnectErrorText\(st\)/.test(extractFunctions(appW, ['bannerReconnect'])), true);
+  t.eq('guide: WhatsApp refused box (vpg-wa-405)', [gdW.includes('id="vpg-wa-405"'), gdW.includes('405')], [true, true]);
 }
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

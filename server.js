@@ -49,6 +49,13 @@ const jwt       = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const multer = require('multer');
 const XLSX   = require('xlsx');
+// v2.14.101 — MUST run BEFORE require('@whiskeysockets/baileys'): WhatsApp rejects a
+// companion that identifies as Platform.WEB (405 before any QR, and an already-linked
+// session cannot log in). Patches node_modules to Platform.MACOS — idempotent, never
+// throws (see scripts/patch-baileys.js; also run by npm postinstall).
+let BAILEYS_PATCH = { status: 'not-run' };
+try { BAILEYS_PATCH = require('./scripts/patch-baileys').applyBaileysPatch(); }
+catch (e) { console.log('[baileys-patch] not loaded: ' + e.message); }
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
 const qrcode    = require('qrcode');
@@ -593,6 +600,38 @@ const pinoLogger = require('pino')({ level: 'silent' });
 const QR_MAX_REFRESHES = 4;        // עד 4 QR-ים (~1.5 דק') ואז סוגרים
 const QR_IDLE_TIMEOUT_MS = 90000;  // או 90ש' ללא סריקה — מה שמגיע קודם
 
+// ── Connection-refused guard (v2.14.101) ────────────────────────
+// 1.12.2026: WhatsApp answered 405 on every connect; the close handler re-inited
+// every 5s FOREVER and each "חיבור" click / poll started ANOTHER chain (log showed
+// a 405 every 1–2s). Now: ONE pending reconnect per building (scheduleWaReconnect),
+// initWa refuses to run twice at once (wa.initPending), and after WA_REJECT_MAX
+// consecutive 405s (no QR, no open in between) the building stops and reports
+// connectError 'rejected' to the page instead of looping.
+const WA_REJECT_MAX = 3;
+
+/**
+ * Schedule the ONE reconnect of a building (replaces a pending one).
+ * @param {string} tenantId
+ * @param {number} ms
+ */
+function scheduleWaReconnect(tenantId, ms) {
+  const wa = getWa(tenantId);
+  if (wa.reconnectTimer) clearTimeout(wa.reconnectTimer);
+  wa.reconnectTimer = setTimeout(() => { wa.reconnectTimer = null; initWa(tenantId); }, ms);
+}
+
+/**
+ * Pure: what to do when a socket closes BEFORE/AFTER a QR, by status code.
+ * @param {number} statusCode
+ * @param {number} rejectCount - consecutive 405s so far (before this one)
+ * @returns {{action:'stop-rejected'|'retry', rejectCount:number}}
+ */
+function waRejectDecision(statusCode, rejectCount) {
+  if (statusCode !== 405) return { action: 'retry', rejectCount: 0 };
+  const n = (rejectCount || 0) + 1;
+  return { action: n >= WA_REJECT_MAX ? 'stop-rejected' : 'retry', rejectCount: n };
+}
+
 // ── WhatsApp delivery-tracking + self-heal (v2.14.47) ────────────
 // getMessage lets Baileys re-encrypt & resend a message when the recipient's
 // device asks for a retry (the "Waiting for this message" case) — that needs a
@@ -688,6 +727,10 @@ function resetBuildingWa(tenantId) {
   wa.phone  = null;
   wa.qrData = null;
   wa.qrCount = 0;
+  // v2.14.101 — a reset is a fresh start: drop a pending reconnect of the old loop
+  // (it would re-init before the 8s re-clean below) and the 405 stop state.
+  if (wa.reconnectTimer) { clearTimeout(wa.reconnectTimer); wa.reconnectTimer = null; }
+  wa.rejectCount = 0; wa.connectError = null;
   wa.resetPending = true; // UI: show reconnect banner immediately
   try { if (fs.existsSync(sessionDir)) fs.rmSync(sessionDir, { recursive: true, force: true }); } catch(e) {}
   // logout() is async and may rewrite creds AFTER the rmSync above — re-clean.
@@ -776,6 +819,12 @@ async function initWa(tenantId) {
     return;
   }
   const wa = getWa(tenantId);
+  // v2.14.101 — one chain per building: a second call while a socket is being
+  // built (or already exists) is a no-op; a pending reconnect is superseded.
+  // (a start older than 60s is treated as hung — e.g. a version fetch that never answered)
+  if (wa.initPending && Date.now() - wa.initPending < 60000) { console.log(`[WA:${tenantId}] init skipped — already starting`); return; }
+  if (wa.reconnectTimer) { clearTimeout(wa.reconnectTimer); wa.reconnectTimer = null; }
+  wa.initPending = Date.now();
   const sessionDir = path.join(WA_SESSIONS_DIR, tenantId);
   if (!fs.existsSync(sessionDir)) fs.mkdirSync(sessionDir, { recursive: true });
 
@@ -804,11 +853,13 @@ async function initWa(tenantId) {
     });
 
     wa.client = sock;
+    wa.initPending = false;
 
     sock.ev.on('connection.update', async (update) => {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
+        wa.rejectCount = 0; wa.connectError = null; // v2.14.101 — WhatsApp accepted us
         wa.status = 'qr';
         wa.qrData = await qrcode.toDataURL(qr);
         wa.qrCount = (wa.qrCount || 0) + 1;
@@ -824,6 +875,7 @@ async function initWa(tenantId) {
       }
 
       if (connection === 'open') {
+        wa.rejectCount = 0; wa.connectError = null; // v2.14.101
         wa.status = 'ready';
         wa.qrData = null;
         stopQrWatch(wa);
@@ -868,9 +920,17 @@ async function initWa(tenantId) {
           wa.status = 'disconnected';
           // Do NOT auto-restart — user must click "Connect WhatsApp" again
         } else {
-          // Network/timeout disconnect — auto reconnect
+          // v2.14.101 — repeated 405 = WhatsApp refuses this client: stop, tell the page.
+          const dec = waRejectDecision(statusCode, wa.rejectCount);
+          wa.rejectCount = dec.rejectCount;
+          if (dec.action === 'stop-rejected') {
+            wa.connectError = 'rejected';
+            console.log(`[WA:${tenantId}] WhatsApp refused the connection ${dec.rejectCount}× (405) — stopped; user must click again`);
+            return;
+          }
+          // Network/timeout disconnect — auto reconnect (ONE pending timer per building)
           console.log(`[WA:${tenantId}] reconnecting in 5s...`);
-          setTimeout(() => initWa(tenantId), 5000);
+          scheduleWaReconnect(tenantId, 5000);
         }
       }
     });
@@ -894,6 +954,7 @@ async function initWa(tenantId) {
 
   } catch(e) {
     console.error(`[WA:${tenantId}] init error:`, e.message);
+    wa.initPending = false;
     wa.status = 'disconnected';
     wa.client = null;
     setTimeout(() => restartWa(tenantId, 'init: '+e.message), 8000);
@@ -1810,6 +1871,7 @@ app.get('/api/status', authMiddleware, (req, res) => {
     phoneConnected:  wa.phone,
     resetPending:    !!wa.resetPending, // true after a reset → UI shows banner immediately
     deliverySuspect: !!wa.deliverySuspect, // v2.14.47 — sends undelivered → UI shows amber banner
+    connectError:    wa.connectError || null, // v2.14.101 — 'rejected' = WhatsApp answered 405 repeatedly
     effectiveMonth:  getEffectiveMonth(d.config),
     currentAutoMonth: getEffectiveMonth(d.config)
   });
@@ -2974,8 +3036,9 @@ app.post('/api/wa/init', authMiddleware, (req, res) => {
   console.log(`[wa/init] mode=${WA_MODE} tenantId=${tenantId} status=${wa.status}`);
 
   if (WA_MODE === 'server') {
-    if (!wa.client && !wa.restarting && wa.status !== 'qr') {
+    if (!wa.client && !wa.restarting && wa.status !== 'qr' && !(wa.initPending && Date.now() - wa.initPending < 60000) && !wa.reconnectTimer) {
       console.log(`[wa/init] starting Baileys for ${tenantId}`);
+      wa.rejectCount = 0; wa.connectError = null; // a user click = a fresh try
       initWa(tenantId);
     }
     const outStatus = wa.restarting ? 'reconnecting'
