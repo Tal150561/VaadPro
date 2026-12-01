@@ -2165,20 +2165,22 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   if (cStart < 0 || cEnd < 0) { console.error('  ❌ v2.14.59 markers moved (SECTION_SUBS / sectionStoreKey) — fix, do NOT delete'); process.exit(1); }
   const consts59 = app59.slice(cStart, cEnd);
   const fns59 = extractFunctions(app59, ['sectionStoreKey', 'sectionLastSub', 'switchSection', 'applySectionLocks', 'switchTab']);
+  // v2.14.103: trendsAliasSub is declared between the constants and sectionStoreKey → it is inside consts59.
 
   function makeDom() {
     const mkCls = () => { const set = new Set(); return { add: c => set.add(c), remove: c => set.delete(c), contains: c => set.has(c),
       toggle: (c, on) => { if (on === undefined) on = !set.has(c); on ? set.add(c) : set.delete(c); return on; } }; };
     const panels = {}, btns = [];
-    ['reports', 'trends'].forEach(g => ['collection', 'expenses'].forEach(sub => {
-      panels['section-' + g + '-' + sub] = { style: { display: sub === 'expenses' ? 'none' : '' } };
+    // v2.14.103 (on purpose): ONE group "reports" with 4 subs — the old "trends" group is gone.
+    [['reports', ['collection', 'trends-collection', 'expenses', 'trends-expenses']]].forEach(([g, subs]) => subs.forEach(sub => {
+      panels['section-' + g + '-' + sub] = { style: { display: sub === 'collection' ? '' : 'none' } };
       const b = { g, sub, lock: null, classList: mkCls(),
         getAttribute: a => a === 'data-section-group' ? g : a === 'data-section-sub' ? sub : null,
         insertAdjacentHTML: function () { const self = this; self.lock = { remove: () => { self.lock = null; } }; },
         querySelector: function (sel) { return sel === '.lock-icon' ? this.lock : null; } };
       btns.push(b);
     }));
-    ['tab-reports', 'tab-trends', 'tab-payments'].forEach(id => { panels[id] = { classList: mkCls(), style: {} }; });
+    ['tab-reports', 'tab-payments'].forEach(id => { panels[id] = { classList: mkCls(), style: {} }; });
     const document = {
       getElementById: id => panels[id] || null,
       querySelectorAll: sel => sel === '[data-section-group]' ? btns : [],
@@ -2189,19 +2191,19 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   function load(planFeatures, stored) {
     const dom = makeDom();
     const store = Object.assign({}, stored || {});
-    const modals = [];
+    const modals = [], entered = [];
     const ctx = {
       document: dom.document,
       sessionStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
       currentTenantId: () => 'B1',
       planHasFeature: f => planFeatures === 'all' || planFeatures.includes(f),
       showPlanUpgradeModal: p => modals.push(p),
-      trendRenderSaved: () => {}, switchSubTab: () => {}, tsInit: () => {}, shareInitMsg: () => {},
+      trendRenderSaved: () => { entered.push('trendRenderSaved'); }, ctOnEnter: () => { entered.push('ctOnEnter'); }, switchSubTab: () => {}, tsInit: () => {}, shareInitMsg: () => {},
       loadBankSyncStatus: () => {}, blRenderTenantGrid: () => {}, blRenderHistory: () => {}, mtgLoad: () => {},
       setTimeout: () => {}, setInterval: () => 0, clearInterval: () => {}, window: {}
     };
-    const fns = runInSandbox(consts59 + fns59 + '\nmodule.exports={switchSection,sectionLastSub,applySectionLocks,switchTab};', ctx);
-    return Object.assign({ fns, modals, store }, dom);
+    const fns = runInSandbox(consts59 + fns59 + '\nmodule.exports={switchSection,sectionLastSub,applySectionLocks,switchTab,trendsAliasSub};', ctx);
+    return Object.assign({ fns, modals, store, entered }, dom);
   }
   const BASIC = ['tenants','payments','whatsapp','maintenance','bulletin','collectionReports'];
   const ADV   = ['tenants','payments','whatsapp','maintenance','bulletin','email','collectionReports','reports','trends'];
@@ -2215,7 +2217,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     t.eq('collection panel hidden', vis(d, 'reports', 'collection'), false);
     t.eq('expenses button active', d.btn('reports', 'expenses').classList.contains('active'), true);
     t.eq('collection button not active', d.btn('reports', 'collection').classList.contains('active'), false);
-    t.eq('trends group untouched', vis(d, 'trends', 'collection'), true);
+    t.eq('trends sub-tabs stay hidden', [vis(d, 'reports', 'trends-collection'), vis(d, 'reports', 'trends-expenses')], [false, false]);
     t.eq('choice remembered per building', d.store['vaad_section_reports_B1'], 'expenses');
     d.fns.switchSection('reports', 'bogus');
     t.eq('unknown sub → default (collection)', vis(d, 'reports', 'collection'), true);
@@ -2234,7 +2236,8 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     d.fns.applySectionLocks();
     t.eq('Basic: expenses button locked 🔒', !!d.btn('reports', 'expenses').lock && d.btn('reports', 'expenses').classList.contains('plan-locked'), true);
     t.eq('Basic: collection button NOT locked', !!d.btn('reports', 'collection').lock, false);
-    t.eq('Basic: trends/collection locked (Advanced)', !!d.btn('trends', 'collection').lock, true);
+    t.eq('Basic: trends-collection locked (Advanced) — v2.14.103 sub-tab of reports', !!d.btn('reports', 'trends-collection').lock, true);
+    t.eq('Basic: trends-expenses locked (Advanced)', !!d.btn('reports', 'trends-expenses').lock, true);
     const a = load(ADV); a.fns.applySectionLocks();
     t.eq('Advanced: no sub-section locked', a.btns.some(b => b.lock), false);
   }
@@ -2256,20 +2259,22 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     t.eq('Basic: reports tab active', d.panels['tab-reports'].classList.contains('active'), true);
     t.eq('Basic: lands on collection', vis(d, 'reports', 'collection'), true);
     d.fns.switchTab('trends');
-    t.eq('Basic: trends blocked → modal "Advanced"', d.modals, ['Advanced']);
-    t.eq('Basic: trends tab not activated', d.panels['tab-trends'].classList.contains('active'), false);
-    const a = load(ADV, { vaad_section_trends_B1: 'expenses' });
+    t.eq('Basic: trends (alias) blocked → modal "Advanced"', d.modals, ['Advanced']);
+    { const f = load(BASIC); f.fns.switchTab('trends');
+      t.eq('Basic: alias activates no tab and no sub-section', [f.panels['tab-reports'].classList.contains('active'), Object.keys(f.store).length], [false, 0]); }
+    // v2.14.103 (on purpose): the remembered trends sub now lives in the reports key
+    const a = load(ADV, { vaad_section_reports_B1: 'trends-expenses' });
     a.fns.switchTab('trends');
-    t.eq('Advanced: trends opens on remembered expenses', vis(a, 'trends', 'expenses'), true);
+    t.eq('Advanced: trends alias opens the remembered expense trends', vis(a, 'reports', 'trends-expenses'), true);
     a.fns.switchTab('reports', 'expenses');
     t.eq('switchTab(name, sub) deep-link works', vis(a, 'reports', 'expenses'), true);
   }
 
   t.section('v2.14.59 — wiring, server plans, guide');
-  t.eq('tab label is now "📊 דוחות"', app59.includes(`onclick="switchTab('reports')">📊 דוחות</button>`), true);
+  t.eq('tab label is now "📊 דוחות ומגמות" (v2.14.103)', app59.includes(`onclick="switchTab('reports')">📊 דוחות ומגמות</button>`), true);
   t.eq('old tab label gone', app59.includes('📊 דוחות הוצאות</button>'), false);
-  t.eq('sub-tab buttons have no inline onclick', /data-section-group="[a-z]+" data-section-sub="[a-z]+"[^>]*onclick/.test(app59), false);
-  t.eq('4 sub-tab buttons present', (app59.match(/data-section-group="(reports|trends)"/g) || []).length, 4);
+  t.eq('sub-tab buttons have no inline onclick', /data-section-group="[a-z]+" data-section-sub="[a-z-]+"[^>]*onclick/.test(app59), false);
+  t.eq('4 sub-tab buttons present (all in reports)', [(app59.match(/data-section-group="reports"/g) || []).length, (app59.match(/data-section-group="trends"/g) || []).length], [4, 0]);
   t.eq('switchSubTab (property) unchanged', /function switchSubTab\(sub\) \{\s*\/\/ sub = 'maintenance' \| 'tickets'\s*const btnMap = \{ maintenance: 'subMnt', tickets: 'subTkt' \};/.test(app59), true);
   t.eq('switchTab gates reports on collectionReports', app59.includes("tabFeatureMap = { reports:'collectionReports'"), true);
   t.eq('applyPlanUI gates reports on collectionReports', app59.includes("'reports':  'collectionReports'"), true);
@@ -2279,7 +2284,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.eq('server: basic does NOT have reports', /basic:\s*\{[^}]*'reports'/.test(srv59), false);
   t.eq('server: basic does NOT have trends', /basic:\s*\{[^}]*'trends'/.test(srv59), false);
   t.eq('server: advanced has collectionReports+reports+trends', /advanced:\s*\{[^}]*'collectionReports','reports','trends'/.test(srv59), true);
-  t.eq('guide: reports title is "טאב דוחות"', gd59.includes("title: 'טאב דוחות',"), true);
+  t.eq('guide: reports title is "טאב דוחות ומגמות" (v2.14.103)', gd59.includes("title: 'טאב דוחות ומגמות',"), true);
   t.eq('guide: anchor reports-collection', gd59.includes('id="vpg-a-reports-collection"'), true);
   t.eq('guide: anchor reports-expenses', gd59.includes('id="vpg-a-reports-expenses"'), true);
   t.eq('guide: anchor trends-collection', gd59.includes('id="vpg-a-trends-collection"'), true);
@@ -2287,6 +2292,116 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.eq('guide: Basic/Advanced split explained', gd59.includes('זמין מחבילת Basic') && gd59.includes('זמין מחבילת Advanced'), true);
   t.eq('every ?-anchor used in app.html exists in guide',
     (app59.match(/showHelp\('(?:reports|trends)#([a-z-]+)'\)/g) || []).map(x => x.match(/#([a-z-]+)/)[1]).every(a => gd59.includes('id="vpg-a-' + a + '"')), true);
+
+  // ════════════════════════════════════════════════════════════════
+  // v2.14.103 — "ניתוח מגמות" moved into "📊 דוחות ומגמות" as sub-tabs (Tal, 1.12.2026):
+  // order 💰 דוחות גבייה · 📈 מגמות גבייה · 🧾 דוחות הוצאות · 📉 מגמות הוצאות;
+  // Basic → trends 🔒 + upgrade modal; switchTab('trends') = alias; guide = one chapter.
+  // EXECUTES switchSection / switchTab / trendsAliasSub / sectionLastSub / applySectionLocks.
+  // ════════════════════════════════════════════════════════════════
+  t.section('v2.14.103 — sub-tab bar: order, labels, top tab');
+  {
+    const bar = app59.slice(app59.indexOf('<div class="sub-tab-bar"', app59.indexOf('id="tab-reports"')), app59.indexOf('id="section-reports-collection"'));
+    const subs = [...bar.matchAll(/data-section-sub="([a-z-]+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2].trim()]);
+    t.eq('4 sub-tabs in Tal\'s order with their labels', subs, [
+      ['collection', '💰 דוחות גבייה'], ['trends-collection', '📈 מגמות גבייה'],
+      ['expenses', '🧾 דוחות הוצאות'], ['trends-expenses', '📉 מגמות הוצאות']]);
+    t.eq('only the first sub-tab starts active', (bar.match(/class="tab-btn active"/g) || []).length, 1);
+    t.eq('mobile: the 4-button bar wraps (does not widen the page — found in the browser check)', /<div class="sub-tab-bar" style="display:flex;flex-wrap:wrap;min-width:0;/.test(bar), true);
+    t.eq('empty saved lists name the sub-tab, not the old path', [app59.includes('הפיקו דוח בתת-הטאב "💰 דוחות גבייה"'), (app59.match(/שמור דוח בתת-הטאב "🧾 דוחות הוצאות"/g) || []).length], [true, 2]);
+    const top = app59.slice(app59.indexOf('<div class="tabs">'), app59.indexOf('<main>'));
+    t.eq('top bar: "📊 דוחות ומגמות" present, "ניתוח מגמות" gone', [top.includes('📊 דוחות ומגמות'), top.includes('ניתוח מגמות'), top.includes("switchTab('trends')")], [true, false, false]);
+    t.eq('top bar: 8 main tabs', (top.match(/class="tab-btn[^"]*" [^>]*onclick="switchTab\(/g) || []).length, 8);
+  }
+
+  t.section('v2.14.103 — panels live inside #tab-reports, in the bar order');
+  {
+    const html = app59.replace(/<script\b[\s\S]*?<\/script>/g, '');
+    const r0 = html.indexOf('id="tab-reports"'), r1 = html.indexOf('<!-- TAB SETTINGS -->');
+    const ids = ['section-reports-collection', 'section-reports-trends-collection', 'section-reports-expenses', 'section-reports-trends-expenses'];
+    const at = ids.map(id => html.indexOf('id="' + id + '"'));
+    t.eq('all 4 panels inside the reports tab', at.every(x => x > r0 && x < r1), true);
+    t.eq('panel DOM order = bar order', at.slice().sort((a, b) => a - b), at);
+    t.eq('trends panels hidden at load', ['section-reports-trends-collection', 'section-reports-trends-expenses'].map(id => new RegExp('id="' + id + '" style="display:none;"').test(html)), [true, true]);
+    t.eq('no #tab-trends / old section ids left', [html.includes('id="tab-trends"'), html.includes('id="section-trends-collection"'), html.includes('id="section-trends-expenses"')], [false, false, false]);
+    const open = i => html.lastIndexOf('<div', i);
+    const tc = html.slice(open(at[1]), open(at[2])), te = html.slice(open(at[3]), html.indexOf('<!-- /section-reports-trends-expenses -->'));
+    t.eq('collection-trends controls inside their panel', ['ctFrom', 'ctTo', 'ctAccount', 'ctChart', 'ctSavedList', 'ctCompare'].every(id => tc.includes('id="' + id + '"')), true);
+    t.eq('expense-trends controls inside their panel', ['trendSavedList', 'trendCompareCard', 'trendBase', 'trendTableBody', 'trendTimelineCanvas'].every(id => te.includes('id="' + id + '"')), true);
+    t.eq('balanced <div> in each trends panel', [tc, te].map(x => (x.match(/<div\b/g) || []).length === (x.match(/<\/div>/g) || []).length), [true, true]);
+    t.eq('trends panels may shrink on mobile (grid items)', /#section-reports-trends-collection[^{]*,#section-reports-trends-expenses\{min-width:0;\}/.test(app59), true);
+    t.eq('? on the chart → guide reports#trends-collection', app59.includes(`showHelp('reports#trends-collection')`), true);
+  }
+
+  t.section('v2.14.103 — switchSection runs each sub-tab\'s entry hook');
+  {
+    const d = load(ADV);
+    d.fns.switchSection('reports', 'trends-collection');
+    t.eq('trends-collection visible, the others hidden', ['collection', 'trends-collection', 'expenses', 'trends-expenses'].map(s => vis(d, 'reports', s)), [false, true, false, false]);
+    t.eq('trends-collection button active', d.btn('reports', 'trends-collection').classList.contains('active'), true);
+    t.eq('→ ctOnEnter (live chart + saved list)', d.entered, ['ctOnEnter']);
+    d.fns.switchSection('reports', 'trends-expenses');
+    t.eq('trends-expenses → trendRenderSaved (was: entering the old trends tab)', d.entered, ['ctOnEnter', 'trendRenderSaved']);
+    t.eq('remembered as reports sub', d.store['vaad_section_reports_B1'], 'trends-expenses');
+    d.fns.switchSection('reports', 'collection'); d.fns.switchSection('reports', 'expenses');
+    t.eq('reports sub-tabs do not call the trends hooks', d.entered, ['ctOnEnter', 'trendRenderSaved']);
+    t.eq('old group "trends" is not a section any more', (d.fns.switchSection('trends', 'collection'), vis(d, 'reports', 'expenses')), true);
+  }
+
+  t.section('v2.14.103 — Basic: trends 🔒 + upgrade modal (as before)');
+  {
+    const d = load(BASIC);
+    d.fns.switchTab('reports');
+    d.fns.switchSection('reports', 'trends-collection');
+    d.fns.switchSection('reports', 'trends-expenses');
+    t.eq('both trends sub-tabs → modal "Advanced"', d.modals, ['Advanced', 'Advanced']);
+    t.eq('collection report stays on screen, trends hidden', [vis(d, 'reports', 'collection'), vis(d, 'reports', 'trends-collection'), vis(d, 'reports', 'trends-expenses')], [true, false, false]);
+    t.eq('no trends hook ran', d.entered, []);
+    d.fns.applySectionLocks();
+    t.eq('locks: only collection is open', ['collection', 'trends-collection', 'expenses', 'trends-expenses'].map(s => !!d.btn('reports', s).lock), [false, true, true, true]);
+    t.eq('downgraded with a remembered trends sub → collection', load(BASIC, { vaad_section_reports_B1: 'trends-collection' }).fns.sectionLastSub('reports'), 'collection');
+    t.eq('Advanced: remembered trends sub restored', load(ADV, { vaad_section_reports_B1: 'trends-collection' }).fns.sectionLastSub('reports'), 'trends-collection');
+    t.eq('pre-2.14.103 stored "expenses" still valid', load(ADV, { vaad_section_reports_B1: 'expenses' }).fns.sectionLastSub('reports'), 'expenses');
+  }
+
+  t.section('v2.14.103 — every old link to "trends" opens the matching sub-tab');
+  {
+    const cases = [
+      [['trends'], {}, 'trends-collection'],
+      [['trends', 'collection'], {}, 'trends-collection'],
+      [['trends', 'expenses'], {}, 'trends-expenses'],
+      [['trends', 'trends-expenses'], {}, 'trends-expenses'],
+      [['trends'], { vaad_section_reports_B1: 'trends-expenses' }, 'trends-expenses'],
+      [['trends'], { vaad_section_reports_B1: 'expenses' }, 'trends-collection'],
+      [['trends', 'bogus'], {}, 'trends-collection']
+    ];
+    cases.forEach(([args, st, want]) => {
+      const d = load(ADV, st); d.fns.switchTab.apply(null, args);
+      t.eq(`switchTab(${args.map(a => "'" + a + "'").join(', ')})${Object.keys(st).length ? ' [last=' + Object.values(st)[0] + ']' : ''} → ${want}`,
+        [d.panels['tab-reports'].classList.contains('active'), vis(d, 'reports', want), d.modals.length], [true, true, 0]);
+    });
+    const d = load(ADV); d.fns.switchTab('trends', 'expenses');
+    t.eq('alias runs the sub-tab hook', d.entered, ['trendRenderSaved']);
+    t.eq('trendsAliasSub pure mapping', ['collection', 'expenses', 'trends-collection', 'trends-expenses'].map(x => load(ADV).fns.trendsAliasSub(x)), ['trends-collection', 'trends-expenses', 'trends-collection', 'trends-expenses']);
+    t.eq('switchTab no longer maps "trends" as a plan-gated tab', /tabFeatureMap = \{[^}]*trends/.test(app59), false);
+    t.eq('applyPlanUI: no "trends" tab entry', /'trends':\s*'trends'/.test(app59), false);
+  }
+
+  t.section('v2.14.103 — guide: one chapter');
+  {
+    const alias = (gd59.match(/var\s+ALIAS\s*=\s*\{([\s\S]*?)\}\s*;/) || [])[1] || '';
+    t.eq('ALIAS trends → reports (old ? buttons / showHelp(\'trends#…\'))', /trends:\s*'reports'/.test(alias), true);
+    t.eq('no separate "trends" chapter', /id:\s*'trends'/.test(gd59), false);
+    t.eq('GROUPS without "trends"', /ids:\s*\[[^\]]*'trends'/.test(gd59), false);
+    const sec = gd59.slice(gd59.indexOf("id: 'reports', tab: 'reports'"), gd59.indexOf("id: 'bulletin'"));
+    const h = ['reports-collection', 'trends-collection', 'reports-expenses', 'trends-expenses'].map(a => sec.indexOf('id="vpg-a-' + a + '"'));
+    t.eq('4 anchors in the chapter, in the tab order', [h.every(x => x > 0), h.slice().sort((a, b) => a - b).join() === h.join()], [true, true]);
+    t.eq('path line names the 4 parts', sec.includes('ארבעה חלקים: דוחות גבייה | מגמות גבייה | דוחות הוצאות | מגמות הוצאות'), true);
+    t.eq('plan per sub-tab (Basic / Advanced 🔒)', ['<b>📈 מגמות גבייה</b><span>זמין מחבילת Advanced. בחבילת Basic מסומן 🔒.', '<b>📉 מגמות הוצאות</b><span>זמין מחבילת Advanced. בחבילת Basic מסומן 🔒.'].every(x => sec.includes(x)), true);
+    t.eq('"where did ניתוח מגמות go" box', sec.includes('id="vpg-reports-trends-merged"') && sec.includes('אין טאב נפרד'), true);
+    t.eq('trends content kept (chart, saved, compare, expense compare, export)', ['<h4>📈 מגמת גבייה חודשית</h4>', '<h4>⚖️ השוואה בין שני דוחות</h4>', '<h4>ניתוח השוואתי</h4>', '📊 ייצא דוח מלא'].every(x => sec.includes(x)), true);
+    t.eq('no instruction points to the old tab', (gd59.match(/ניתוח מגמות ←|בטאב 'ניתוח מגמות'|בטאב "ניתוח מגמות"/g) || []).length + (app59.match(/ניתוח מגמות ←|בטאב 'ניתוח מגמות'|בטאב "ניתוח מגמות"/g) || []).length, 0);
+  }
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -2752,7 +2867,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     depth++;
   }
   t.section('v2.14.65 — tab panels are not nested');
-  t.eq('all 9 tab panels found', panels.length, 9);
+  t.eq('all 8 tab panels found (v2.14.103: no #tab-trends)', panels.length, 8);
   panels.forEach(([id, dp]) => t.eq(id + ' is top-level (depth 0)', dp, 0));
   t.eq('<div> balance of the whole page markup', depth, 0);
   const a = html.indexOf('/section-reports-expenses'), b = html.indexOf('id="tab-settings"');
@@ -2867,7 +2982,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   })());
   global.__crRuns = (global.__crRuns || []).concat(runs67);
   t.section('v2.14.67 — wiring, CONSUME, guide');
-  t.eq('trends/collection entry hook', app67.includes("if (group === 'trends' && sub === 'collection' && typeof ctOnEnter === 'function') ctOnEnter();"), true);
+  t.eq('trends-collection entry hook (v2.14.103: reports sub-tab)', app67.includes("if (group === 'reports' && sub === 'trends-collection' && typeof ctOnEnter === 'function') ctOnEnter();"), true);
   t.eq('placeholder gone', app67.includes('ניתוח מגמות הגבייה נמצא בבנייה'), false);
   t.eq('controls present', ['id="ctFrom"', 'id="ctTo"', 'id="ctAccount"', 'id="ctChart"', 'id="ctSavedList"', 'id="ctCompareBtn"', 'id="ctCompare"', 'id="crSaveBtn"'].every(x => app67.includes(x)), true);
   t.eq('backup download asks ?full=1', app67.includes("const r = await fetch(API + '/data?full=1');") && app67.indexOf("/data?full=1") < app67.indexOf("link.download = 'vaad-backup-'"), true);
@@ -5223,7 +5338,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('rptMsgStep is not hidden', /<div id="rptMsgStep">/.test(reg), true); }
   t.eq('template: save / default buttons + state', [pos('rptTplSaveBtn') > 0, reg.includes('rptResetTemplate()'), pos('rptTplState') > 0, reg.includes('onInput="rptTplOnInput()"')], [true, true, true, true]);
   t.eq('balanced <div> in the section', (reg.match(/<div\b/g) || []).length, (reg.match(/<\/div>/g) || []).length);
-  t.eq('mobile: the expense section may shrink (table scrolls, page does not widen)', appX.includes('#section-reports-expenses{min-width:0;}'), true);
+  t.eq('mobile: the expense section may shrink (table scrolls, page does not widen)', /#section-reports-expenses[,{][^}]*\{min-width:0;\}/.test(appX), true);
   t.eq('section enter → rptOnEnter', appX.includes("if (group === 'reports' && sub === 'expenses' && typeof rptOnEnter === 'function') rptOnEnter();"), true);
   t.eq('boot fillForm → rptOnEnter (saved template + reports after data loads)', /function fillForm\(\) \{\n\s*if \(typeof rptOnEnter === 'function'\)/.test(appX), true);
   t.eq('trendRenderSaved refreshes the selector', /function trendRenderSaved\(\) \{\n\s*trendLoadReports\(\);\n\s*if \(typeof rptFillSavedSelect === 'function'\)/.test(appX), true);

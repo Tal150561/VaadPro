@@ -158,7 +158,7 @@
   .rpt-step{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-bottom:14px;}
   .rpt-step-title{font-size:0.82rem;font-weight:700;color:var(--text2);margin-bottom:10px;display:flex;align-items:center;gap:6px;}
   /* v2.14.102 — expense report: saved-report source, date info, source note, no-expenses hint */
-  #section-reports-expenses{min-width:0;}   /* grid item: let the expense table scroll inside .table-wrap on mobile instead of widening the page */
+  #section-reports-expenses,#section-reports-trends-collection,#section-reports-trends-expenses{min-width:0;}   /* grid item: let the expense table scroll inside .table-wrap on mobile instead of widening the page */
   .rpt-saved-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:0.82rem;color:var(--text2);}
   .rpt-saved-row select{max-width:380px;}
   .rpt-date-info{font-size:0.78rem;color:var(--text2);margin-top:8px;line-height:1.6;}
@@ -567,8 +567,7 @@ function vpLogout() {
   <div class="tabs">
     <button class="tab-btn active" id="tabBtnTenants" onclick="switchTab('tenants')">👥 דיירים <span class="tbadge green" id="tbT">0</span></button>
     <button class="tab-btn" onclick="switchTab('payments')">💳 תשלומים <span class="tbadge" id="tbP">0</span></button>
-    <button class="tab-btn" onclick="switchTab('reports')">📊 דוחות</button>
-    <button class="tab-btn" onclick="switchTab('trends')">📈 ניתוח מגמות</button>
+    <button class="tab-btn" onclick="switchTab('reports')">📊 דוחות ומגמות</button>
     <button class="tab-btn" onclick="switchTab('bulletin')">📣 הודעות ועד הבית</button>
     <button class="tab-btn" onclick="switchTab('settings')">⚙️ הגדרות</button>
     <button class="tab-btn" onclick="switchTab('property')">🏢 ניהול נכס <span class="tbadge red" id="tbProperty" style="display:none">0</span></button>
@@ -836,10 +835,13 @@ function vpLogout() {
   <!-- TAB REPORTS -->
   <div class="tab-panel" id="tab-reports">
 
-    <!-- v2.14.59 sub-tab bar (switchSection — NOT switchSubTab, which is property-only) -->
-    <div class="sub-tab-bar" style="display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:18px;">
+    <!-- v2.14.59 sub-tab bar (switchSection — NOT switchSubTab, which is property-only).
+         v2.14.103: 4 sub-tabs — the old "ניתוח מגמות" tab lives here now (Tal, 1.12.2026). -->
+    <div class="sub-tab-bar" style="display:flex;flex-wrap:wrap;min-width:0;gap:6px;border-bottom:1px solid var(--border);margin-bottom:18px;">
       <button id="subRptCollection" class="tab-btn active" data-section-group="reports" data-section-sub="collection" style="font-size:0.84rem;padding:7px 16px;">💰 דוחות גבייה</button>
+      <button id="subRptCollectionTrends" class="tab-btn" data-section-group="reports" data-section-sub="trends-collection" style="font-size:0.84rem;padding:7px 16px;">📈 מגמות גבייה</button>
       <button id="subRptExpenses" class="tab-btn" data-section-group="reports" data-section-sub="expenses" style="font-size:0.84rem;padding:7px 16px;">🧾 דוחות הוצאות</button>
+      <button id="subRptExpenseTrends" class="tab-btn" data-section-group="reports" data-section-sub="trends-expenses" style="font-size:0.84rem;padding:7px 16px;">📉 מגמות הוצאות</button>
     </div>
 
     <!-- collection reports sub-panel (Basic+) — v2.14.60. Numbers come ONLY from
@@ -859,6 +861,35 @@ function vpLogout() {
         </div>
       </div>
       <div id="crOutput"></div>
+    </div>
+
+    <!-- 📈 collection trends sub-panel (Advanced+) — v2.14.67; moved from the old "ניתוח מגמות" tab in v2.14.103. Every number comes from the server:
+         /api/collection-trend (live series), /api/collection-reports (saved snapshots),
+         /api/collection-reports-compare (deltas). The page only formats and charts. -->
+    <div id="section-reports-trends-collection" style="display:none;">
+      <div class="card">
+        <div class="card-header">📈 מגמת גבייה חודשית <button class="help-btn" onclick="showHelp('reports#trends-collection')">?</button></div>
+        <div class="card-body">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+            <div><label style="font-size:0.78rem;color:var(--text2);display:block;">מחודש</label><input type="month" id="ctFrom"></div>
+            <div><label style="font-size:0.78rem;color:var(--text2);display:block;">עד חודש</label><input type="month" id="ctTo"></div>
+            <div style="min-width:160px;"><label style="font-size:0.78rem;color:var(--text2);display:block;">חשבון</label><select id="ctAccount"><option value="all">כל החשבונות</option></select></div>
+            <button class="btn btn-green btn-sm" id="ctRunBtn">📈 הצג</button>
+            <div style="display:flex;gap:4px;">
+              <button class="btn btn-secondary btn-sm" id="ctViewMoney">₪</button>
+              <button class="btn btn-secondary btn-sm" id="ctViewPct">%</button>
+            </div>
+          </div>
+          <div id="ctStatus" style="font-size:0.82rem;color:var(--text2);margin-top:8px;"></div>
+          <div style="position:relative;height:280px;margin-top:10px;"><canvas id="ctChart"></canvas></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px;">
+        <div class="card-header">💾 דוחות גבייה שמורים <span id="ctSavedCount" style="font-size:0.78rem;color:var(--text2);font-weight:400;"></span>
+          <div class="spacer"></div><button class="btn btn-secondary btn-sm" id="ctCompareBtn" disabled>⚖️ השווה בין 2 שנבחרו</button></div>
+        <div id="ctSavedList"><div class="card-body" style="color:var(--text2);font-size:0.85rem;">טוען...</div></div>
+      </div>
+      <div id="ctCompare"></div>
     </div>
 
     <!-- expense reports sub-panel (Advanced+) — pre-v2.14.59 content, unchanged -->
@@ -978,6 +1009,84 @@ function vpLogout() {
     </div>
 
     </div><!-- /section-reports-expenses -->
+
+    <!-- 📉 expense trends sub-panel (Advanced+) — moved from the old "ניתוח מגמות" tab in v2.14.103 -->
+    <div id="section-reports-trends-expenses" style="display:none;">
+
+    <div class="card">
+      <div class="card-header" style="cursor:pointer;user-select:none;" onclick="toggleSection('trendSaved')">📋 דוחות שמורים<div class="spacer"></div><span id="trendReportCount" style="font-size:0.8rem;color:var(--text2);"></span><span id="trendSavedIcon" style="margin-right:10px;font-size:0.8rem;color:var(--text3);">▶ הרחב</span></div>
+      <div id="trendSavedBody" style="display:none;">
+      <div class="card-body">
+        <div id="trendSavedList"><div class="empty"><div class="empty-icon">📊</div><div>עוד אין דוחות שמורים — שמור דוח בתת-הטאב "🧾 דוחות הוצאות"</div></div></div>
+      </div>
+      </div>
+    </div>
+
+    <div class="card" id="trendCompareCard" style="display:none;">
+      <div class="card-header">📈 ניתוח השוואתי</div>
+      <div class="card-body">
+
+        <div class="trend-controls">
+          <div>
+            <label>תקופת בסיס</label>
+            <select id="trendBase" onchange="trendUpdate()"></select>
+          </div>
+          <div>
+            <label>תקופה להשוואה</label>
+            <select id="trendCompare" onchange="trendUpdate()"></select>
+          </div>
+          <div>
+            <label>רזולוציה</label>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button class="trend-period-btn active" id="tpMonth" onclick="trendSetRes('month',this)">חודשי</button>
+              <button class="trend-period-btn" id="tpQuarter" onclick="trendSetRes('quarter',this)">רבעוני</button>
+              <button class="trend-period-btn" id="tpYear" onclick="trendSetRes('year',this)">שנתי</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:8px;">
+            <button class="btn btn-secondary btn-sm" onclick="trendExportExcel()">📥 ייצא לאקסל</button>
+            <button class="btn btn-secondary btn-sm" onclick="trendExportHTML()">📊 ייצא דוח מלא</button>
+            <label style="display:flex;align-items:center;gap:5px;font-size:0.78rem;color:var(--text2);cursor:pointer;white-space:nowrap;" title="הוסף פירוט שורות מתקפל לדוח שנשלח למקבל">
+              <input type="checkbox" id="trendExportDetail" checked style="width:14px;height:14px;accent-color:var(--accent);"> פירוט שורות בדוח
+            </label>
+          </div>
+        </div>
+
+        <div id="trendAlerts"></div>
+
+        <div class="table-wrap">
+          <table class="trend-table">
+            <thead>
+              <tr>
+                <th>קטגוריה</th>
+                <th id="thBase">בסיס</th>
+                <th id="thCompare">השוואה</th>
+                <th>שינוי ₪</th>
+                <th>שינוי %</th>
+                <th>מגמה</th>
+              </tr>
+            </thead>
+            <tbody id="trendTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="trend-canvas-wrap">
+          <canvas id="trendChartCanvas"></canvas>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="card" id="trendTimelineCard" style="display:none;">
+      <div class="card-header">📉 מגמה לאורך זמן — כל הדוחות</div>
+      <div class="card-body">
+        <div class="trend-canvas-wrap" style="height:260px;">
+          <canvas id="trendTimelineCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    </div><!-- /section-reports-trends-expenses -->
 
   </div>
 
@@ -1329,123 +1438,6 @@ function vpLogout() {
         <div id="validateCollectionResult" style="margin-top:10px;"></div>
       </div>
     </div>
-
-  </div>
-
-  <!-- TAB TRENDS -->
-  <div class="tab-panel" id="tab-trends">
-
-    <!-- v2.14.59 sub-tab bar -->
-    <div class="sub-tab-bar" style="display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:18px;">
-      <button id="subTrdCollection" class="tab-btn active" data-section-group="trends" data-section-sub="collection" style="font-size:0.84rem;padding:7px 16px;">💰 מגמות גבייה</button>
-      <button id="subTrdExpenses" class="tab-btn" data-section-group="trends" data-section-sub="expenses" style="font-size:0.84rem;padding:7px 16px;">🧾 מגמות הוצאות</button>
-    </div>
-
-    <!-- v2.14.67 — collection trends (Advanced). Every number comes from the server:
-         /api/collection-trend (live series), /api/collection-reports (saved snapshots),
-         /api/collection-reports-compare (deltas). The page only formats and charts. -->
-    <div id="section-trends-collection">
-      <div class="card">
-        <div class="card-header">📈 מגמת גבייה חודשית <button class="help-btn" onclick="showHelp('trends#trends-collection')">?</button></div>
-        <div class="card-body">
-          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-            <div><label style="font-size:0.78rem;color:var(--text2);display:block;">מחודש</label><input type="month" id="ctFrom"></div>
-            <div><label style="font-size:0.78rem;color:var(--text2);display:block;">עד חודש</label><input type="month" id="ctTo"></div>
-            <div style="min-width:160px;"><label style="font-size:0.78rem;color:var(--text2);display:block;">חשבון</label><select id="ctAccount"><option value="all">כל החשבונות</option></select></div>
-            <button class="btn btn-green btn-sm" id="ctRunBtn">📈 הצג</button>
-            <div style="display:flex;gap:4px;">
-              <button class="btn btn-secondary btn-sm" id="ctViewMoney">₪</button>
-              <button class="btn btn-secondary btn-sm" id="ctViewPct">%</button>
-            </div>
-          </div>
-          <div id="ctStatus" style="font-size:0.82rem;color:var(--text2);margin-top:8px;"></div>
-          <div style="position:relative;height:280px;margin-top:10px;"><canvas id="ctChart"></canvas></div>
-        </div>
-      </div>
-      <div class="card" style="margin-top:14px;">
-        <div class="card-header">💾 דוחות גבייה שמורים <span id="ctSavedCount" style="font-size:0.78rem;color:var(--text2);font-weight:400;"></span>
-          <div class="spacer"></div><button class="btn btn-secondary btn-sm" id="ctCompareBtn" disabled>⚖️ השווה בין 2 שנבחרו</button></div>
-        <div id="ctSavedList"><div class="card-body" style="color:var(--text2);font-size:0.85rem;">טוען...</div></div>
-      </div>
-      <div id="ctCompare"></div>
-    </div>
-
-    <div id="section-trends-expenses" style="display:none;">
-
-    <div class="card">
-      <div class="card-header" style="cursor:pointer;user-select:none;" onclick="toggleSection('trendSaved')">📋 דוחות שמורים<div class="spacer"></div><span id="trendReportCount" style="font-size:0.8rem;color:var(--text2);"></span><span id="trendSavedIcon" style="margin-right:10px;font-size:0.8rem;color:var(--text3);">▶ הרחב</span></div>
-      <div id="trendSavedBody" style="display:none;">
-      <div class="card-body">
-        <div id="trendSavedList"><div class="empty"><div class="empty-icon">📊</div><div>עוד אין דוחות שמורים — שמור דוח ב"דוחות ← דוחות הוצאות"</div></div></div>
-      </div>
-      </div>
-    </div>
-
-    <div class="card" id="trendCompareCard" style="display:none;">
-      <div class="card-header">📈 ניתוח השוואתי</div>
-      <div class="card-body">
-
-        <div class="trend-controls">
-          <div>
-            <label>תקופת בסיס</label>
-            <select id="trendBase" onchange="trendUpdate()"></select>
-          </div>
-          <div>
-            <label>תקופה להשוואה</label>
-            <select id="trendCompare" onchange="trendUpdate()"></select>
-          </div>
-          <div>
-            <label>רזולוציה</label>
-            <div style="display:flex;gap:6px;margin-top:6px;">
-              <button class="trend-period-btn active" id="tpMonth" onclick="trendSetRes('month',this)">חודשי</button>
-              <button class="trend-period-btn" id="tpQuarter" onclick="trendSetRes('quarter',this)">רבעוני</button>
-              <button class="trend-period-btn" id="tpYear" onclick="trendSetRes('year',this)">שנתי</button>
-            </div>
-          </div>
-          <div style="display:flex;align-items:flex-end;gap:8px;">
-            <button class="btn btn-secondary btn-sm" onclick="trendExportExcel()">📥 ייצא לאקסל</button>
-            <button class="btn btn-secondary btn-sm" onclick="trendExportHTML()">📊 ייצא דוח מלא</button>
-            <label style="display:flex;align-items:center;gap:5px;font-size:0.78rem;color:var(--text2);cursor:pointer;white-space:nowrap;" title="הוסף פירוט שורות מתקפל לדוח שנשלח למקבל">
-              <input type="checkbox" id="trendExportDetail" checked style="width:14px;height:14px;accent-color:var(--accent);"> פירוט שורות בדוח
-            </label>
-          </div>
-        </div>
-
-        <div id="trendAlerts"></div>
-
-        <div class="table-wrap">
-          <table class="trend-table">
-            <thead>
-              <tr>
-                <th>קטגוריה</th>
-                <th id="thBase">בסיס</th>
-                <th id="thCompare">השוואה</th>
-                <th>שינוי ₪</th>
-                <th>שינוי %</th>
-                <th>מגמה</th>
-              </tr>
-            </thead>
-            <tbody id="trendTableBody"></tbody>
-          </table>
-        </div>
-
-        <div class="trend-canvas-wrap">
-          <canvas id="trendChartCanvas"></canvas>
-        </div>
-
-      </div>
-    </div>
-
-    <div class="card" id="trendTimelineCard" style="display:none;">
-      <div class="card-header">📉 מגמה לאורך זמן — כל הדוחות</div>
-      <div class="card-body">
-        <div class="trend-canvas-wrap" style="height:260px;">
-          <canvas id="trendTimelineCanvas"></canvas>
-        </div>
-      </div>
-    </div>
-
-    </div><!-- /section-trends-expenses -->
 
   </div>
 
@@ -2051,7 +2043,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.102';
+const HTML_VERSION = '2.14.103';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -2151,8 +2143,7 @@ function planHasFeature(feature) {
 function applyPlanUI() {
   // מפת טאבים לפיצ'רים
   const tabFeatures = {
-    'reports':  'collectionReports',   // v2.14.59: tab itself is Basic (collection); expenses sub-tab gated below
-    'trends':   'trends',
+    'reports':  'collectionReports',   // v2.14.59: tab itself is Basic (collection); expenses + trends sub-tabs gated below (v2.14.103: no separate trends tab)
     'bulletin': 'bulletin',
     'maintenance': 'maintenance'
   };
@@ -2174,7 +2165,7 @@ function applyPlanUI() {
       if (lock) lock.remove();
     }
   });
-  // v2.14.59: sub-tab locks (reports→expenses, trends→*) — see SECTION_FEATURES
+  // v2.14.59: sub-tab locks (reports → expenses / trends-*) — see SECTION_FEATURES
   applySectionLocks();
   // עדכן תצוגת plan בסרגל
   const planBadge = document.getElementById('planBadge');
@@ -2214,10 +2205,17 @@ function switchTab(name, subTab) {
   // backward-compat: switchTab('maintenance') / switchTab('tickets') → property
   if (name === 'maintenance') { switchTab('property', 'maintenance'); return; }
   if (name === 'tickets')     { switchTab('property', 'tickets');     return; }
+  // v2.14.103: the old "ניתוח מגמות" tab is now two sub-tabs of "דוחות ומגמות".
+  // switchTab('trends'[, 'collection'|'expenses']) keeps working → opens the matching sub-tab.
+  if (name === 'trends') {
+    if (!planHasFeature('trends')) { showPlanUpgradeModal('Advanced'); return; }
+    switchTab('reports', trendsAliasSub(subTab));
+    return;
+  }
 
   // בדוק אם הטאב נעול לפי plan
-  const tabFeatureMap = { reports:'collectionReports', trends:'trends', bulletin:'bulletin', property:'maintenance' };
-  const requiredPlanMap = { reports:'Basic', trends:'Advanced', bulletin:'Basic', property:'Basic' };
+  const tabFeatureMap = { reports:'collectionReports', bulletin:'bulletin', property:'maintenance' };
+  const requiredPlanMap = { reports:'Basic', bulletin:'Basic', property:'Basic' };
   const feature = tabFeatureMap[name];
   if (feature && !planHasFeature(feature)) {
     showPlanUpgradeModal(requiredPlanMap[name] || 'Advanced');
@@ -2237,24 +2235,35 @@ function switchTab(name, subTab) {
   } else {
     if (window._bankSyncPoller) { clearInterval(window._bankSyncPoller); window._bankSyncPoller = null; }
   }
-  if (name === 'trends') { trendRenderSaved(); }
-  if (name === 'reports' || name === 'trends') { switchSection(name, subTab || sectionLastSub(name)); }
+  if (name === 'reports') { switchSection(name, subTab || sectionLastSub(name)); }
   if (name === 'property') { switchSubTab(subTab || 'maintenance'); }
   if (name === 'meetings')  { mtgLoad(); }
 }
 
-// ── v2.14.59: generic sub-sections for the "דוחות" and "ניתוח מגמות" tabs ──
+// ── v2.14.59: generic sub-sections for the "דוחות" tab ──
+// v2.14.103: ONE tab "📊 דוחות ומגמות" with 4 sub-tabs (Tal's order):
+//   💰 collection · 📈 trends-collection · 🧾 expenses · 📉 trends-expenses.
+// The old "trends" group is gone; switchTab('trends') is an alias (trendsAliasSub).
 // Deliberately separate from switchSubTab (property-only, left untouched).
 // Buttons carry data-section-group / data-section-sub and are wired with
 // addEventListener (no onclick → switchTab's "active" includes() scan and
 // applyPlanUI's tab-name regex scan never see them).
-const SECTION_SUBS = { reports: ['collection', 'expenses'], trends: ['collection', 'expenses'] };
-const SECTION_DEFAULT = { reports: 'collection', trends: 'collection' };
+const SECTION_SUBS = { reports: ['collection', 'trends-collection', 'expenses', 'trends-expenses'] };
+const SECTION_DEFAULT = { reports: 'collection' };
 // feature key per sub-section → plan gate. collectionReports = Basic+, reports/trends = Advanced+.
 const SECTION_FEATURES = {
-  reports: { collection: 'collectionReports', expenses: 'reports' },
-  trends:  { collection: 'trends',            expenses: 'trends'  }
+  reports: { collection: 'collectionReports', 'trends-collection': 'trends', expenses: 'reports', 'trends-expenses': 'trends' }
 };
+// switchTab('trends', sub) → the matching "דוחות ומגמות" sub-tab. Old sub names
+// ('collection' / 'expenses') and the new ones are both accepted; anything else →
+// the trends sub-tab the user was on last, else collection trends.
+function trendsAliasSub(sub) {
+  if (sub === 'expenses' || sub === 'trends-expenses') return 'trends-expenses';
+  if (sub === 'collection' || sub === 'trends-collection') return 'trends-collection';
+  let last = null;
+  try { last = sessionStorage.getItem(sectionStoreKey('reports')); } catch (e) {}
+  return last === 'trends-expenses' ? 'trends-expenses' : 'trends-collection';
+}
 const SECTION_REQUIRED_PLAN = { collectionReports: 'Basic', reports: 'Advanced', trends: 'Advanced' };
 
 function sectionStoreKey(group) {
@@ -2288,7 +2297,8 @@ function switchSection(group, sub) {
   });
   try { sessionStorage.setItem(sectionStoreKey(group), sub); } catch (e) {}
   if (group === 'reports' && sub === 'collection' && typeof crOnEnter === 'function') crOnEnter();
-  if (group === 'trends' && sub === 'collection' && typeof ctOnEnter === 'function') ctOnEnter();
+  if (group === 'reports' && sub === 'trends-collection' && typeof ctOnEnter === 'function') ctOnEnter();
+  if (group === 'reports' && sub === 'trends-expenses' && typeof trendRenderSaved === 'function') trendRenderSaved();   // v2.14.103 (was on entering the old trends tab)
   if (group === 'reports' && sub === 'expenses' && typeof rptOnEnter === 'function') rptOnEnter();   // v2.14.102
 }
 
@@ -2864,7 +2874,7 @@ function ctRenderSaved() {
   const box = document.getElementById('ctSavedList');
   if (!box) return;
   if (!ctSaved.length) {
-    box.innerHTML = '<div class="card-body"><div class="empty"><div class="empty-icon">💾</div><div>עדיין אין דוחות שמורים. הפיקו דוח ב"דוחות ← דוחות גבייה" ולחצו "💾 שמור למגמות".</div></div></div>';
+    box.innerHTML = '<div class="card-body"><div class="empty"><div class="empty-icon">💾</div><div>עדיין אין דוחות שמורים. הפיקו דוח בתת-הטאב "💰 דוחות גבייה" ולחצו "💾 שמור למגמות".</div></div></div>';
   } else {
     let h = '<div style="overflow-x:auto;"><table><thead><tr><th></th><th>דוח</th><th>נשמר</th><th>חודשים</th><th>חיוב</th><th>כיסוי חיוב</th><th>%</th><th>פער</th><th>חובות ביום השמירה</th><th>זכויות ביום השמירה</th><th></th></tr></thead><tbody>';
     ctSaved.forEach(function(r) {
@@ -10002,7 +10012,7 @@ function trendRenderSaved() {
   const el = document.getElementById('trendSavedList');
   const countEl = document.getElementById('trendReportCount');
   if (!savedReports.length) {
-    el.innerHTML = '<div class="empty"><div class="empty-icon">📊</div><div>עוד אין דוחות שמורים — שמור דוח ב"דוחות ← דוחות הוצאות"</div></div>';
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📊</div><div>עוד אין דוחות שמורים — שמור דוח בתת-הטאב "🧾 דוחות הוצאות"</div></div>';
     if (countEl) countEl.textContent = '';
     document.getElementById('trendCompareCard').style.display = 'none';
     document.getElementById('trendTimelineCard').style.display = 'none';
@@ -10880,7 +10890,7 @@ const TS_ITEMS = [
     a: [
       "ודא שאתה פותח את קובץ ה-HTML בדפדפן (Chrome / Firefox)",
       "לא לפתוח ישירות מ-Outlook — יש לשמור ולפתוח בדפדפן",
-      "גרפים מופיעים רק אחרי שיצרת ניתוח בטאב 'ניתוח מגמות' באותה פעילות"
+      "גרפים מופיעים רק אחרי שיצרת ניתוח ב'דוחות ומגמות ← מגמות הוצאות' באותה פעילות"
     ]
   },
   {
@@ -11137,7 +11147,7 @@ const HELP_CONTENT = {
       <h3>גרף קטגוריות</h3>
       <p>לחץ "📊 גרף קטגוריות" לתרשים עוגה/עמודות עם ייצוא PNG.</p>
       <h3>ייצוא דוח מלא</h3>
-      <p>בטאב "ניתוח מגמות" — לחץ <strong>📊 ייצא דוח מלא</strong> לקובץ HTML עם גרפים מוטמעים שעובד בכל דפדפן ואפשר להדפיס ל-PDF.</p>
+      <p>ב"דוחות ומגמות ← 📉 מגמות הוצאות" — לחץ <strong>📊 ייצא דוח מלא</strong> לקובץ HTML עם גרפים מוטמעים שעובד בכל דפדפן ואפשר להדפיס ל-PDF.</p>
     `
   },
   bulletin: {
