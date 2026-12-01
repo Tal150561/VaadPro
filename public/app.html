@@ -157,6 +157,14 @@
   /* Reports tab */
   .rpt-step{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-bottom:14px;}
   .rpt-step-title{font-size:0.82rem;font-weight:700;color:var(--text2);margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+  /* v2.14.102 — expense report: saved-report source, date info, source note, no-expenses hint */
+  #section-reports-expenses{min-width:0;}   /* grid item: let the expense table scroll inside .table-wrap on mobile instead of widening the page */
+  .rpt-saved-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:0.82rem;color:var(--text2);}
+  .rpt-saved-row select{max-width:380px;}
+  .rpt-date-info{font-size:0.78rem;color:var(--text2);margin-top:8px;line-height:1.6;}
+  .rpt-date-info .warn{color:var(--warn);}
+  .rpt-source-note{font-size:0.8rem;color:var(--info);background:rgba(88,166,255,.08);border:1px solid rgba(88,166,255,.25);border-radius:8px;padding:6px 10px;margin-bottom:10px;}
+  .rpt-noexp-hint{font-size:0.8rem;color:var(--warn);background:rgba(210,153,34,.08);border:1px solid rgba(210,153,34,.25);border-radius:8px;padding:6px 10px;margin-bottom:10px;}
   .rpt-step-num{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#000;font-size:0.72rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
   .col-select{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;}
   .col-select>div{flex:1;min-width:130px;}
@@ -861,12 +869,25 @@ function vpLogout() {
       <div class="card-header">📊 דוח הוצאות לדיירים <button class="help-btn" onclick="showHelp('reports#reports-expenses')">?</button></div>
       <div class="card-body">
 
+        <!-- v2.14.102 — compact flow: one-line drop zone, saved report as a source, analyze right under the file -->
         <div class="rpt-step">
           <div class="rpt-step-title"><span class="rpt-step-num">1</span> טען קובץ תנועות מהבנק</div>
-          <div class="drop-zone" id="rptDropZone" onclick="document.getElementById('rptFile').click()" ondragover="rptDrag(event,true)" ondragleave="rptDrag(event,false)" ondrop="rptDrop(event)">
-            <div class="dz-icon">🏦</div><p>לחץ לבחירת קובץ Excel/CSV מהבנק</p><small>כל הבנקים נתמכים – תזהה את העמודות בשלב הבא</small>
+          <div class="drop-zone dz-compact" id="rptDropZone" onclick="document.getElementById('rptFile').click()" ondragover="rptDrag(event,true)" ondragleave="rptDrag(event,false)" ondrop="rptDrop(event)">
+            <div class="dz-icon">🏦</div><p>לחצו לבחירת קובץ Excel/CSV מהבנק או גררו לכאן</p><small>כל הבנקים נתמכים</small>
           </div>
           <input type="file" id="rptFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="rptHandleFile(event)">
+          <div id="rptSavedRow" class="rpt-saved-row" style="display:none;">
+            <label for="rptSavedSel">📂 או הוצאות מדוח שמור:</label>
+            <select id="rptSavedSel" onfocus="rptFillSavedSelect()" onchange="rptLoadSaved(this.value)"><option value="">— בחרו דוח שמור —</option></select>
+          </div>
+          <div id="rptRunRow" class="filter-row" style="display:none;margin-top:12px;">
+            <div><label>מתאריך</label><input type="date" id="rptDateFrom"></div>
+            <div><label>עד תאריך</label><input type="date" id="rptDateTo"></div>
+            <div style="display:flex;align-items:flex-end;gap:8px;">
+              <button class="btn btn-green" id="rptBtnAnalyze" onclick="rptAnalyze()" style="height:40px;" title="מסנן את שורות החיוב בקובץ לפי הטווח">🔍 נתח הוצאות</button>
+            </div>
+          </div>
+          <div id="rptDateInfo" class="rpt-date-info" style="display:none;"></div>
         </div>
 
         <div id="rptColStep" style="display:none;">
@@ -874,19 +895,18 @@ function vpLogout() {
             <div class="rpt-step-title">
               <span class="rpt-step-num">2</span> זהה עמודות
               <span id="rptLayoutBadge" style="display:none;margin-right:8px;font-size:0.75rem;background:rgba(37,211,102,.15);color:var(--accent);border:1px solid rgba(37,211,102,.3);border-radius:20px;padding:2px 10px;font-weight:600;">✅ מבנה שמור נטען</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="rptMapToggle" onclick="toggleRptMap()" style="margin-right:auto;">▲ כווץ</button>
             </div>
-            <div class="col-select">
-              <div><label>עמודת תאריך</label><select id="rptColDate"></select></div>
-              <div><label>עמודת תיאור / סוג הוצאה</label><select id="rptColDesc"></select></div>
-              <div><label>עמודת חיוב (הוצאה)</label><select id="rptColDebit"></select></div>
-              <div><label>עמודת יתרה (אופציונלי)</label><select id="rptColBalance"></select></div>
-            </div>
-            <div class="filter-row" style="margin-top:14px;">
-              <div><label>מתאריך</label><input type="date" id="rptDateFrom"></div>
-              <div><label>עד תאריך</label><input type="date" id="rptDateTo"></div>
-              <div style="display:flex;align-items:flex-end;gap:8px;">
-                <button class="btn btn-green" onclick="rptAnalyze()" style="height:40px;">🔍 נתח הוצאות</button>
-                <button class="btn btn-secondary btn-sm" onclick="rptSaveLayout()" style="height:40px;" title="שמור את הגדרות העמודות לשימוש עתידי">💾 שמור מבנה</button>
+            <div id="rptMapSummary" class="bank-map-summary" style="display:none;"></div>
+            <div id="rptMapBody">
+              <div class="col-select">
+                <div><label>עמודת תאריך</label><select id="rptColDate" onchange="rptOnColChange()"></select></div>
+                <div><label>עמודת תיאור / סוג הוצאה</label><select id="rptColDesc" onchange="rptOnColChange()"></select></div>
+                <div><label>עמודת חיוב (הוצאה)</label><select id="rptColDebit" onchange="rptOnColChange()"></select></div>
+                <div><label>עמודת יתרה (אופציונלי)</label><select id="rptColBalance" onchange="rptOnColChange()"></select></div>
+              </div>
+              <div style="margin-top:12px;">
+                <button class="btn btn-secondary btn-sm" onclick="rptSaveLayout()" style="height:36px;" title="שמור את הגדרות העמודות לשימוש עתידי">💾 שמור מבנה</button>
               </div>
             </div>
           </div>
@@ -895,6 +915,7 @@ function vpLogout() {
         <div id="rptExpensesStep" style="display:none;">
           <div class="rpt-step">
             <div class="rpt-step-title"><span class="rpt-step-num">3</span> בחר הוצאות לכלול בדוח</div>
+            <div id="rptSourceNote" class="rpt-source-note" style="display:none;"></div>
             <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;">
               <button class="btn btn-secondary btn-sm" onclick="rptSelectAll(true)">✅ בחר הכל</button>
               <button class="btn btn-secondary btn-sm" onclick="rptSelectAll(false)">☐ בטל הכל</button>
@@ -910,12 +931,16 @@ function vpLogout() {
               </table>
             </div>
           </div>
+        </div>
 
+        <!-- v2.14.102 — message + send are always available (a saved report can be the source) -->
+        <div id="rptMsgStep">
           <div class="rpt-step">
             <div class="rpt-step-title"><span class="rpt-step-num">4</span> נסח הודעה</div>
+            <div id="rptNoExpHint" class="rpt-noexp-hint">ℹ️ עוד לא נבחרו הוצאות — טענו קובץ בשלב 1 או בחרו דוח שמור. את התבנית אפשר לערוך ולשמור כבר עכשיו.</div>
             <div style="margin-bottom:10px;">
               <label>תבנית הודעה</label>
-              <textarea id="rptTemplate" onInput="rptUpdatePreview()" style="min-height:130px;unicode-bidi:plaintext;text-align:right;" placeholder="שלום {שם},&#10;להלן סיכום הוצאות ועד הבית:&#10;&#10;{הוצאות}&#10;&#10;סה&quot;כ הוצאות: *{סכום_כולל} ₪*&#10;יתרת חשבון: *{יתרה} ₪*&#10;&#10;תודה!"></textarea>
+              <textarea id="rptTemplate" onInput="rptTplOnInput()" style="min-height:130px;unicode-bidi:plaintext;text-align:right;" placeholder="כתבו כאן את ההודעה לדיירים…"></textarea>
               <div class="var-tags" style="margin-top:7px;">
                 <span style="font-size:0.73rem;color:var(--text2);align-self:center;">משתנים:</span>
                 <span class="var-tag" onclick="rptInsertVar('{שם}')">{ שם }</span>
@@ -924,6 +949,11 @@ function vpLogout() {
                 <span class="var-tag" onclick="rptInsertVar('{יתרה}')">{ יתרה }</span>
                 <span class="var-tag" onclick="rptInsertVar('{תאריך_מ}')">{ תאריך_מ }</span>
                 <span class="var-tag" onclick="rptInsertVar('{תאריך_עד}')">{ תאריך_עד }</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px;">
+                <button class="btn btn-secondary btn-sm" id="rptTplSaveBtn" onclick="rptSaveTemplate()" title="שומר את התבנית לבניין — תיטען אוטומטית בכל כניסה, מכל מחשב">💾 שמור תבנית</button>
+                <button class="btn btn-secondary btn-sm" onclick="rptResetTemplate()" title="מחזיר לטקסט ברירת המחדל (נשמר רק אחרי 💾 שמור תבנית)">↩️ ברירת מחדל</button>
+                <span id="rptTplState" style="font-size:0.78rem;color:var(--text2);"></span>
               </div>
             </div>
             <div style="margin-top:10px;">
@@ -2021,7 +2051,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.101';
+const HTML_VERSION = '2.14.102';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -2259,6 +2289,7 @@ function switchSection(group, sub) {
   try { sessionStorage.setItem(sectionStoreKey(group), sub); } catch (e) {}
   if (group === 'reports' && sub === 'collection' && typeof crOnEnter === 'function') crOnEnter();
   if (group === 'trends' && sub === 'collection' && typeof ctOnEnter === 'function') ctOnEnter();
+  if (group === 'reports' && sub === 'expenses' && typeof rptOnEnter === 'function') rptOnEnter();   // v2.14.102
 }
 
 function applySectionLocks() {
@@ -3165,6 +3196,7 @@ async function loadData() {
 }
 
 function fillForm() {
+  if (typeof rptOnEnter === 'function') { try { rptOnEnter(); } catch (e) {} }   // v2.14.102 — saved expense template + saved reports
   const c=data.config;
   document.getElementById('cfgAmount').value=c.amount||300;
   document.getElementById('cfgDay').value=c.sendDay||1;
@@ -8204,6 +8236,293 @@ let rptRows = [];      // all parsed rows from bank file
 let rptHeaders = [];   // column headers
 let rptExpenses = [];  // filtered expense rows with checkbox state
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.102 — expense report: date formats, compact flow, saved report as a source,
+// saved message template. DISPLAY / page-only (no money, no bank-import path touched).
+// State is MODULE-level (never on `data` — loadData() replaces it, v2.13.20 rule).
+// ════════════════════════════════════════════════════════════════
+const RPT_TEMPLATE_DEFAULT = 'שלום {שם},\nלהלן סיכום הוצאות ועד הבית:\n\n{הוצאות}\n\nסה"כ הוצאות: *{סכום_כולל} ₪*\nיתרת חשבון: *{יתרה} ₪*\n\nתודה!';
+const RPT_NO_EXP_MSG = '⚠️ אין הוצאות נבחרות — טענו קובץ או בחרו דוח שמור';
+let rptRowsRaw = [];        // raw:true copy of the sheet (Excel serial for real date cells)
+let rptFileName = '';
+let rptSource = null;       // {kind:'file', name} | {kind:'saved', id, label, balance}
+let rptMapCollapsed = false;
+let rptTplTouched = false;  // the user edited the template in this page load
+
+// ── dates ──
+// Excel serial → local Date (day resolution). Outside 1954–2119 → null (an אסמכתא / amount).
+function rptSerialToDate(n) {
+  n = Number(n);
+  if (!isFinite(n) || n < 20000 || n > 80000) return null;
+  const d = new Date(1899, 11, 30);
+  d.setDate(d.getDate() + Math.floor(n));
+  return isNaN(d.getTime()) ? null : d;
+}
+// Valid calendar date or null (31.02 → null, never rolled into March).
+function rptMkDate(y, mo, d) {
+  if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+  const dt = new Date(y, mo - 1, d);
+  return (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) ? dt : null;
+}
+// Text date → parts. 'ymd' = YYYY?MM?DD (also YYYYMMDD); 'xy' = A?B?Y with the SAME separator,
+// Y 2 or 4 digits (YY → 20YY). A trailing time ("01/11/2026 00:00") is ignored.
+function rptDateParts(v) {
+  const s = String(v == null ? '' : v).trim().replace(/[\sT]+\d{1,2}:\d{2}(:\d{2})?.*$/, '');
+  let m = s.match(/^(\d{4})([-./])(\d{1,2})\2(\d{1,2})$/);
+  if (m) return { kind: 'ymd', a: +m[1], b: +m[3], c: +m[4], sep: m[2], y4: true };
+  m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return { kind: 'ymd', a: +m[1], b: +m[2], c: +m[3], sep: '', y4: true };
+  m = s.match(/^(\d{1,2})([-./])(\d{1,2})\2(\d{2}|\d{4})$/);
+  if (m) return { kind: 'xy', a: +m[1], b: +m[3], y: m[4].length === 2 ? 2000 + +m[4] : +m[4], sep: m[2], y4: m[4].length === 4 };
+  return null;
+}
+// Day/month order of a COLUMN: any first part > 12 → DD/MM; any second part > 12 (and none
+// of the first) → MM/DD; undecidable → Israeli DD/MM.
+function rptDetectDateOrder(cells) {
+  let dmy = 0, mdy = 0;
+  (cells || []).forEach(function(c) {
+    const p = rptDateParts(c);
+    if (!p || p.kind !== 'xy') return;
+    if (p.a > 12 && p.b <= 12) dmy++;
+    else if (p.b > 12 && p.a <= 12) mdy++;
+  });
+  return (mdy > 0 && dmy === 0) ? 'mdy' : 'dmy';
+}
+// One cell → Date | null. `raw` = the raw:true value: a number there is a real Excel date
+// cell (its serial is unambiguous whatever text Excel shows).
+function rptParseDateCell(v, raw, order) {
+  if (typeof raw === 'number') { const d = rptSerialToDate(raw); if (d) return d; }
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return null;
+  if (/^\d{5}(\.\d+)?$/.test(s)) return rptSerialToDate(parseFloat(s));
+  const p = rptDateParts(s);
+  if (!p) return null;
+  if (p.kind === 'ymd') return rptMkDate(p.a, p.b, p.c);
+  return order === 'mdy' ? rptMkDate(p.y, p.a, p.b) : rptMkDate(p.y, p.b, p.a);
+}
+function rptDateFormatLabel(p, order) {
+  if (!p) return '';
+  if (p.kind === 'ymd') return p.sep ? ('YYYY' + p.sep + 'MM' + p.sep + 'DD') : 'YYYYMMDD';
+  return (order === 'mdy' ? 'MM' + p.sep + 'DD' : 'DD' + p.sep + 'MM') + p.sep + (p.y4 ? 'YYYY' : 'YY');
+}
+function rptDebitOf(row, colDebit) {
+  if (colDebit < 0) return NaN;
+  return parseFloat(String((row || [])[colDebit] || '').replace(/[,\s₪]/g, ''));
+}
+// Scan the date column of the EXPENSE rows (debit > 0; every row when no debit column):
+// {order, label, from, to, ok, bad}. Pure — rows / raws passed in.
+function rptScanDates(rows, raws, colDate, colDebit) {
+  const out = { order: 'dmy', label: '', from: null, to: null, ok: 0, bad: 0 };
+  if (!(colDate >= 0)) return out;
+  const cells = [], rws = [];
+  for (let i = 1; i < (rows || []).length; i++) {
+    if (colDebit >= 0 && !(rptDebitOf(rows[i], colDebit) > 0)) continue;
+    cells.push((rows[i] || [])[colDate]);
+    rws.push(raws && raws[i] ? raws[i][colDate] : undefined);
+  }
+  // order from TEXT cells only (a real Excel date cell is read from its serial)
+  out.order = rptDetectDateOrder(cells.filter(function(c, k) { return !(typeof rws[k] === 'number' && rptSerialToDate(rws[k])); }));
+  let serials = 0, firstText = null;
+  cells.forEach(function(c, k) {
+    const d = rptParseDateCell(c, rws[k], out.order);
+    if (!d) { out.bad++; return; }   // empty or unreadable date on an expense row
+    out.ok++;
+    if (typeof rws[k] === 'number' && rptSerialToDate(rws[k])) serials++;
+    else if (!firstText) firstText = rptDateParts(c);
+    if (!out.from || d < out.from) out.from = d;
+    if (!out.to || d > out.to) out.to = d;
+  });
+  out.label = firstText ? rptDateFormatLabel(firstText, out.order) : (serials ? 'תאריך Excel' : '');
+  return out;
+}
+function rptIsoDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function rptIlDate(d) {
+  return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+}
+// Pure: the info line under the range → [{text, warn}]
+function rptDateInfoParts(scan) {
+  if (!scan) return [];
+  const parts = [];
+  if (scan.label) parts.push({ text: '📅 זוהה פורמט: ' + scan.label });
+  if (scan.from) parts.push({ text: 'הוצאות בקובץ: ' + rptIlDate(scan.from) + ' – ' + rptIlDate(scan.to) });
+  if (scan.bad) parts.push({ text: '⚠️ ' + scan.bad + (scan.bad === 1 ? ' שורה' : ' שורות') + ' עם תאריך לא מזוהה — לא ייכללו', warn: true });
+  if (!scan.ok && !scan.bad) parts.push({ text: 'אין שורות חיוב בקובץ לפי העמודות שנבחרו' });
+  return parts;
+}
+function rptRenderDateInfo(scan) {
+  const el = document.getElementById('rptDateInfo');
+  if (!el) return;
+  const parts = rptDateInfoParts(scan);
+  el.innerHTML = parts.map(function(p) { return p.warn ? '<span class="warn">' + rptEsc(p.text) + '</span>' : rptEsc(p.text); }).join(' · ');
+  el.style.display = parts.length ? 'block' : 'none';
+}
+function rptColVal(id) {
+  const el = document.getElementById(id);
+  const n = el ? parseInt(el.value) : NaN;
+  return isNaN(n) ? -1 : n;
+}
+// Re-scan the file with the current column choice; the range follows the file's own dates
+// (fallback when none: 1st of this month → today, the old default).
+function rptRefreshDates() {
+  const scan = rptScanDates(rptRows, rptRowsRaw, rptColVal('rptColDate'), rptColVal('rptColDebit'));
+  const f = document.getElementById('rptDateFrom'), t = document.getElementById('rptDateTo');
+  if (scan.from) { f.value = rptIsoDate(scan.from); t.value = rptIsoDate(scan.to); }
+  else {
+    const now = new Date();
+    f.value = rptIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    t.value = rptIsoDate(now);
+  }
+  rptRenderDateInfo(rptColVal('rptColDate') >= 0 ? scan : null);
+  return scan;
+}
+function rptOnColChange() {
+  rptRefreshDates();
+  if (rptMapCollapsed) setRptMapCollapsed(true);   // repaint the summary
+}
+
+// ── compact flow ──
+function rptDropZoneLoaded(name, rowCount) {
+  const dz = document.getElementById('rptDropZone'); if (!dz) return;
+  dz.innerHTML = '<div class="dz-icon">📄</div><p><strong style="unicode-bidi:plaintext;">' + rptEsc(String(name || '')) + '</strong> · ' + (parseInt(rowCount) || 0) + ' שורות</p><small>לחצו או גררו להחלפת קובץ</small>';
+  if (dz.classList) dz.classList.add('dz-loaded');
+}
+// Date + debit point at real columns of THIS file (a saved index the file lacks → '' → expand).
+function rptMapRequiredOk() {
+  return rptColVal('rptColDate') >= 0 && rptColVal('rptColDebit') >= 0;
+}
+function rptMapSummaryText(cols) {
+  return (cols || []).filter(function(x) { return x && x.text; }).map(function(x) { return x.label + ': ' + x.text; }).join(' · ');
+}
+function setRptMapCollapsed(c) {
+  rptMapCollapsed = !!c;
+  const body = document.getElementById('rptMapBody'), btn = document.getElementById('rptMapToggle'), sum = document.getElementById('rptMapSummary');
+  if (body) body.style.display = rptMapCollapsed ? 'none' : 'block';
+  if (btn) btn.textContent = rptMapCollapsed ? '▼ הרחב' : '▲ כווץ';
+  if (sum) {
+    if (rptMapCollapsed) {
+      const cols = [['תאריך','rptColDate'],['תיאור','rptColDesc'],['חיוב','rptColDebit'],['יתרה','rptColBalance']].map(function(p) { return { label: p[0], text: bankMapSelText(p[1]) }; });
+      sum.innerHTML = '✅ מבנה שמור: ' + rptEsc(rptMapSummaryText(cols));
+      sum.style.display = 'block';
+    } else { sum.style.display = 'none'; sum.innerHTML = ''; }
+  }
+}
+function toggleRptMap() { setRptMapCollapsed(!rptMapCollapsed); }
+function rptMapAutoState() { setRptMapCollapsed(!!rptLoadLayout() && rptMapRequiredOk()); }
+
+// ── saved report as the source ──
+// Pure: selector options — reports WITH line items, newest period first.
+function rptSavedOptions(reports) {
+  return (reports || []).filter(function(r) { return r && Array.isArray(r.lineItems) && r.lineItems.length; })
+    .slice().sort(function(a, b) { return String(b.dateFrom || '').localeCompare(String(a.dateFrom || '')); })
+    .map(function(r) { return { id: String(r.id), text: (r.label || '') + ' · ' + r.lineItems.length + ' הוצאות · ' + (Number(r.total) || 0).toLocaleString() + '₪' }; });
+}
+// Pure: a saved report's line items → rows of the expenses table (all ticked, notes kept).
+function rptExpensesFromReport(r) {
+  if (!r || !Array.isArray(r.lineItems)) return [];
+  return r.lineItems.map(function(li) {
+    return { date: String(li.date || ''), desc: String(li.desc || ''), amount: Number(li.amount) || 0, balance: NaN, checked: true, note: String(li.note || ''), isCheck: !!li.isCheck };
+  });
+}
+function rptFillSavedSelect() {
+  const sel = document.getElementById('rptSavedSel'), row = document.getElementById('rptSavedRow');
+  if (!sel) return;
+  trendLoadReports();
+  const opts = rptSavedOptions(savedReports);
+  const keep = (rptSource && rptSource.kind === 'saved') ? String(rptSource.id) : '';
+  sel.innerHTML = '<option value="">— בחרו דוח שמור —</option>' + opts.map(function(o) { return '<option value="' + rptEsc(o.id) + '">' + rptEsc(o.text) + '</option>'; }).join('');
+  sel.value = opts.some(function(o) { return o.id === keep; }) ? keep : '';
+  if (row) row.style.display = opts.length ? 'flex' : 'none';
+}
+function rptLoadSaved(id) {
+  if (!id) return;
+  trendLoadReports();
+  const r = savedReports.find(function(x) { return String(x.id) === String(id); });
+  if (!r) { toast('⚠️ הדוח לא נמצא', 'error'); return; }
+  const ex = rptExpensesFromReport(r);
+  if (!ex.length) { toast('⚠️ בדוח הזה לא נשמרו שורות הוצאה', 'error'); return; }
+  rptExpenses = ex;
+  const bal = (typeof r.balance === 'number' && isFinite(r.balance)) ? r.balance : null;
+  rptSource = { kind: 'saved', id: r.id, label: r.label || '', balance: bal };
+  document.getElementById('rptDateFrom').value = r.dateFrom || '';
+  document.getElementById('rptDateTo').value = r.dateTo || '';
+  document.getElementById('rptBalance').value = bal == null ? '' : bal;
+  rptRenderSource();
+  rptRenderExpenses();
+  document.getElementById('rptExpensesStep').style.display = 'block';
+  toast('📂 נטען דוח שמור: ' + (r.label || '') + ' (' + ex.length + ' הוצאות)', 'success');
+}
+// Pure: the line above the expenses table.
+function rptSourceText(src) {
+  if (!src) return '';
+  if (src.kind === 'saved') return '📂 הוצאות מהדוח השמור: ' + src.label + ' — אפשר לערוך הערות ולשלוח; "💾 שמור דוח למגמות" יעדכן אותו' + (src.balance == null ? ' · יתרת החשבון לא נשמרה בדוח — מלאו ידנית בשלב 4' : '');
+  return '📄 הוצאות מהקובץ: ' + (src.name || '');
+}
+function rptRenderSource() {
+  const el = document.getElementById('rptSourceNote');
+  if (!el) return;
+  const txt = rptSourceText(rptSource);
+  el.textContent = txt;
+  el.style.display = txt ? 'block' : 'none';
+}
+function rptHasSelected() {
+  return (rptExpenses || []).some(function(ex) { return ex && ex.checked; });
+}
+
+// ── saved message template (per building, on the server: POST /api/data {rptTemplate}) ──
+function rptTplSaved() {
+  return (typeof data !== 'undefined' && data && typeof data.rptTemplate === 'string' && data.rptTemplate.trim()) ? data.rptTemplate : '';
+}
+// Pure: state line next to 💾.
+function rptTplStateText(cur, saved) {
+  if (!saved) return cur === RPT_TEMPLATE_DEFAULT ? 'תבנית ברירת מחדל (עוד לא נשמרה תבנית משלכם)' : '● שינויים לא נשמרו';
+  return cur === saved ? '✅ תבנית שמורה' : '● שינויים לא נשמרו';
+}
+function rptRenderTplState() {
+  const el = document.getElementById('rptTplState'), ta = document.getElementById('rptTemplate');
+  if (el && ta) el.textContent = rptTplStateText(ta.value, rptTplSaved());
+}
+// Fill the template ONCE per page load (boot / section enter) — never over the user's typing.
+function rptInitTemplate() {
+  const ta = document.getElementById('rptTemplate');
+  if (!ta || rptTplTouched) return;
+  ta.value = rptTplSaved() || RPT_TEMPLATE_DEFAULT;
+  rptRenderTplState();
+  rptUpdatePreview();
+}
+function rptTplOnInput() {
+  rptTplTouched = true;
+  rptRenderTplState();
+  rptUpdatePreview();
+}
+async function rptSaveTemplate() {
+  const ta = document.getElementById('rptTemplate');
+  const v = ta ? ta.value : '';
+  if (!v.trim()) { toast('⚠️ התבנית ריקה', 'error'); return; }
+  try {
+    const r = await fetch(API + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rptTemplate: v }) });
+    const d = await r.json().catch(function() { return {}; });
+    if (!r.ok || !d || d.ok === false) throw new Error((d && d.error) || 'save');
+    data.rptTemplate = v;
+    rptRenderTplState();
+    toast('💾 תבנית ההודעה נשמרה', 'success');
+  } catch (e) { toast('❌ שמירת התבנית נכשלה', 'error'); }
+}
+function rptResetTemplate() {
+  if (!confirm('להחזיר את טקסט ברירת המחדל?\nהתבנית השמורה תוחלף רק אחרי "💾 שמור תבנית".')) return;
+  const ta = document.getElementById('rptTemplate');
+  if (!ta) return;
+  ta.value = RPT_TEMPLATE_DEFAULT;
+  rptTplOnInput();
+}
+// Section enter (and once at boot from fillForm): template + saved-report selector.
+function rptOnEnter() {
+  rptInitTemplate();
+  rptFillSavedSelect();
+  rptUpdatePreview();
+}
+
 function rptDrag(e, over) { e.preventDefault(); document.getElementById('rptDropZone').classList[over?'add':'remove']('drag-over'); }
 function rptDrop(e) { e.preventDefault(); document.getElementById('rptDropZone').classList.remove('drag-over'); const f=e.dataTransfer.files[0]; if(f) rptLoadFile(f); }
 function rptHandleFile(e) { const f=e.target.files[0]; if(f) rptLoadFile(f); e.target.value=''; }
@@ -8214,31 +8533,38 @@ function rptLoadFile(file) {
   const reader = new FileReader();
   reader.onload = function(e) {
     try {
+      rptRowsRaw = [];
       if (file.name.toLowerCase().endsWith('.csv')) {
         const lines = e.target.result.split('\n');
         rptRows = lines.map(function(l){ return l.split(',').map(function(c){ return c.replace(/"/g,'').trim(); }); }).filter(function(r){ return r.some(function(c){ return c; }); });
       } else {
         const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
-        // v2.14.22: raw:false — cell values come back as FORMATTED strings.
-        // Without it, date cells arrive as Excel serial numbers (e.g. 46204) that
-        // rptAnalyze's date-format regexes don't match; the fallback new Date("46204")
-        // then parses as year 46204, the range filter rejects every row as "after",
-        // and the user sees "לא זוהו תנועות". (The bank path avoids this via parseDate()'s
-        // serial handling; the expense path has no serial handling, so read strings.)
-        rptRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:''});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        // v2.14.22: raw:false — cell values come back as FORMATTED strings (description,
+        // amounts, text dates). v2.14.102: a second raw:true pass keeps the Excel serial of a
+        // REAL date cell — unambiguous, unlike its formatted text (format 14 renders m/d/yy).
+        rptRows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:''});
+        rptRowsRaw = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
       }
       if (rptRows.length < 2) { toast('⚠️ הקובץ ריק', 'error'); rptResetDZ(); return; }
       rptHeaders = rptRows[0].map(function(h,i){ return {idx:i, label: h ? String(h) : 'עמודה '+(i+1)}; });
+      rptFileName = file.name;
+      rptExpenses = [];
+      rptSource = null;
+      rptRenderSource();
       rptBuildColSelects();
-      dz.innerHTML = '<div class="dz-icon">✅</div><p style="color:var(--accent);">' + file.name + ' נטען (' + (rptRows.length-1) + ' שורות)</p><small>לחץ להחלפת קובץ</small>';
+      rptDropZoneLoaded(file.name, rptRows.length - 1);
       document.getElementById('rptColStep').style.display = 'block';
+      document.getElementById('rptRunRow').style.display = '';
       document.getElementById('rptExpensesStep').style.display = 'none';
-      // Set default dates: first day of current month to today
-      const now = new Date();
-      const y = now.getFullYear(), m = String(now.getMonth()+1).padStart(2,'0'), d = String(now.getDate()).padStart(2,'0');
-      document.getElementById('rptDateFrom').value = y+'-'+m+'-01';
-      document.getElementById('rptDateTo').value = y+'-'+m+'-'+d;
-      toast('✅ קובץ נטען – זהה עמודות', 'success');
+      const scan = rptRefreshDates();          // range = the file's own dates (fallback: this month)
+      rptMapAutoState();                       // saved structure → collapsed
+      if (rptLoadLayout() && rptMapRequiredOk() && scan && scan.from) {
+        rptAnalyze();                          // saved structure + dates found → analyze at once
+      } else {
+        rptUpdatePreview();
+        toast('✅ קובץ נטען – בדקו את העמודות ולחצו "נתח הוצאות"', 'success');
+      }
     } catch(err) { rptResetDZ(); toast('❌ שגיאה: '+err.message, 'error'); }
   };
   if (file.name.toLowerCase().endsWith('.csv')) reader.readAsText(file, 'windows-1255');
@@ -8286,6 +8612,7 @@ function rptSaveLayout() {
     document.getElementById('rptLayoutBadge').textContent = '✅ מבנה שמור נטען';
   }, 2000);
   toast('💾 מבנה עמודות נשמר!', 'success');
+  if (rptMapRequiredOk()) setRptMapCollapsed(true);   // v2.14.102
 }
 
 function rptLoadLayout() {
@@ -8355,6 +8682,10 @@ function rptAnalyze() {
 
   const expenses = [];
   let lastBalance = null;
+  // v2.14.102 — one date parser for the whole column (/ . - separators, 2/4-digit year,
+  // Excel serial, ISO); day/month order decided from the column, Israeli DD/MM by default.
+  const scan = colDate >= 0 ? rptScanDates(rptRows, rptRowsRaw, colDate, colDebit) : null;
+  let skippedNoDate = 0;
 
   // Fix 2: First pass — find last balance from the LAST row in entire file (regardless of date filter)
   for (let i = rptRows.length - 1; i >= 1; i--) {
@@ -8373,16 +8704,13 @@ function rptAnalyze() {
     const debit = parseFloat(rawDebit);
     if (isNaN(debit) || debit <= 0) continue; // skip zero/credit rows
 
-    // Parse date
+    // Parse date — v2.14.102: a row whose date cannot be read is NOT included (it used to
+    // bypass the range filter and slip into the report); it is counted and reported instead.
     let dateStr = colDate >= 0 ? String(row[colDate]||'').trim() : '';
     let dateObj = null;
-    if (dateStr) {
-      // Try multiple formats: DD/MM/YYYY, YYYY-MM-DD, DD.MM.YYYY
-      const m1 = dateStr.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
-      const m2 = dateStr.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/);
-      if (m1) dateObj = new Date(m1[3], m1[2]-1, m1[1]);
-      else if (m2) dateObj = new Date(m2[1], m2[2]-1, m2[3]);
-      else { const d = new Date(dateStr); if (!isNaN(d)) dateObj = d; }
+    if (colDate >= 0) {
+      dateObj = rptParseDateCell(row[colDate], (rptRowsRaw[i] || [])[colDate], scan.order);
+      if (!dateObj) { skippedNoDate++; continue; }
     }
 
     // Fix 1: Filter by date range — dateFrom is INCLUSIVE (>= start of day)
@@ -8400,9 +8728,13 @@ function rptAnalyze() {
     expenses.push({ date: fmtDate, desc: desc, amount: debit, balance: bal, checked: true, note: '', isCheck: isCheck });
   }
 
-  if (!expenses.length) { toast('⚠️ לא נמצאו הוצאות בטווח התאריכים שנבחר', 'error'); return; }
+  rptRenderDateInfo(scan);
+  if (!expenses.length) { toast('⚠️ לא נמצאו הוצאות בטווח התאריכים שנבחר' + (skippedNoDate ? ' (' + skippedNoDate + ' שורות בלי תאריך תקין)' : ''), 'error'); return; }
 
   rptExpenses = expenses;
+  rptSource = { kind: 'file', name: rptFileName };
+  const savedSel = document.getElementById('rptSavedSel'); if (savedSel) savedSel.value = '';
+  rptRenderSource();
   // Auto-fill last balance from last row of entire file
   if (lastBalance !== null && !document.getElementById('rptBalance').value) {
     document.getElementById('rptBalance').value = lastBalance;
@@ -8410,7 +8742,7 @@ function rptAnalyze() {
 
   rptRenderExpenses();
   document.getElementById('rptExpensesStep').style.display = 'block';
-  toast('✅ נמצאו ' + expenses.length + ' הוצאות', 'success');
+  toast('✅ נמצאו ' + expenses.length + ' הוצאות' + (skippedNoDate ? ' · ' + skippedNoDate + ' שורות בלי תאריך תקין לא נכללו' : ''), skippedNoDate ? 'warning' : 'success');
 }
 
 function rptIsCheck(desc) {
@@ -8487,6 +8819,8 @@ function rptUpdatePreview() {
   const balance = document.getElementById('rptBalance').value || '—';
   const dateFrom = document.getElementById('rptDateFrom').value ? new Date(document.getElementById('rptDateFrom').value).toLocaleDateString('he-IL') : '';
   const dateTo = document.getElementById('rptDateTo').value ? new Date(document.getElementById('rptDateTo').value).toLocaleDateString('he-IL') : '';
+  const hint = document.getElementById('rptNoExpHint');   // v2.14.102
+  if (hint) hint.style.display = sel.length ? 'none' : 'block';
   const msg = tmpl
     .replace(/{שם}/g, name)
     .replace(/{הוצאות}/g, expList)
@@ -8502,7 +8836,7 @@ function rptInsertVar(v) {
   const s = ta.selectionStart, e = ta.selectionEnd;
   ta.value = ta.value.substring(0,s) + v + ta.value.substring(e);
   ta.focus(); ta.setSelectionRange(s+v.length, s+v.length);
-  rptUpdatePreview();
+  rptTplOnInput();   // v2.14.102 — marks the template as edited (unsaved)
 }
 
 function rptBuildMessage(tenantName) {
@@ -8526,6 +8860,7 @@ async function rptSendAll() {
   if (!data.tenants.length) { toast('⚠️ אין דיירים רשומים', 'error'); return; }
   const tmpl = document.getElementById('rptTemplate').value;
   if (!tmpl.trim()) { toast('⚠️ יש לנסח הודעה קודם', 'error'); return; }
+  if (!rptHasSelected()) { toast(RPT_NO_EXP_MSG, 'error'); return; }   // v2.14.102
   const btn = document.getElementById('rptBtnAll');
   btn.disabled = true; btn.innerHTML = '<span class="spin">⏳</span> שולח...';
   const status = document.getElementById('rptSendStatus');
@@ -8549,6 +8884,7 @@ async function rptSendAll() {
 async function rptSendOne(id) {
   const t = data.tenants.find(function(x){ return x.id == id; });
   if (!t) return;
+  if (!rptHasSelected()) { toast(RPT_NO_EXP_MSG, 'error'); return; }   // v2.14.102
   const btn = document.getElementById('rptSend-'+id);
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin">⏳</span>'; }
   const msg = rptBuildMessage(t.name);
@@ -8582,7 +8918,9 @@ function rptToggleSendList() {
 }
 
 function rptResetDZ() {
-  document.getElementById('rptDropZone').innerHTML = '<div class="dz-icon">🏦</div><p>לחץ לבחירת קובץ Excel/CSV מהבנק</p><small>כל הבנקים נתמכים</small>';
+  const dz = document.getElementById('rptDropZone');
+  dz.innerHTML = '<div class="dz-icon">🏦</div><p>לחצו לבחירת קובץ Excel/CSV מהבנק או גררו לכאן</p><small>כל הבנקים נתמכים</small>';
+  if (dz.classList) dz.classList.remove('dz-loaded');
 }
 
 // ── Category chart ──────────────────────────────────────────────
@@ -9593,6 +9931,9 @@ function rptSaveReport() {
   // dup-guard below still keys on the fields (unchanged behaviour).
   const span = rptExpenseSpan(sel);
   const label = span ? trendMakeLabel(span.from, span.to) : trendMakeLabel(dateFrom, dateTo);
+  // v2.14.102 — the account balance is kept with the report (sending from a saved report later)
+  const balEl = document.getElementById('rptBalance');
+  const balNum = balEl && String(balEl.value).trim() !== '' ? parseFloat(balEl.value) : NaN;
   const report = {
     id: Date.now(),
     label: label,
@@ -9601,6 +9942,7 @@ function rptSaveReport() {
     categories: cats,
     total: total,
     lineItems: lineItems,
+    balance: isFinite(balNum) ? balNum : null,
     savedAt: new Date().toISOString()
   };
 
@@ -9613,6 +9955,7 @@ function rptSaveReport() {
   }
   savedReports.push(report);
   savedReports.sort(function(a,b){ return a.dateFrom.localeCompare(b.dateFrom); });
+  if (typeof rptSource !== 'undefined' && rptSource && rptSource.kind === 'saved') { rptSource = { kind: 'saved', id: report.id, label: label, balance: report.balance }; }
   trendSaveReports();
   toast('💾 דוח נשמר: ' + label, 'success');
   trendRenderSaved();
@@ -9655,6 +9998,7 @@ function trendMakeLabel(dateFrom, dateTo) {
 
 function trendRenderSaved() {
   trendLoadReports();
+  if (typeof rptFillSavedSelect === 'function') rptFillSavedSelect();   // v2.14.102
   const el = document.getElementById('trendSavedList');
   const countEl = document.getElementById('trendReportCount');
   if (!savedReports.length) {
@@ -10786,10 +11130,10 @@ const HELP_CONTENT = {
     body: `
       <h3>שלבים</h3>
       <div class="step"><div class="step-num">1</div><div>גרור קובץ תנועות בנק</div></div>
-      <div class="step"><div class="step-num">2</div><div>בחר עמודות (תאריך, תיאור, חיוב) ← לחץ "שמור מבנה"</div></div>
-      <div class="step"><div class="step-num">3</div><div>בחר טווח תאריכים ← "נתח הוצאות"</div></div>
+      <div class="step"><div class="step-num">2</div><div>בחר עמודות (תאריך, תיאור, חיוב) ← לחץ "שמור מבנה" (בפעם הבאה הניתוח רץ לבד)</div></div>
+      <div class="step"><div class="step-num">3</div><div>טווח תאריכים (לפי הקובץ) ← "נתח הוצאות"</div></div>
       <div class="step"><div class="step-num">4</div><div>בחר הוצאות לכלול ← "שמור דוח למגמות"</div></div>
-      <div class="step"><div class="step-num">5</div><div>נסח הודעה ← שלח לדיירים</div></div>
+      <div class="step"><div class="step-num">5</div><div>נסח הודעה ("💾 שמור תבנית") ← שלח לדיירים — גם מדוח שמור, בלי קובץ</div></div>
       <h3>גרף קטגוריות</h3>
       <p>לחץ "📊 גרף קטגוריות" לתרשים עוגה/עמודות עם ייצוא PNG.</p>
       <h3>ייצוא דוח מלא</h3>

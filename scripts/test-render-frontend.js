@@ -5036,4 +5036,200 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guide: WhatsApp refused box (vpg-wa-405)', [gdW.includes('id="vpg-wa-405"'), gdW.includes('405')], [true, true]);
 }
 
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.102 — expense report: date formats, compact flow, saved report source, saved template
+// ════════════════════════════════════════════════════════════════
+{
+  const vmX = require('vm');
+  const persist = (ctx) => { const c = Object.assign({ module: { exports: {} }, console }, ctx); vmX.createContext(c); return { c, run: code => vmX.runInContext(code, c) }; };
+  const mic = async n => { for (let k = 0; k < n; k++) await null; };
+  global.__crRuns = global.__crRuns || [];
+  const appX = readSource('public/app.html'), gdX = readSource('public/vaadpro-guide.js');
+  const DATE_FNS = ['rptSerialToDate', 'rptMkDate', 'rptDateParts', 'rptDetectDateOrder', 'rptParseDateCell', 'rptDateFormatLabel', 'rptDebitOf', 'rptScanDates', 'rptIsoDate', 'rptIlDate', 'rptDateInfoParts'];
+  const D = runInSandbox(extractFunctions(appX, DATE_FNS) + 'module.exports={' + DATE_FNS.join(',') + '};');
+  const ymd = d => d ? [d.getFullYear(), d.getMonth() + 1, d.getDate()] : null;
+  t.section('v2.14.102 — one date parser for many formats');
+  t.eq('DD/MM/YYYY', ymd(D.rptParseDateCell('03/11/2026', '03/11/2026', 'dmy')), [2026, 11, 3]);
+  t.eq('DD-MM-YY', ymd(D.rptParseDateCell('03-11-26', undefined, 'dmy')), [2026, 11, 3]);
+  t.eq('DD.MM.YY', ymd(D.rptParseDateCell('3.11.26', undefined, 'dmy')), [2026, 11, 3]);
+  t.eq('DD/MM/YY (old code handed it to new Date() → US order)', ymd(D.rptParseDateCell('01/11/26', undefined, 'dmy')), [2026, 11, 1]);
+  t.eq('DD-MM-YYYY (was not matched at all)', ymd(D.rptParseDateCell('15-11-2026', undefined, 'dmy')), [2026, 11, 15]);
+  t.eq('YYYY-MM-DD', ymd(D.rptParseDateCell('2026-11-05', undefined, 'dmy')), [2026, 11, 5]);
+  t.eq('YYYYMMDD', ymd(D.rptParseDateCell('20261105', undefined, 'dmy')), [2026, 11, 5]);
+  t.eq('trailing time ignored', ymd(D.rptParseDateCell('03/11/2026 00:00', undefined, 'dmy')), [2026, 11, 3]);
+  t.eq('raw Excel serial wins over its (US-formatted) text', ymd(D.rptParseDateCell('11/3/26', 46329, 'dmy')), [2026, 11, 3]);
+  t.eq('serial 46327 = 1.11.2026', ymd(D.rptSerialToDate(46327)), [2026, 11, 1]);
+  t.eq('5-digit serial as text', ymd(D.rptParseDateCell('46327', undefined, 'dmy')), [2026, 11, 1]);
+  t.eq('MM/DD order when the column says so', ymd(D.rptParseDateCell('11/13/2026', undefined, 'mdy')), [2026, 11, 13]);
+  t.eq('31.02 → null (never rolled into March)', D.rptParseDateCell('31.02.2026', undefined, 'dmy'), null);
+  t.eq('mixed separators → null', D.rptParseDateCell('03/11-2026', undefined, 'dmy'), null);
+  t.eq('garbage / empty / reference number → null', [D.rptParseDateCell('העברה', undefined, 'dmy'), D.rptParseDateCell('', undefined, 'dmy'), D.rptParseDateCell('640988', undefined, 'dmy')], [null, null, null]);
+  t.eq('order: a day > 12 → DD/MM', D.rptDetectDateOrder(['01/11/26', '25/11/26']), 'dmy');
+  t.eq('order: a 2nd part > 12 → MM/DD', D.rptDetectDateOrder(['11/01/26', '11/25/26']), 'mdy');
+  t.eq('order: undecidable → Israeli DD/MM', D.rptDetectDateOrder(['01/11/26', '05/11/26']), 'dmy');
+  t.eq('order: conflicting → DD/MM', D.rptDetectDateOrder(['25/11/26', '11/25/26']), 'dmy');
+
+  t.section('v2.14.102 — scanning the date column (range + format + unreadable rows)');
+  const rows = [['תאריך', 'תיאור', 'חובה', 'יתרה'],
+    ['01-11-26', 'מעלית', '450', '1000'], ['15-11-26', 'ניקיון', '300', '700'], ['30-11-26', 'זיכוי', '', '900'],
+    ['??', 'שורה שבורה', '120', '580'], ['', 'סיכום', '870', '']];
+  const sc = D.rptScanDates(rows, [], 0, 2);
+  t.eq('range = expense rows only (credit row ignored)', [ymd(sc.from), ymd(sc.to)], [[2026, 11, 1], [2026, 11, 15]]);
+  t.eq('format label DD-MM-YY', sc.label, 'DD-MM-YY');
+  t.eq('unreadable + empty date on expense rows counted', [sc.ok, sc.bad], [2, 2]);
+  t.eq('info line: format · range · warning', D.rptDateInfoParts(sc).map(p => p.text), ['📅 זוהה פורמט: DD-MM-YY', 'הוצאות בקובץ: 01.11.2026 – 15.11.2026', '⚠️ 2 שורות עם תאריך לא מזוהה — לא ייכללו']);
+  const scS = D.rptScanDates([['d', 'x', 'a'], ['11/13/26', 'a', '5'], ['11/2/26', 'b', '5']], [['d', 'x', 'a'], [46339, 'a', 5], [46328, 'b', 5]], 0, 2);
+  t.eq('real Excel date cells: read from the serial, label "תאריך Excel"', [ymd(scS.from), ymd(scS.to), scS.label], [[2026, 11, 2], [2026, 11, 13], 'תאריך Excel']);
+  t.eq('no date column → empty scan', D.rptScanDates(rows, [], -1, 2).ok, 0);
+
+  // ── rptAnalyze EXECUTED (fake DOM) ──
+  const mkEl = (v) => ({ value: v == null ? '' : v, style: {}, innerHTML: '', textContent: '', classList: { add() {}, remove() {} } });
+  const mkDom = (vals) => { const els = {}; return { els, document: { getElementById: id => els[id] || (els[id] = mkEl(vals[id])) } }; };
+  const ANALYZE = extractFunctions(appX, ['rptAnalyze', 'rptRenderDateInfo', 'rptRenderSource', 'rptSourceText', 'rptIsCheck', 'rptEsc'].concat(DATE_FNS));
+  const runAnalyze = (vals, rws, raws) => {
+    const dom = mkDom(vals), out = { toasts: [], rendered: 0 };
+    const ctx = Object.assign({ rptRows: rws, rptRowsRaw: raws || [], rptExpenses: [], rptSource: null, rptFileName: 'nov.xlsx',
+      toast: (m, k) => out.toasts.push([m, k]), rptRenderExpenses: () => { out.rendered++; } }, dom);
+    const P = persist(ctx); P.run(ANALYZE + '\nrptAnalyze();');
+    return Object.assign(out, { ctx: P.c, els: dom.els });
+  };
+  const vals = { rptColDate: '0', rptColDesc: '1', rptColDebit: '2', rptColBalance: '3', rptDateFrom: '2026-11-01', rptDateTo: '2026-11-30' };
+  { const r = runAnalyze(vals, rows);
+    t.eq('analyze: DD-MM-YY rows found, unreadable rows NOT included (they used to bypass the range)', r.ctx.rptExpenses.map(e => e.desc), ['מעלית', 'ניקיון']);
+    t.eq('analyze: dates shown he-IL', r.ctx.rptExpenses.map(e => e.date), ['01.11.2026', '15.11.2026']);
+    t.eq('analyze: toast reports the skipped rows', /2 שורות בלי תאריך תקין/.test(r.toasts[0][0]), true);
+    t.eq('analyze: source = the file', [r.ctx.rptSource.kind, r.ctx.rptSource.name, r.els.rptSourceNote.textContent], ['file', 'nov.xlsx', '📄 הוצאות מהקובץ: nov.xlsx']);
+    t.eq('analyze: date info painted', r.els.rptDateInfo.innerHTML.includes('DD-MM-YY'), true); }
+  { const r = runAnalyze(Object.assign({}, vals, { rptDateFrom: '2026-11-10' }), rows);
+    t.eq('analyze: range still filters', r.ctx.rptExpenses.map(e => e.desc), ['ניקיון']); }
+  { const r = runAnalyze(Object.assign({}, vals, { rptColDate: '-1' }), rows);
+    t.eq('analyze: no date column → every debit row, no range (old behaviour)', r.ctx.rptExpenses.length, 4); }
+
+  t.section('v2.14.102 — compact flow (load → range from file → collapsed → auto analyze)');
+  const LOAD = extractFunctions(appX, ['rptLoadFile', 'rptDropZoneLoaded', 'rptRefreshDates', 'rptRenderDateInfo', 'rptColVal', 'rptMapRequiredOk', 'rptMapSummaryText', 'setRptMapCollapsed', 'rptMapAutoState', 'bankMapSelText', 'rptRenderSource', 'rptSourceText', 'rptEsc', 'rptBuildColSelects', 'rptLoadLayout', 'rptLayoutsStoreKey', 'rptLayoutKey'].concat(DATE_FNS));
+  const runLoad = (layouts) => {
+    const els = {};
+    const el = id => els[id] || (els[id] = { value: '', style: {}, innerHTML: '', textContent: '', classList: { add(c) { this[c] = 1; }, remove() {} },
+      options: [], selectedIndex: -1, appendChild(o) { this.options.push(o); }, get _v() { return this.value; } });
+    const selVal = (e) => { Object.defineProperty(e, 'selectedIndex', { get() { return e.options.findIndex(o => String(o.value) === String(e.value)); } }); };
+    ['rptColDate', 'rptColDesc', 'rptColDebit', 'rptColBalance'].forEach(id => selVal(el(id)));
+    // a <select> keeps only a value it has an option for (innerHTML reset clears options)
+    ['rptColDate', 'rptColDesc', 'rptColDebit', 'rptColBalance'].forEach(id => { const e = el(id); let v = ''; let h = '';
+      Object.defineProperty(e, 'value', { get() { return v; }, set(x) { v = (e.options.some(o => String(o.value) === String(x)) || x === '-1') ? String(x) : ''; } });
+      Object.defineProperty(e, 'innerHTML', { get() { return h; }, set(x) { h = x; e.options = [{ value: '-1', textContent: '-- לא נבחר --' }]; } }); });
+    const calls = { analyze: 0, toasts: [] };
+    const xrows = [['תאריך', 'תיאור', 'חובה', 'יתרה'], ['01/11/26', 'מעלית', '450', '1000'], ['25/11/26', 'ניקיון', '300', '700']];
+    const ctx = { document: { getElementById: el, createElement: () => ({}) }, localStorage: { getItem: () => JSON.stringify(layouts || {}), setItem() {} },
+      data: {}, currentTenantId: () => 'b1', rptRows: [], rptRowsRaw: [], rptHeaders: [], rptExpenses: [{ x: 1 }], rptSource: { kind: 'saved' }, rptFileName: '', rptMapCollapsed: false,
+      XLSX: { read: () => ({ SheetNames: ['s'], Sheets: { s: {} } }), utils: { sheet_to_json: () => xrows } },
+      FileReader: function () { this.readAsArrayBuffer = () => this.onload({ target: { result: new ArrayBuffer(1) } }); this.readAsText = this.readAsArrayBuffer; },
+      Uint8Array, toast: (m) => calls.toasts.push(m), rptResetDZ() {}, rptUpdatePreview() {}, rptAnalyze() { calls.analyze++; } };
+    const P = persist(ctx); P.run(LOAD + '\nrptLoadFile({ name: "report_nov.xlsx" });');
+    return { els, ctx: P.c, calls };
+  };
+  const hdrKey = 'rptLayout_תאריך|תיאור|חובה|יתרה';
+  { const r = runLoad({ [hdrKey]: { date: '0', desc: '1', debit: '2', balance: '3' } });
+    t.eq('drop zone: one line with the file name + row count', [r.els.rptDropZone.innerHTML.includes('report_nov.xlsx'), r.els.rptDropZone.innerHTML.includes('2 שורות'), !!r.els.rptDropZone.classList['dz-loaded']], [true, true, true]);
+    t.eq('range = the file\'s own dates (not 1st of this month → today)', [r.els.rptDateFrom.value, r.els.rptDateTo.value], ['2026-11-01', '2026-11-25']);
+    t.eq('saved structure → "זהה עמודות" collapsed with a summary', [r.els.rptMapBody.style.display, r.els.rptMapToggle.textContent, r.els.rptMapSummary.innerHTML.includes('תאריך: תאריך') && r.els.rptMapSummary.innerHTML.includes('חיוב: חובה')], ['none', '▼ הרחב', true]);
+    t.eq('saved structure + dates → analyzed at once', r.calls.analyze, 1);
+    t.eq('analyze row visible, old expenses + source cleared', [r.els.rptRunRow.style.display, r.ctx.rptExpenses.length, r.ctx.rptSource], ['', 0, null]);
+    t.eq('date info line shown', r.els.rptDateInfo.innerHTML.includes('DD/MM/YY'), true); }
+  { const r = runLoad({});
+    t.eq('no saved structure → expanded, not analyzed, hint toast', [r.els.rptMapBody.style.display, r.calls.analyze, /נתח הוצאות/.test(r.calls.toasts[0] || '')], ['block', 0, true]); }
+  { const r = runLoad({ [hdrKey]: { date: '9', desc: '1', debit: '2', balance: '3' } });
+    t.eq('saved structure pointing at a missing column → expanded, not analyzed', [r.els.rptMapBody.style.display, r.calls.analyze], ['block', 0]); }
+
+  t.section('v2.14.102 — a saved report as the source of the message');
+  const S = runInSandbox(extractFunctions(appX, ['rptSavedOptions', 'rptExpensesFromReport', 'rptSourceText']) + 'module.exports={rptSavedOptions,rptExpensesFromReport,rptSourceText};');
+  const reps = [{ id: 1, label: 'ספטמבר 2026', dateFrom: '2026-09-01', total: 900, lineItems: [{ date: '03.09.2026', desc: 'מעלית', note: 'תיקון', amount: 900, isCheck: false }] },
+    { id: 2, label: 'אוקטובר 2026', dateFrom: '2026-10-01', total: 1200.5, lineItems: [{ date: '05.10.2026', desc: 'שיק 12', note: '', amount: 1200.5, isCheck: true }], balance: 17518.22 },
+    { id: 3, label: 'ישן', dateFrom: '2026-01-01', total: 50 }];
+  t.eq('options: only reports with line items, newest first', S.rptSavedOptions(reps).map(o => o.id), ['2', '1']);
+  t.eq('options: a report with an EMPTY line-item list is not offered', S.rptSavedOptions([{ id: 9, label: 'ריק', dateFrom: '2026-12-01', lineItems: [] }]), []);
+  t.eq('option text: label · count · total', S.rptSavedOptions(reps)[1].text, 'ספטמבר 2026 · 1 הוצאות · 900₪');
+  t.eq('line items → ticked rows, notes kept', S.rptExpensesFromReport(reps[0]), [{ date: '03.09.2026', desc: 'מעלית', amount: 900, balance: NaN, checked: true, note: 'תיקון', isCheck: false }]);
+  t.eq('report without line items → []', S.rptExpensesFromReport(reps[2]), []);
+  t.eq('source note: saved without balance asks to fill it', S.rptSourceText({ kind: 'saved', label: 'ספטמבר 2026', balance: null }).includes('מלאו ידנית'), true);
+  t.eq('source note: saved with balance has no such line', S.rptSourceText({ kind: 'saved', label: 'אוקטובר 2026', balance: 5 }).includes('מלאו ידנית'), false);
+  { const dom = mkDom({}); const out = { toasts: [] };
+    const ctx = Object.assign({ savedReports: reps, trendLoadReports() {}, rptExpenses: [], rptSource: null, toast: m => out.toasts.push(m), rptRenderExpenses() { out.rendered = 1; } }, dom);
+    const P = persist(ctx); P.run(extractFunctions(appX, ['rptLoadSaved', 'rptExpensesFromReport', 'rptRenderSource', 'rptSourceText']) + '\nrptLoadSaved("2");');
+    t.eq('load saved: rows, range, balance, step 3 shown', [P.c.rptExpenses.length, dom.els.rptDateFrom.value, dom.els.rptBalance.value, dom.els.rptExpensesStep.style.display, out.rendered], [1, '2026-10-01', 17518.22, 'block', 1]);
+    t.eq('load saved: source = saved report', [P.c.rptSource.kind, P.c.rptSource.id, dom.els.rptSourceNote.textContent.includes('אוקטובר 2026')], ['saved', 2, true]); }
+  { const dom = mkDom({}); const out = { toasts: [] };
+    const ctx = Object.assign({ savedReports: reps, trendLoadReports() {}, rptExpenses: ['keep'], rptSource: null, toast: m => out.toasts.push(m), rptRenderExpenses() {} }, dom);
+    const P = persist(ctx); P.run(extractFunctions(appX, ['rptLoadSaved', 'rptExpensesFromReport', 'rptRenderSource', 'rptSourceText']) + '\nrptLoadSaved("3");');
+    t.eq('load saved without line items → refused, nothing replaced', [P.c.rptExpenses, /לא נשמרו שורות/.test(out.toasts[0])], [['keep'], true]); }
+  { // fill selector: row shown only when there are usable reports; keeps the loaded one selected
+    const dom = mkDom({});
+    const ctx = Object.assign({ savedReports: reps, trendLoadReports() {}, rptSource: { kind: 'saved', id: 1 } }, dom);
+    const P = persist(ctx); P.run(extractFunctions(appX, ['rptFillSavedSelect', 'rptSavedOptions', 'rptEsc']) + '\nrptFillSavedSelect();');
+    t.eq('selector: 2 options + placeholder, row shown, loaded report kept', [(dom.els.rptSavedSel.innerHTML.match(/<option/g) || []).length, dom.els.rptSavedRow.style.display, dom.els.rptSavedSel.value], [3, 'flex', '1']);
+    P.c.savedReports = []; P.run('rptFillSavedSelect();');
+    t.eq('selector: no saved reports → row hidden', dom.els.rptSavedRow.style.display, 'none'); }
+  { // send guard: nothing selected → no message goes out
+    const dom = mkDom({ rptTemplate: 'שלום {שם}' }); let fetched = 0; const toasts = [];
+    const ctx = Object.assign({ data: { tenants: [{ id: 1, name: 'a', phone: '05' }] }, rptExpenses: [{ checked: false }], RPT_NO_EXP_MSG: 'NOEXP', toast: m => toasts.push(m), fetch: () => { fetched++; } }, dom);
+    runInSandbox(extractFunctions(appX, ['rptSendAll', 'rptSendOne', 'rptHasSelected']) + '\nrptSendAll(); rptSendOne(1);', ctx);
+    global.__crRuns.push(mic(10).then(() => t.eq('send all / one with no selected expense → refused, no fetch', [fetched, toasts], [0, ['NOEXP', 'NOEXP']]))); }
+  { // rptSaveReport keeps the balance with the report
+    const store = { saved: [] };
+    const ctx = { document: { getElementById: id => ({ rptDateFrom: { value: '2026-11-01' }, rptDateTo: { value: '2026-11-30' }, rptBalance: { value: '17518.22' } })[id] },
+      rptExpenses: [{ checked: true, desc: 'x', amount: 100, date: '03.11.2026' }], savedReports: store.saved, rptSource: null,
+      rptCategorize: () => 'כללי', trendLoadReports() {}, trendSaveReports() {}, trendRenderSaved() {}, toast() {}, confirm: () => true };
+    runInSandbox(extractFunctions(appX, ['rptExpenseSpan', 'trendMakeLabel', 'rptSaveReport']) + '\nrptSaveReport();', ctx);
+    t.eq('saved report carries the account balance', store.saved[0].balance, 17518.22); }
+
+  t.section('v2.14.102 — saved message template');
+  const TPL = extractFunctions(appX, ['rptTplSaved', 'rptTplStateText', 'rptRenderTplState', 'rptInitTemplate', 'rptTplOnInput', 'rptSaveTemplate', 'rptResetTemplate']);
+  const DEF = (appX.match(/const RPT_TEMPLATE_DEFAULT = ('[^\n]*');/) || [])[1];
+  t.eq('default template constant present', !!DEF, true);
+  const mkTpl = (dataObj, extra) => { const dom = mkDom({}); const out = { previews: 0, toasts: [], posts: [] };
+    const ctx = Object.assign({ data: dataObj, rptTplTouched: false, API: '/api', rptUpdatePreview: () => { out.previews++; }, toast: (m) => out.toasts.push(m), confirm: () => true,
+      fetch: (u, o) => { out.posts.push([u, JSON.parse(o.body)]); return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }); } }, dom, extra || {});
+    const P = persist(ctx); P.run('const RPT_TEMPLATE_DEFAULT = ' + DEF + ';\n' + TPL); return { ctx: P.c, run: P.run, dom, out }; };
+  { const m = mkTpl({});
+    m.run('rptInitTemplate();');
+    t.eq('no saved template → the default as REAL text (was only a grey placeholder)', [m.dom.els.rptTemplate.value.startsWith('שלום {שם},'), m.dom.els.rptTplState.textContent.includes('ברירת מחדל')], [true, true]); }
+  { const m = mkTpl({ rptTemplate: 'שלום {שם}! {הוצאות}' });
+    m.run('rptInitTemplate();');
+    t.eq('saved template loaded + state "✅ תבנית שמורה"', [m.dom.els.rptTemplate.value, m.dom.els.rptTplState.textContent], ['שלום {שם}! {הוצאות}', '✅ תבנית שמורה']);
+    m.dom.els.rptTemplate.value = 'אחר'; m.run('rptTplOnInput(); rptInitTemplate();');
+    t.eq('typing → "● שינויים לא נשמרו", and a later init never overwrites it', [m.dom.els.rptTplState.textContent, m.dom.els.rptTemplate.value], ['● שינויים לא נשמרו', 'אחר']);
+    m.run('rptSaveTemplate();');
+    global.__crRuns.push(mic(20).then(() => {
+      t.eq('💾 posts ONLY {rptTemplate} to /data', m.out.posts, [['/api/data', { rptTemplate: 'אחר' }]]);
+      t.eq('…and updates data + state', [m.ctx.data.rptTemplate, m.dom.els.rptTplState.textContent], ['אחר', '✅ תבנית שמורה']);
+    })); }
+  { const m = mkTpl({}, { fetch: () => Promise.resolve({ ok: false, json: () => Promise.resolve({ error: 'x' }) }) });
+    m.dom.document.getElementById('rptTemplate').value = 'abc'; m.run('rptSaveTemplate();');
+    global.__crRuns.push(mic(20).then(() => t.eq('save failure → error toast, data untouched', [m.out.toasts[0], m.ctx.data.rptTemplate], ['❌ שמירת התבנית נכשלה', undefined]))); }
+  { const m = mkTpl({}); m.dom.document.getElementById('rptTemplate').value = '  '; m.run('rptSaveTemplate();');
+    t.eq('empty template not saved', [m.out.posts.length, m.out.toasts[0]], [0, '⚠️ התבנית ריקה']); }
+  { const m = mkTpl({ rptTemplate: 'X' }); m.dom.document.getElementById('rptTemplate').value = 'X'; m.run('rptResetTemplate();');
+    t.eq('↩️ default puts the default text back (unsaved until 💾)', [m.dom.els.rptTemplate.value.startsWith('שלום {שם},'), m.dom.els.rptTplState.textContent, m.out.posts.length], [true, '● שינויים לא נשמרו', 0]); }
+
+  t.section('v2.14.102 — markup + wiring');
+  const reg = appX.slice(appX.indexOf('<div id="section-reports-expenses"'), appX.indexOf('<!-- /section-reports-expenses -->'));
+  const pos = id => reg.indexOf('id="' + id + '"');
+  t.eq('drop zone is compact', /class="drop-zone dz-compact" id="rptDropZone"/.test(reg), true);
+  t.eq('"נתח הוצאות" sits in step 1 (before "זהה עמודות")', pos('rptBtnAnalyze') > 0 && pos('rptBtnAnalyze') < pos('rptColStep'), true);
+  t.eq('saved-report selector in step 1', pos('rptSavedSel') > 0 && pos('rptSavedSel') < pos('rptColStep'), true);
+  t.eq('mapping body + toggle + summary', [pos('rptMapBody') > 0, pos('rptMapToggle') > 0, pos('rptMapSummary') > 0], [true, true, true]);
+  { const exp = reg.slice(pos('rptExpensesStep'), pos('rptMsgStep'));
+    t.eq('steps 4-5 are OUTSIDE the expenses step (always available)', [pos('rptMsgStep') > pos('rptExpensesStep'), exp.includes('rptTemplate'), exp.includes('rptBtnAll')], [true, false, false]);
+    t.eq('rptMsgStep is not hidden', /<div id="rptMsgStep">/.test(reg), true); }
+  t.eq('template: save / default buttons + state', [pos('rptTplSaveBtn') > 0, reg.includes('rptResetTemplate()'), pos('rptTplState') > 0, reg.includes('onInput="rptTplOnInput()"')], [true, true, true, true]);
+  t.eq('balanced <div> in the section', (reg.match(/<div\b/g) || []).length, (reg.match(/<\/div>/g) || []).length);
+  t.eq('mobile: the expense section may shrink (table scrolls, page does not widen)', appX.includes('#section-reports-expenses{min-width:0;}'), true);
+  t.eq('section enter → rptOnEnter', appX.includes("if (group === 'reports' && sub === 'expenses' && typeof rptOnEnter === 'function') rptOnEnter();"), true);
+  t.eq('boot fillForm → rptOnEnter (saved template + reports after data loads)', /function fillForm\(\) \{\n\s*if \(typeof rptOnEnter === 'function'\)/.test(appX), true);
+  t.eq('trendRenderSaved refreshes the selector', /function trendRenderSaved\(\) \{\n\s*trendLoadReports\(\);\n\s*if \(typeof rptFillSavedSelect === 'function'\)/.test(appX), true);
+  t.eq('old in-function date regexes gone from rptAnalyze', /const m1 = dateStr\.match/.test(extractFunctions(appX, ['rptAnalyze'])), false);
+  t.eq('raw:true second pass kept for Excel date cells', /raw:true, defval:''/.test(extractFunctions(appX, ['rptLoadFile'])), true);
+  t.eq('guide: compact / dates / saved source / template boxes', ['vpg-rpt-compact', 'vpg-rpt-dates', 'vpg-rpt-saved-send', 'vpg-rpt-template'].map(id => gdX.includes('id="' + id + '"')), [true, true, true, true]);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
