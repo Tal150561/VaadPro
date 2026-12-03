@@ -111,6 +111,8 @@ const SERVER_FNS = [
   'phMoneyView', 'buildImportUndo', 'planImportUndo',
   'accBankParseRows', 'accBankAptNumbers', 'accBankMappingWarning', 'accFpList', 'ambiguousRowKey',
   'planAccountBankImport', 'accPlanView', 'commitAccountBankImport', 'runAccountBankImport', 'accAgentReceipt', 'sanitizeBankMapping',
+  // v2.14.104 — last bank file analyzed (display only)
+  'bankFileStamp', 'lastBankFileView',
   // v2.14.79 (1ו) — notifications + portal: the one reminder composer, {חשבונות}, the
   // template-gap check, the per-account send selector, the portal's account cards
   'resolvePayerPhone', 'buildAccountsBlock', 'composeReminder', 'reminderAccountsGap', 'remindAccountIds', 'portalAccountsView',
@@ -386,8 +388,8 @@ function loadResetBuildingFull(building, reqBody, users) {
 // Extracts the REAL buildImportUndo / planImportUndo / phMoneyView from server.js.
 function loadImportUndo() {
   const src = readSource('server.js');
-  const code = extractFunctions(src, ['phMoneyView', 'buildImportUndo', 'planImportUndo'])
-    + 'module.exports = { phMoneyView, buildImportUndo, planImportUndo };';
+  const code = extractFunctions(src, ['phMoneyView', 'buildImportUndo', 'planImportUndo', 'bankFileStamp', 'lastBankFileView'])
+    + 'module.exports = { phMoneyView, buildImportUndo, planImportUndo, bankFileStamp, lastBankFileView };';
   return runInSandbox(code, { Set });
 }
 

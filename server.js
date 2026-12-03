@@ -2105,6 +2105,8 @@ app.get('/api/data', authMiddleware, (req, res) => {
   d.splitWallMonthExtra = splitWallMonthKey(d.closedMonthsExtra, d.config);
   // v2.14.100 — payments-tab header "סגירת חודש X: אוטומטית/ידנית · <when>" (server text)
   try { d.monthCloseView = buildMonthCloseView(d, new Date()); } catch (e) { d.monthCloseView = null; }
+  // v2.14.104 — payments-tab header "📄 קובץ בנק אחרון: <when> · ידני/אוטומטי"
+  try { d.lastBankFile = lastBankFileView(d); } catch (e) { d.lastBankFile = null; }
   // Stage 2: computed labels (orgType + overrides) so the frontend mirrors the
   // SAME LABELS + fallback as the server. orgType absent -> vaad -> existing strings.
   d.labels = getLabels(d.config);
@@ -2327,6 +2329,8 @@ app.post('/api/data', authMiddleware, (req, res) => {
   if (req.body && 'projectMigrations' in req.body) delete req.body.projectMigrations;   // v2.14.87 (P1ב) — server-owned log
   if (req.body && 'monthCloseLog' in req.body) delete req.body.monthCloseLog;           // v2.14.100 — server-owned (written only by the 3 close paths)
   if (req.body && 'monthCloseView' in req.body) delete req.body.monthCloseView;         // v2.14.100 — display-only, built by GET /api/data
+  if (req.body && 'lastBankFileAt' in req.body) delete req.body.lastBankFileAt;         // v2.14.104 — server-owned (stamped by bank-file commits)
+  if (req.body && 'lastBankFile' in req.body) delete req.body.lastBankFile;             // v2.14.104 — display-only, built by GET /api/data
   // v2.14.88 (P2) — the project part of combined transfers (manual import / manual mark).
   // Never persisted; checked and written inside the sentLog sync below (same save).
   // (kept on `req`, not in a local: the sync block below is also run standalone by the tests)
@@ -2458,6 +2462,8 @@ app.post('/api/data', authMiddleware, (req, res) => {
   // import can be undone. Read fresh from disk BEFORE the paymentHistory sync.
   const _undoPrev = req.body.bankImportCommit ? loadTenantData(req.user.tenantId) : null;
   const _undoMonth = req.body.bankMonthOverride || null;
+  // v2.14.104 — a manual bank-file commit stamps "last file analyzed" (portal + payments tab)
+  if (req.body.bankImportCommit) req.body.lastBankFileAt = bankFileStamp('manual', _undoMonth);
   delete req.body.bankImportCommit; // never persisted
   // If sentLog is being updated, sync manual/bank payments to paymentHistory
   if (req.body.sentLog) {
@@ -2636,6 +2642,35 @@ app.post('/api/repair-tariffs', authMiddleware, (req, res) => {
 // manual path re-runs recordPayment for EVERY sentLog entry on each save — so an
 // unrelated tenant's record gets re-dated with no real change. Money identity
 // therefore ignores `date` (otherwise every earlier payer would look "touched").
+// ── v2.14.104 — "last bank file analyzed" (DISPLAY ONLY, never read for money) ──
+// d.lastBankFileAt = {at, source:'agent'|'manual', month, accountLabel?} is server-owned:
+// written by every bank-file commit (manual main import via POST /api/data
+// bankImportCommit, BankSync agent /api/import-bank, account files manual + agent via
+// runAccountBankImport), restored by the import undo, cleared by 🧹 / 🧨, stripped from
+// POST /api/data bodies. lastBankFileView(d) = the NEWEST of lastBankFileAt, the agent
+// receipt lastBankSyncImport and the undo record lastImportUndo (so a building whose
+// last manual import predates v2.14.104 still shows it). Before v2.14.104 the portal
+// read lastBankSyncImport only → an agent-paused building showed a months-old date.
+function bankFileStamp(source, month, accountLabel) {
+  const o = { at: new Date().toISOString(), source: source === 'agent' ? 'agent' : 'manual', month: month || null };
+  if (accountLabel) o.accountLabel = String(accountLabel);
+  return o;
+}
+function lastBankFileView(d) {
+  if (!d) return null;
+  const src = s => (s === 'agent' ? 'agent' : 'manual');
+  const cands = [];
+  const f = d.lastBankFileAt;
+  if (f && f.at) cands.push({ timestamp: f.at, source: src(f.source), month: f.month || null, accountLabel: f.accountLabel || null });
+  const a = d.lastBankSyncImport;
+  if (a && a.timestamp) cands.push({ timestamp: a.timestamp, source: 'agent', month: a.month || null, accountLabel: a.accountLabel || null });
+  const u = d.lastImportUndo;
+  if (u && u.timestamp) cands.push({ timestamp: u.timestamp, source: src(u.source), month: u.month || null, accountLabel: u.accountLabel || null });
+  let best = null, bestT = -Infinity;
+  for (const x of cands) { const t = Date.parse(x.timestamp); if (isFinite(t) && t > bestT) { best = x; bestT = t; } }
+  return best;
+}
+
 function phMoneyView(arr) {
   if (!Array.isArray(arr)) return arr === undefined ? null : arr;
   return arr.map(r => { if (!r || typeof r !== 'object') return r; const c = Object.assign({}, r); delete c.date; return c; });
@@ -2699,6 +2734,7 @@ function buildImportUndo(prev, patch, meta) {
   }
   if (!changed) return null;
   if (patch.lastBankSyncImport !== undefined) rec.lastBankSyncImportBefore = clone(prev.lastBankSyncImport);
+  if (patch.lastBankFileAt !== undefined) rec.lastBankFileAtBefore = clone(prev.lastBankFileAt);   // v2.14.104
   // Tenants the import touched (for the UI summary) — key prefix before the
   // first '__acc__' / last '_<hebMonth>' (sentLog) or the whole key (history).
   const ids = new Set();
@@ -2753,6 +2789,7 @@ function planImportUndo(d) {
   }
   for (const q of Object.keys(u.queues || {})) patch[q] = u.queues[q].before === null ? [] : u.queues[q].before;
   if (Object.prototype.hasOwnProperty.call(u, 'lastBankSyncImportBefore')) patch.lastBankSyncImport = u.lastBankSyncImportBefore;
+  if (Object.prototype.hasOwnProperty.call(u, 'lastBankFileAtBefore')) patch.lastBankFileAt = u.lastBankFileAtBefore;   // v2.14.104
   const summary = {
     timestamp: u.timestamp, source: u.source, month: u.month,
     tenants: (u.tenantIds || []).length,
@@ -2864,6 +2901,7 @@ app.post('/api/reset-building-payments', authMiddleware, (req, res) => {
     importedBankFingerprints: [],
     importedBankFingerprintsAcc: {},   // v2.14.78 (1ה) — per-account dedup memory
     lastBankSyncImport: null,
+    lastBankFileAt: null,              // v2.14.104
     // v2.14.8 — a payment reset must also forget which months were "closed",
     // otherwise a stale marker makes a fresh manual close a NO-OP (no accrual)
     // and the building shows ₪0 debt where real debt is due. Reset = "no month
@@ -2976,6 +3014,7 @@ app.post('/api/admin/reset-building-full', superAdminMiddleware, (req, res) => {
     importedBankFingerprints: [],
     importedBankFingerprintsAcc: {},   // v2.14.78 (1ה)
     lastBankSyncImport: null,
+    lastBankFileAt: null,           // v2.14.104
     closedMonths: [],
     closedMonthsExtra: [],
     monthCloseLog: {},              // v2.14.100
@@ -9208,9 +9247,11 @@ app.get('/api/portal/:token', (req, res) => {
       }
       return status;
     })(),
-    lastBankImport: d.lastBankSyncImport
-      ? { timestamp: d.lastBankSyncImport.timestamp, month: d.lastBankSyncImport.month }
-      : null
+    // v2.14.104 — the newest bank file analyzed, manual OR agent (was: the agent receipt only)
+    lastBankImport: (() => {
+      try { const v = lastBankFileView(d); return v ? { timestamp: v.timestamp, month: v.month } : null; }
+      catch (e) { return null; }
+    })()
   });
 });
 
@@ -10404,7 +10445,9 @@ function analyzeBankRowsServer(rows, mapping, tenants, sentLog, monthKey, config
 // ── GET /api/last-bank-import ─────────────────────────────────────
 app.get('/api/last-bank-import', authMiddleware, (req, res) => {
   const d = loadTenantData(req.user.tenantId);
-  res.json({ ok: true, result: d.lastBankSyncImport || null });
+  let lastFile = null;
+  try { lastFile = lastBankFileView(d); } catch (e) { lastFile = null; }
+  res.json({ ok: true, result: d.lastBankSyncImport || null, lastFile });   // v2.14.104 + lastFile (manual OR agent)
 });
 
 // ── GET /api/bank-mapping ──────────────────────────────────────────
@@ -10484,6 +10527,7 @@ app.post('/api/import-bank', bankSyncAuth, upload.single('file'), (req, res) => 
       pendingClosedMonthPayments: d.pendingClosedMonthPayments === undefined ? null : d.pendingClosedMonthPayments,
       pendingAmbiguousMatches: d.pendingAmbiguousMatches === undefined ? null : d.pendingAmbiguousMatches,
       lastBankSyncImport: d.lastBankSyncImport === undefined ? null : d.lastBankSyncImport,
+      lastBankFileAt: d.lastBankFileAt === undefined ? null : d.lastBankFileAt,   // v2.14.104
       closedMonths: d.closedMonths || [], closedMonthsExtra: d.closedMonthsExtra || []
     }));
 
@@ -10570,6 +10614,7 @@ app.post('/api/import-bank', bankSyncAuth, upload.single('file'), (req, res) => 
     const cappedFp = allFp.length > 5000 ? allFp.slice(allFp.length - 5000) : allFp;
 
     const importSave = { sentLog: newSentLog, paymentHistory: mergedPaymentHistory, lastBankSyncImport: importResult, importedBankFingerprints: cappedFp };
+    importSave.lastBankFileAt = { at: importResult.timestamp, source: 'agent', month: month || null };   // v2.14.104
     if (seededImport && d.defaultTariffs) importSave.defaultTariffs = d.defaultTariffs;
     // GUARDRAIL 3 (agent): a late payment for an already-closed month was NOT applied
     // to the closed month (the split treated it as a wall). Queue it so the operator
@@ -10983,10 +11028,12 @@ function runAccountBankImport(d, input, opts) {
     pendingClosedMonthPayments: d.pendingClosedMonthPayments === undefined ? null : d.pendingClosedMonthPayments,
     pendingAmbiguousMatches: d.pendingAmbiguousMatches === undefined ? null : d.pendingAmbiguousMatches,
     lastBankSyncImport: d.lastBankSyncImport === undefined ? null : d.lastBankSyncImport,
+    lastBankFileAt: d.lastBankFileAt === undefined ? null : d.lastBankFileAt,   // v2.14.104
     closedMonths: d.closedMonths || [], closedMonthsExtra: d.closedMonthsExtra || []
   }));
   const patch = commitAccountBankImport(d, plan, opts);
   if (typeof opts.receipt === 'function') patch.lastBankSyncImport = opts.receipt(plan);
+  patch.lastBankFileAt = bankFileStamp(opts.source || 'manual', plan.month, plan.label);   // v2.14.104
   try {
     const u = buildImportUndo(prev, patch, { source: opts.source || 'manual', month: plan.month });
     if (u) { u.templateId = plan.templateId; u.accountLabel = plan.label; patch.lastImportUndo = u; }

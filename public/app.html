@@ -722,9 +722,11 @@ function vpLogout() {
     </div>
 
     <div class="card">
-      <div class="card-header" style="cursor:pointer;user-select:none;" onclick="toggleBankSection()">
+      <div class="card-header" style="cursor:pointer;user-select:none;flex-wrap:wrap;row-gap:4px;" onclick="toggleBankSection()">
         🏦 ייבוא קובץ בנק – זיהוי מי שילם
-        <button class="help-btn" onclick="event.stopPropagation();showHelp('payments')">?</button>
+        <button class="help-btn" onclick="event.stopPropagation();showHelp('payments#bank-last-file')">?</button>
+        <!-- v2.14.104 — the newest bank file analyzed (manual OR BankSync), server view data.lastBankFile -->
+        <span id="bankLastFile" style="font-size:0.75rem;font-weight:400;color:var(--text3);"></span>
         <span id="bankToggleIcon" style="margin-right:auto;font-size:0.8rem;color:var(--text3);">▼ הרחב</span>
       </div>
       <div id="bankSectionBody" style="display:none;">
@@ -2043,7 +2045,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.103';
+const HTML_VERSION = '2.14.104';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -3571,6 +3573,35 @@ function monthCloseBarHtml(v) {
   });
   return h;
 }
+// v2.14.104 — "📄 קובץ אחרון: <when> · ידני/אוטומטי" next to the bank-import title.
+// CONSUME: v = data.lastBankFile (server lastBankFileView: newest of a manual import,
+// the BankSync agent and an account file). The tenant portal shows the SAME timestamp.
+function bankFileWhen(iso) {
+  var t = new Date(iso);
+  if (!iso || isNaN(t.getTime())) return '';
+  var p = function(n) { return (n < 10 ? '0' : '') + n; };
+  return p(t.getDate()) + '.' + p(t.getMonth() + 1) + '.' + t.getFullYear() + ' ' + p(t.getHours()) + ':' + p(t.getMinutes());
+}
+function bankLastFileText(v) {
+  var when = v && bankFileWhen(v.timestamp);
+  if (!when) return { text: '📄 טרם נותח קובץ בנק', title: 'עדיין לא יובא קובץ בנק (ידני או BankSync Agent).' };
+  var how = v.source === 'agent' ? 'אוטומטי (BankSync)' : 'ידני';
+  var acc = v.accountLabel ? ' · ' + v.accountLabel : '';
+  return { text: '📄 קובץ אחרון: ' + when + ' · ' + how + acc,
+           title: 'הקובץ האחרון שנותח — ייבוא ידני או BankSync Agent, המאוחר מביניהם. זה התאריך שהדיירים רואים בפורטל ("קובץ הבנק האחרון נותח ב־").' };
+}
+function setBankLastFile(v) {   // from the 30s /api/last-bank-import poll
+  if (data && typeof data === 'object') data.lastBankFile = v || null;
+  refreshBankLastFile();
+}
+function refreshBankLastFile() {
+  var el = document.getElementById('bankLastFile');
+  if (!el) return;
+  var r = bankLastFileText(data && data.lastBankFile);
+  el.textContent = r.text;
+  el.title = r.title;
+}
+
 var _monthCloseBarLast = null;   // module-level (never on `data`): repaint only on change → an open <details> stays open across the 2.5s poll
 function refreshMonthCloseBar() {
   var card = document.getElementById('monthCloseCard'), bar = document.getElementById('monthCloseBar');
@@ -5638,6 +5669,7 @@ function render() {
   updateSchedule(); updatePreview();
   refreshAutoSendCounts();   // v2.14.99 — header counts (active-month server flags; also in historical view)
   refreshMonthCloseBar();    // v2.14.100 — payments-tab month-close status (server text)
+  refreshBankLastFile();     // v2.14.104 — "📄 קובץ אחרון" next to the bank-import title
 
   // Tenants tab
   const tw=document.getElementById('tenantsWrap');
@@ -14114,6 +14146,9 @@ async function loadBankSyncStatus() {
       headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') }
     });
     const data = await res.json();
+    // v2.14.104 — the 30s poll also refreshes "📄 קובץ אחרון" (an agent run while the page is open)
+    // (a helper: the local `data` here shadows the page's `data`)
+    if (data && data.ok && 'lastFile' in data) setBankLastFile(data.lastFile);
     if (!data.ok || !data.result) return;
     const r = data.result;
     const panel = document.getElementById('bankSyncStatus');

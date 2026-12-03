@@ -5347,4 +5347,58 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guide: compact / dates / saved source / template boxes', ['vpg-rpt-compact', 'vpg-rpt-dates', 'vpg-rpt-saved-send', 'vpg-rpt-template'].map(id => gdX.includes('id="' + id + '"')), [true, true, true, true]);
 }
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.104 — "📄 קובץ אחרון" next to the bank-import title (EXECUTED; server view only)
+// ════════════════════════════════════════════════════════════════
+{
+  const appX = readSource('public/app.html'), gdX = readSource('public/vaadpro-guide.js'), pkgX = JSON.parse(readSource('package.json'));
+  t.section('v2.14.104 — last bank file in the payments tab');
+  t.eq('HTML_VERSION === package.json', appX.includes("const HTML_VERSION = '" + pkgX.version + "';"), true);
+  t.eq('#bankLastFile sits in the bank-import card header, after the ? and before the ▼ toggle (header wraps)',
+    /<div class="card-header" style="cursor:pointer;user-select:none;flex-wrap:wrap;row-gap:4px;" onclick="toggleBankSection\(\)">\s*🏦 ייבוא קובץ בנק – זיהוי מי שילם\s*<button class="help-btn" onclick="event\.stopPropagation\(\);showHelp\('payments#bank-last-file'\)">\?<\/button>\s*<!--[^>]*-->\s*<span id="bankLastFile"[^>]*><\/span>\s*<span id="bankToggleIcon"/.test(appX), true);
+  const P = runInSandbox(extractFunctions(appX, ['bankFileWhen', 'bankLastFileText']) + '\nmodule.exports={W:bankFileWhen,T:bankLastFileText};', {});
+  const iso = new Date(2026, 11, 3, 14, 5).toISOString();   // local 03.12.2026 14:05
+  t.eq('bankFileWhen: dd.mm.yyyy HH:MM (local, zero-padded)', P.W(iso), '03.12.2026 14:05');
+  t.eq('bankFileWhen: bad / empty → ""', [P.W(''), P.W(null), P.W('x')], ['', '', '']);
+  t.eq('manual file', P.T({ timestamp: iso, source: 'manual' }).text, '📄 קובץ אחרון: 03.12.2026 14:05 · ידני');
+  t.eq('agent file', P.T({ timestamp: iso, source: 'agent' }).text, '📄 קובץ אחרון: 03.12.2026 14:05 · אוטומטי (BankSync)');
+  t.eq('account file adds its label', P.T({ timestamp: iso, source: 'manual', accountLabel: 'ביטוח מבנה' }).text, '📄 קובץ אחרון: 03.12.2026 14:05 · ידני · ביטוח מבנה');
+  t.eq('no file yet / older server (undefined) / broken date', [P.T(null).text, P.T(undefined).text, P.T({ timestamp: 'x' }).text], ['📄 טרם נותח קובץ בנק', '📄 טרם נותח קובץ בנק', '📄 טרם נותח קובץ בנק']);
+  t.eq('tooltip says it is the date the tenants see in the portal', P.T({ timestamp: iso, source: 'manual' }).title.includes('בפורטל'), true);
+  { // the painters, EXECUTED with a fake DOM: render() path and the 30s poll path
+    const el = { textContent: '', title: '' };
+    const env = { data: { lastBankFile: { timestamp: iso, source: 'manual' } }, document: { getElementById: id => (id === 'bankLastFile' ? el : null) } };
+    const R = runInSandbox(extractFunctions(appX, ['bankFileWhen', 'bankLastFileText', 'refreshBankLastFile', 'setBankLastFile']) + '\nmodule.exports={R:refreshBankLastFile,S:setBankLastFile};', env);
+    R.R();
+    t.eq('refreshBankLastFile paints text + title from data.lastBankFile', [el.textContent, el.title.length > 10], ['📄 קובץ אחרון: 03.12.2026 14:05 · ידני', true]);
+    R.S({ timestamp: iso, source: 'agent' });
+    t.eq('setBankLastFile (the 30s poll) stores on data + repaints', [env.data.lastBankFile.source, el.textContent.endsWith('אוטומטי (BankSync)')], ['agent', true]);
+    R.S(null);
+    t.eq('…null → "טרם נותח"', el.textContent, '📄 טרם נותח קובץ בנק');
+    const R2 = runInSandbox(extractFunctions(appX, ['bankFileWhen', 'bankLastFileText', 'refreshBankLastFile']) + '\nmodule.exports={R:refreshBankLastFile};', { data: {}, document: { getElementById: () => null } });
+    t.eq('no element (other page state) → no crash', (() => { try { R2.R(); return true; } catch (e) { return false; } })(), true);
+  }
+  { // loadBankSyncStatus EXECUTED: lastFile painted even when the agent never ran (result null → early return)
+    const calls = [];
+    const env = { fetch: async () => ({ json: async () => ({ ok: true, result: null, lastFile: { timestamp: iso, source: 'manual' } }) }),
+      localStorage: { getItem: () => 't' }, setBankLastFile: v => calls.push(v), document: { getElementById: () => null } };
+    const L = runInSandbox(extractFunctions(appX, ['loadBankSyncStatus']) + '\nmodule.exports={L:loadBankSyncStatus};', env);
+    global.__crRuns = global.__crRuns || [];
+    global.__crRuns.push(L.L().then(() => {
+      t.eq('loadBankSyncStatus: lastFile handed to setBankLastFile BEFORE the "no agent receipt" return', calls, [{ timestamp: iso, source: 'manual' }]);
+    }));
+    const calls2 = [];
+    const env2 = Object.assign({}, env, { fetch: async () => ({ json: async () => ({ ok: true, result: null }) }), setBankLastFile: v => calls2.push(v) });
+    const L2 = runInSandbox(extractFunctions(appX, ['loadBankSyncStatus']) + '\nmodule.exports={L:loadBankSyncStatus};', env2);
+    global.__crRuns.push(L2.L().then(() => { t.eq('…an older server without lastFile → not touched', calls2, []); }));
+  }
+  t.eq('render() repaints it next to the month-close bar', /refreshMonthCloseBar\(\);[^\n]*\n  refreshBankLastFile\(\);/.test(appX), true);
+  t.eq('no money / no picking between agent and manual on the page', /lastBankSyncImport|lastImportUndo|closedMonths|sentLog/.test(extractFunctions(appX, ['bankFileWhen', 'bankLastFileText', 'refreshBankLastFile', 'setBankLastFile'])), false);
+  t.eq('the page never posts the stamp', /lastBankFileAt/.test(appX), false);
+  t.eq('guide: payments box vpg-a-bank-last-file (manual / BankSync / portal / preview / undo)',
+    [gdX.includes('id="vpg-a-bank-last-file"'), gdX.includes('אוטומטי (BankSync)'), gdX.includes('קובץ הבנק האחרון נותח ב־'), gdX.includes('לא משנה את התאריך'), gdX.includes('מחזיר גם אותו')], [true, true, true, true, true]);
+  t.eq('guide: portal box vpg-portal-bank-date', [gdX.includes('id="vpg-portal-bank-date"'), gdX.includes('ייבוא ידני או BankSync, המאוחר מביניהם')], [true, true]);
+  t.eq('tenant portal page untouched in logic: still reads d.lastBankImport.timestamp', readSource('public/tenant-portal.html').includes('const bi = d.lastBankImport;'), true);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

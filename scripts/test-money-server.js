@@ -7318,4 +7318,115 @@ const v2_14_88_async = async () => {
   t.eq('…next to the projectMigrations strip (before the body is used)', strip > projStrip && strip - projStrip < 300, true);
 }
 
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.104 — "קובץ הבנק האחרון נותח ב־": the newest bank file, manual OR agent
+// Tal 3.12.2026: the portal showed 01.09.2026 08:00 (the PAUSED agent's last receipt)
+// while every later file was imported by hand. lastBankFileView = newest of
+// lastBankFileAt (NEW, server-owned), lastBankSyncImport (agent), lastImportUndo.
+// ════════════════════════════════════════════════════════════════
+{
+  const fs = require('fs'), path = require('path');
+  const lib = require('./test-lib');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const U = lib.loadImportUndo();
+  const V = U.lastBankFileView;
+  const AGENT_SEPT = { timestamp: '2026-09-01T05:00:00.000Z', month: 'אוגוסט', matched: 3, unmatched: 3, alreadyImported: 6 };
+
+  t.section('v2.14.104 — lastBankFileView: the newest file wins');
+  t.eq('nothing imported → null', [V({}), V(null), V({ lastBankFileAt: null, lastBankSyncImport: null, lastImportUndo: null })], [null, null, null]);
+  t.eq('agent receipt only (pre-2.14.104 building) → the agent time, source agent', V({ lastBankSyncImport: AGENT_SEPT }),
+    { timestamp: '2026-09-01T05:00:00.000Z', source: 'agent', month: 'אוגוסט', accountLabel: null });
+  t.eq('THE CASE: agent paused since 1.9, manual import 3.12 (undo record from before this version) → 3.12, manual',
+    [V({ lastBankSyncImport: AGENT_SEPT, lastImportUndo: { timestamp: '2026-12-03T12:20:00.000Z', source: 'manual', month: '2026-12' } }).timestamp,
+     V({ lastBankSyncImport: AGENT_SEPT, lastImportUndo: { timestamp: '2026-12-03T12:20:00.000Z', source: 'manual', month: '2026-12' } }).source],
+    ['2026-12-03T12:20:00.000Z', 'manual']);
+  t.eq('the new stamp beats an older agent receipt', V({ lastBankSyncImport: AGENT_SEPT, lastBankFileAt: { at: '2026-11-20T08:00:00.000Z', source: 'manual', month: '2026-11' } }).timestamp, '2026-11-20T08:00:00.000Z');
+  t.eq('…and an agent run AFTER a manual import wins again', V({ lastBankSyncImport: { timestamp: '2026-12-04T06:00:00.000Z' }, lastBankFileAt: { at: '2026-12-03T12:20:00.000Z', source: 'manual' } }).source, 'agent');
+  t.eq('account file keeps its label', V({ lastBankFileAt: { at: '2026-12-03T12:20:00.000Z', source: 'manual', month: '2026-12', accountLabel: 'ביטוח מבנה' } }).accountLabel, 'ביטוח מבנה');
+  t.eq('a broken timestamp is ignored, never chosen', V({ lastBankFileAt: { at: 'not-a-date', source: 'manual' }, lastBankSyncImport: AGENT_SEPT }).timestamp, AGENT_SEPT.timestamp);
+  t.eq('unknown source → manual (only "agent" is agent)', V({ lastBankFileAt: { at: '2026-12-01T00:00:00.000Z', source: 'x' } }).source, 'manual');
+  { const s = U.bankFileStamp('agent', '2026-12', 'מים'), m = U.bankFileStamp(undefined, null);
+    t.eq('bankFileStamp: ISO now + source + month + label (manual default, no label key when none)',
+      [!isNaN(Date.parse(s.at)), s.source, s.month, s.accountLabel, m.source, m.month, 'accountLabel' in m], [true, 'agent', '2026-12', 'מים', 'manual', null, false]); }
+
+  t.section('v2.14.104 — the tenant portal shows the newest file (REAL route)');
+  { const S0 = lib.loadServer();
+    const d = { config: { amount: 230, manualMonth: 'דצמבר' }, tenants: [{ id: 1, name: 'טל', phone: '0501', openingDebt: 0, extraAccounts: [] }],
+      sentLog: {}, paymentHistory: {}, lastBankSyncImport: AGENT_SEPT,
+      lastImportUndo: { timestamp: '2026-12-03T12:20:00.000Z', source: 'manual', month: '2026-12' } };
+    const out = lib.loadPortalRoute(d, 1);
+    t.eq('portal lastBankImport = the manual import of 3.12, not the agent of 1.9', out && out.lastBankImport, { timestamp: '2026-12-03T12:20:00.000Z', month: '2026-12' });
+    d.lastImportUndo = null; d.lastBankFileAt = null;
+    t.eq('…agent only → unchanged shape (timestamp + month)', lib.loadPortalRoute(d, 1).lastBankImport, { timestamp: AGENT_SEPT.timestamp, month: 'אוגוסט' });
+    d.lastBankSyncImport = null;
+    t.eq('…nothing → null (the portal shows its generic note)', lib.loadPortalRoute(d, 1).lastBankImport, null);
+    void S0; }
+
+  t.section('v2.14.104 — undo restores the previous "last file"');
+  { const prev = { sentLog: {}, paymentHistory: {}, importedBankFingerprints: [], lastBankFileAt: { at: '2026-11-01T08:00:00.000Z', source: 'agent', month: '2026-10' } };
+    const patch = { sentLog: { '1_דצמבר': 'manual_paid_2026-12-03T12:20:00.000Z_amount_230' }, paymentHistory: {}, importedBankFingerprints: ['a'],
+      lastBankFileAt: { at: '2026-12-03T12:20:00.000Z', source: 'manual', month: '2026-12' } };
+    const rec = U.buildImportUndo(prev, patch, { source: 'manual', month: '2026-12' });
+    t.eq('the undo record keeps the stamp BEFORE the import', rec.lastBankFileAtBefore, prev.lastBankFileAt);
+    const d = Object.assign({}, prev, patch, { lastImportUndo: rec, tenants: [{ id: 1, name: 'טל' }] });
+    const pl = U.planImportUndo(d);
+    t.eq('planImportUndo restores it', [pl.ok, (pl.patch || {}).lastBankFileAt], [true, prev.lastBankFileAt]);
+    const recNone = U.buildImportUndo({ sentLog: {}, paymentHistory: {} }, { sentLog: { '1_דצמבר': 'manual_paid_x_amount_230' }, paymentHistory: {}, lastBankFileAt: { at: '2026-12-03T12:20:00.000Z', source: 'manual' } }, { source: 'manual' });
+    t.eq('first import ever: before = null → undo sets it back to null (view falls back to the agent receipt)', [recNone.lastBankFileAtBefore, U.planImportUndo(Object.assign({ tenants: [] }, { sentLog: { '1_דצמבר': 'manual_paid_x_amount_230' }, paymentHistory: {}, lastImportUndo: recNone })).patch.lastBankFileAt], [null, null]);
+    const recOld = U.buildImportUndo({ sentLog: {}, paymentHistory: {} }, { sentLog: { k_דצמבר: 'manual_paid_x_amount_1' }, paymentHistory: {} }, { source: 'manual' });
+    t.eq('a patch without a stamp (older code path) → no key in the record, undo does not touch it',
+      ['lastBankFileAtBefore' in recOld, 'lastBankFileAt' in U.planImportUndo({ tenants: [], sentLog: { k_דצמבר: 'manual_paid_x_amount_1' }, paymentHistory: {}, lastImportUndo: recOld }).patch], [false, false]);
+    const idle = U.buildImportUndo(prev, { sentLog: {}, paymentHistory: {}, importedBankFingerprints: [], lastBankFileAt: { at: 'x', source: 'agent' } }, { source: 'agent' });
+    t.eq('an idle agent run (no money change) still returns null — the stamp alone never creates an undo record', idle, null); }
+
+  t.section('v2.14.104 — account bank files stamp too (REAL runAccountBankImport)');
+  { const S1 = lib.loadServer();
+    const d = { config: { amount: 300, manualMonth: 'אוקטובר' }, accountTemplates: [{ id: 'T1', label: 'ביטוח מבנה', type: 'fixed', frequency: 'monthly', amount: 50 }],
+      tenants: [{ id: 1, name: 'אור כהן', phone: '0501111111', keywords: '', openingDebt: 0, extraAccounts: [{ id: 'a1', label: 'ביטוח מבנה', templateId: 'T1', amount: 50, openingDebt: 0 }] }],
+      sentLog: {}, paymentHistory: {}, closedMonths: ['2026-09'], closedMonthsExtra: ['2026-09'], importedBankFingerprints: [],
+      lastBankFileAt: { at: '2026-10-01T05:00:00.000Z', source: 'agent', month: '2026-09' } };
+    const rows = [['שם', 'סכום', 'תאריך', 'הערה'], ['אור כהן', 50, '05/10/2026', 'ביטוח']];
+    const r = S1.runAccountBankImport(d, { templateId: 'T1', rows, mapping: { colName: 0, colAmount: 1, colDate: 2, colNote: 3 }, monthKey: '2026-10', nowIso: '2026-10-20T10:00:00.000Z' }, { source: 'manual' });
+    t.eq('precondition: the row matched', r.plan.ok && r.plan.matched.length, 1);
+    t.eq('manual account file → stamp manual + month + account label', (st => [st.source, st.month, st.accountLabel, !isNaN(Date.parse(st.at))])(r.patch.lastBankFileAt || {}), ['manual', r.plan.month, 'ביטוח מבנה', true]);   // month = the plan's own label (display only)
+    t.eq('…its undo record keeps the previous stamp', r.patch.lastImportUndo && r.patch.lastImportUndo.lastBankFileAtBefore, d.lastBankFileAt);
+    const ra = S1.runAccountBankImport(J(d), { templateId: 'T1', rows, mapping: { colName: 0, colAmount: 1, colDate: 2, colNote: 3 }, monthKey: '2026-10', nowIso: '2026-10-20T10:00:00.000Z' }, { source: 'agent', receipt: S1.accAgentReceipt });
+    t.eq('agent account file → stamp agent', (ra.patch.lastBankFileAt || {}).source, 'agent'); }
+
+  t.section('v2.14.104 — resets clear the stamp (REAL routes)');
+  { const b = { tenants: [], sentLog: { x: 1 }, paymentHistory: {}, lastBankFileAt: { at: '2026-12-03T12:20:00.000Z', source: 'manual' }, lastBankSyncImport: AGENT_SEPT };
+    lib.loadResetPayments(b, { dryRun: false });
+    t.eq('🧹 התחלה נקייה → lastBankFileAt null (and the view null)', [b.lastBankFileAt, V(b)], [null, null]); }
+  { const b = { tenants: [{ id: 'T1x', name: 'x' }], sentLog: {}, paymentHistory: {}, lastBankFileAt: { at: '2026-12-03T12:20:00.000Z', source: 'manual' } };
+    lib.loadResetBuildingFull(b, { tenantId: 'T1', dryRun: false });
+    t.eq('🧨 ניקוי מלא → lastBankFileAt null', b.lastBankFileAt, null); }
+
+  t.section('v2.14.104 — wiring (manual import, agent, GET/POST /api/data, last-bank-import)');
+  const pd = src.slice(src.indexOf("app.post('/api/data', authMiddleware, (req, res) => {"));
+  t.eq('POST /api/data drops lastBankFileAt + lastBankFile from the body (server-owned / display)',
+    [pd.indexOf("if (req.body && 'lastBankFileAt' in req.body) delete req.body.lastBankFileAt;") > -1, pd.indexOf("if (req.body && 'lastBankFile' in req.body) delete req.body.lastBankFile;") > -1], [true, true]);
+  { const strip = pd.indexOf("delete req.body.lastBankFileAt;"), stamp = pd.indexOf("if (req.body.bankImportCommit) req.body.lastBankFileAt = bankFileStamp('manual', _undoMonth);"), undo = pd.indexOf('buildImportUndo(_undoPrev, req.body');
+    t.eq('…the manual commit (bankImportCommit) is stamped AFTER the strip and BEFORE the undo snapshot is built', [strip > -1, stamp > strip, undo > stamp], [true, true, true]); }
+  { // EXECUTE the strip + stamp lines of the real route head
+    const head = pd.slice(pd.indexOf('{') + 1, pd.indexOf('delete req.body.bankImportCommit;'));
+    const lines = head.split('\n').filter(l => /lastBankFile|bankImportCommit\) req\.body\.lastBankFileAt|const _undoMonth/.test(l)).join('\n');
+    const run = body => { const req = { body }; new Function('req', 'bankFileStamp', lines)(req, U.bankFileStamp); return req.body; };
+    const b1 = run({ lastBankFileAt: { at: 'forged' }, lastBankFile: { x: 1 }, tenants: [] });
+    t.eq('EXECUTED: a plain save cannot write the stamp (forged value dropped)', ['lastBankFileAt' in b1, 'lastBankFile' in b1], [false, false]);
+    const b2 = run({ lastBankFileAt: { at: 'forged' }, bankImportCommit: true, bankMonthOverride: '2026-12', sentLog: {} });
+    t.eq('EXECUTED: a bank-import commit gets a fresh server stamp (manual, the import month)', (st => [st.source, st.month, st.at !== 'forged'])(b2.lastBankFileAt || {}), ['manual', '2026-12', true]); }
+  t.eq('agent /api/import-bank: snapshot + save carry the stamp (agent, same time as the receipt)',
+    [/lastBankSyncImport: d\.lastBankSyncImport === undefined \? null : d\.lastBankSyncImport,\s*lastBankFileAt: d\.lastBankFileAt === undefined \? null : d\.lastBankFileAt,/.test(src),
+     src.includes("importSave.lastBankFileAt = { at: importResult.timestamp, source: 'agent', month: month || null };")], [true, true]);
+  { const iSave = src.indexOf("importSave.lastBankFileAt = {"), iUndo = src.indexOf("buildImportUndo(_undoPrev, importSave");
+    t.eq('…stamped before the agent undo record is built', iSave > -1 && iUndo > iSave, true); }
+  t.eq('GET /api/data ships lastBankFile (guarded)', src.includes('try { d.lastBankFile = lastBankFileView(d); } catch (e) { d.lastBankFile = null; }'), true);
+  t.eq('GET /api/last-bank-import also returns lastFile', /res\.json\(\{ ok: true, result: d\.lastBankSyncImport \|\| null, lastFile \}\)/.test(src), true);
+  t.eq('the portal reads lastBankFileView, no longer the agent receipt directly',
+    [/lastBankImport: \(\(\) => \{\s*try \{ const v = lastBankFileView\(d\);/.test(src), /lastBankImport: d\.lastBankSyncImport/.test(src)], [true, false]);
+  t.eq('money code never reads the stamp', ['recordPayment', 'closeMonthUnpaid', 'closeMonthUnpaidForBuilding', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit', 'splitCurrentMonthDebt', 'analyzeBankRowsServer', 'planAccountBankImport', 'commitAccountBankImport']
+    .every(f => !/lastBankFile/.test(lib.extractFunctions(src, [f]))), true);
+}
+
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();
