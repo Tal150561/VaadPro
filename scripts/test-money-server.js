@@ -4673,11 +4673,11 @@ const v2_14_64_async = async () => {
     const st = fx(); const before = JSON.stringify(st);
     const e = run(GET, st).out;
     t.eq('read-only', JSON.stringify(st), before);
-    t.eq('4 columns per FIXED definition (v2.14.84: + משלם; computed חשמל excluded)', e.headers, H.concat(['ביטוח מבנה – משלם', 'מים', 'מים – סכום', 'מים – יתרת פתיחה', 'מים – משלם']));
-    t.eq('not linked → empty cells', e.byTenant['1'], ['', '', '', '', '', '', '', '']);
+    t.eq('4 columns per FIXED definition (v2.14.84: + משלם; computed חשמל excluded) + v2.14.106 בעלים / שוכר at the end', e.headers, H.concat(['ביטוח מבנה – משלם', 'מים', 'מים – סכום', 'מים – יתרת פתיחה', 'מים – משלם', 'בעלים', 'שוכר']));
+    t.eq('not linked → empty cells (v2.14.106: + בעלים עצמו / שוכר אין)', e.byTenant['1'], ['', '', '', '', '', '', '', '', 'עצמו', 'אין']);
     t.eq('linked active with debt', e.byTenant['2'].slice(0, 3), ['פעיל', 50, 120]);
     t.eq('linked by NAME only, suspended, credit, decimal amount', e.byTenant['3'].slice(0, 3), ['מושהה', 55.5, -40]);
-    t.eq('inactive account → "לא פעיל" (never silently "פעיל"); legacy payer → בעלים', e.byTenant['4'], ['לא פעיל', 50, 60, 'בעלים', 'פעיל', 30, 0, 'בעלים']);
+    t.eq('inactive account → "לא פעיל" (never silently "פעיל"); legacy payer → בעלים', e.byTenant['4'].slice(0, 8), ['לא פעיל', 50, 60, 'בעלים', 'פעיל', 30, 0, 'בעלים']);
     t.eq('building without definitions → no columns', run(GET, { config: J(cfg), tenants: [{ id: 1 }] }).out.headers, []);
   }
 
@@ -4687,7 +4687,7 @@ const v2_14_64_async = async () => {
     // what Excel hands back (raw:false → strings)
     const rows = st.tenants.map((x, i) => row(i + 2, x.id, e.byTenant[String(x.id)].map(v => String(v))));
     const dry = run(POST, st, { headers: e.headers, rows }).out;
-    t.eq('precondition: columns recognized (8, incl. משלם)', dry.columns.recognized.length, 8);
+    t.eq('precondition: columns recognized (8 incl. משלם + v2.14.106 בעלים / שוכר)', dry.columns.recognized.length, 10);
     t.eq('plan: nothing to do, no errors', [dry.items.length, dry.errors.length, dry.warnings.length], [0, 0, 0]);
     const c = run(POST, st, { headers: e.headers, rows, dryRun: false });
     t.eq('commit: 0 writes, store byte-identical', [c.out.created + c.out.updated + c.out.deleted, c.saves.length, JSON.stringify(st) === before], [0, 0, true]);
@@ -4704,7 +4704,7 @@ const v2_14_64_async = async () => {
     ];
     const dry = run(POST, st, { headers: H, rows });
     t.eq('dryRun is the DEFAULT → nothing saved', [dry.saves.length, JSON.stringify(st) === JSON.stringify(before)], [0, true]);
-    t.eq('plan counts', dry.out.counts, { create: 1, update: 2, delete: 0 });
+    t.eq('plan counts', dry.out.counts, { create: 1, update: 2, delete: 0, slots: 0 });
     t.eq('preview lines', dry.out.items.map(i => [i.name, i.action, i.changes]), [
       ['אור', 'create', ['שיוך חדש', 'סכום 50', 'יתרת פתיחה 200']],
       ['בן', 'update', ['סכום: 50 → 65 (מ-10/2026)']],
@@ -4806,9 +4806,9 @@ const v2_14_64_async = async () => {
                 { id: 2, name: 'בן', extraAccounts: [{ id: 'y', templateId: 'c', label: 'חניה מקורה', amount: 40, openingDebt: 0, suspended: true }] }],
       sentLog: {}, paymentHistory: {} };
     const e = run(GET, st).out;
-    t.eq('3 accounts → 12 columns, each named by its definition', e.headers, ['קרן שיפוצים', 'קרן שיפוצים – סכום', 'קרן שיפוצים – יתרת פתיחה', 'קרן שיפוצים – משלם', 'גינון', 'גינון – סכום', 'גינון – יתרת פתיחה', 'גינון – משלם', 'חניה מקורה', 'חניה מקורה – סכום', 'חניה מקורה – יתרת פתיחה', 'חניה מקורה – משלם']);
+    t.eq('3 accounts → 12 columns, each named by its definition', e.headers, ['קרן שיפוצים', 'קרן שיפוצים – סכום', 'קרן שיפוצים – יתרת פתיחה', 'קרן שיפוצים – משלם', 'גינון', 'גינון – סכום', 'גינון – יתרת פתיחה', 'גינון – משלם', 'חניה מקורה', 'חניה מקורה – סכום', 'חניה מקורה – יתרת פתיחה', 'חניה מקורה – משלם', 'בעלים', 'שוכר']);
     t.eq('no column carries a fixed example name', e.headers.some(h => h.includes('ביטוח')), false);
-    t.eq('each account in its own cells', [e.byTenant['1'], e.byTenant['2']], [['פעיל', 80, 160, 'בעלים', '', '', '', '', '', '', '', ''], ['', '', '', '', '', '', '', '', 'מושהה', 40, 0, 'בעלים']]);
+    t.eq('each account in its own cells', [e.byTenant['1'].slice(0, 12), e.byTenant['2'].slice(0, 12)], [['פעיל', 80, 160, 'בעלים', '', '', '', '', '', '', '', ''], ['', '', '', '', '', '', '', '', 'מושהה', 40, 0, 'בעלים']]);
     const rows = [{ row: 2, tenantId: 2, name: 'בן', cells: ['', '', '', '', 'פעיל', '', '300', '', 'פעיל', '', '', ''] }];
     const c = run(POST, st, { headers: e.headers, rows, dryRun: false }).out;
     t.eq('one row edits two different accounts independently', [c.created, c.updated, accOf(st, 2, 'b').openingDebt, accOf(st, 2, 'b').amount, accOf(st, 2, 'c').suspended, accOf(st, 1, 'a').openingDebt], [1, 1, 300, 120, undefined, 160]);
@@ -4867,7 +4867,7 @@ const v2_14_64_async = async () => {
     const e = run(GET, st).out; const before = JSON.stringify(st);
     const rows = st.tenants.map((x, i) => row(i + 2, x.id, e.byTenant[String(x.id)].map(v => String(v))));
     const dry = run(POST, st, { headers: e.headers, rows }).out;
-    t.eq('precondition: 8 columns recognized, 2 of them payer', [dry.columns.recognized.length, dry.columns.recognized.filter(c => c.field === 'payer').length], [8, 2]);
+    t.eq('precondition: 8 columns recognized, 2 of them payer', [dry.columns.recognized.length, dry.columns.recognized.filter(c => c.field === 'payer').length], [10, 2]);
     t.eq('plan: 0 items, 0 errors, 0 warnings (ת5-A: unchanged שוכר is not re-warned)', [dry.items.length, dry.errors.length, dry.warnings.length], [0, 0, 0]);
     const c = run(POST, st, { headers: e.headers, rows, dryRun: false });
     t.eq('commit: 0 writes, legacy undefined NOT stamped "owner" (ת2-A)', [c.saves.length, JSON.stringify(st) === before, st.tenants[3].extraAccounts[1].payer], [0, true, undefined]);
@@ -7542,6 +7542,114 @@ const v2_14_88_async = async () => {
   }
   t.eq('money code never reads the slots', ['recordPayment', 'closeMonthUnpaid', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit', 'splitCurrentMonthDebt', 'analyzeBankRowsServer']
     .every(f => !/payerSlot|\.owner\b|tenant\.tenant/.test(require('./test-lib').extractFunctions(src, [f]))), true);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.106 — tenants file: "בעלים" / "שוכר" columns (links to rows; tri-state; round trip 0)
+// ════════════════════════════════════════════════════════════════
+{
+  const fs = require('fs'), path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const head = "app.post('/api/tenant-file-accounts', authMiddleware, (req, res) => {";
+  const body = src.slice(src.indexOf(head) + head.length, src.indexOf('\n});\n', src.indexOf(head)));
+  const route = (store, b) => { let out; const saves = [];
+    const g = Object.assign({}, S, { loadTenantData: () => store, saveTenantData: (id, p) => { saves.push(Object.keys(p)); Object.assign(store, J(p)); } });
+    const names = Object.keys(g);
+    new Function(...names, 'req', 'res', body)(...names.map(n => g[n]), { body: b, user: { tenantId: 'B' } }, { json: o => { out = o; } });
+    return { out, saves }; };
+  const fx = () => ({
+    config: { amount: 300, manualMonth: 'דצמבר' },
+    accountTemplates: [{ id: 'tw', label: 'חשמל', type: 'fixed', frequency: 'monthly', amount: 200 }],
+    tenants: [
+      { id: 6, name: 'ארז', phone: '0501111111', aptNumber: '7', suspended: true },
+      { id: 7, name: 'רון', phone: '0502222222', aptNumber: '7', owner: { ref: '6' }, tenant: { ref: 'self' } },
+      { id: 8, name: 'נוי', phone: '0503333333', aptNumber: '8', owner: { name: 'ישן', phone: '0549999999', email: '' } },
+      { id: 9, name: 'כהן', phone: '0504444444', aptNumber: '9' },
+      { id: 10, name: 'כהן', phone: '', aptNumber: '10' }
+    ],
+    sentLog: { '9_דצמבר': 'bank_import_x_300_payer_a' }, paymentHistory: { '9': [{ month: '2026-12', paid: true, amount: 300 }] }
+  });
+  const fileRows = (d, e) => d.tenants.map((t, i) => ({ row: i + 2, tenantId: t.id, name: t.name, unit: t.aptNumber, phone: t.phone, cells: e.byTenant[String(t.id)] }));
+
+  t.section('v2.14.106 — export: בעלים / שוכר columns');
+  {
+    const d = fx(); const e = S.tenantFileAccountExport(d);
+    t.eq('columns at the end', e.headers.slice(-2), ['בעלים', 'שוכר']);
+    const c = id => e.byTenant[String(id)].slice(-2);
+    t.eq('link → the row\'s name; renter self → עצמו', c(7), ['ארז', 'עצמו']);
+    t.eq('legacy typed slot → "(לא מקושר) …"; no renter → אין', c(8), ['(לא מקושר) ישן', 'אין']);
+    t.eq('default owner → עצמו', c(9), ['עצמו', 'אין']);
+    d.tenants[3].tenant = { ref: '10' };
+    t.eq('a shared name → "name · unit"', S.tenantFileAccountExport(d).byTenant['9'].slice(-1), ['כהן · 10']);
+    d.tenants[3].tenant = { ref: '404' };
+    t.eq('a link to a deleted row → empty (no change on import)', S.tenantFileAccountExport(d).byTenant['9'].slice(-1), ['']);
+    const plain = { config: {}, tenants: [{ id: 1, name: 'א', phone: '1' }] };
+    t.eq('no definitions + no links → no columns (file unchanged for a plain building)', S.tenantFileAccountExport(plain).headers, []);
+    plain.tenants[0].tenant = { ref: 'self' };
+    t.eq('…a link set → the columns appear', S.tenantFileAccountExport(plain).headers, ['בעלים', 'שוכר']);
+  }
+
+  t.section('v2.14.106 — ROUND TRIP export → import = no change');
+  {
+    const d = fx(); d.tenants[3].tenant = { ref: '10' };
+    const e = S.tenantFileAccountExport(d);
+    const P = S.planTenantFileAccounts(d, { headers: e.headers, rows: fileRows(d, e).map(r => Object.assign(r, { cells: r.cells.map(x => String(x)) })) });
+    t.eq('0 slot items, 0 errors (links, shared name, legacy, אין, עצמו)', [P.slotItems.length, P.errors.length, P.items.length], [0, 0, 0]);
+  }
+
+  t.section('v2.14.106 — cell parsing');
+  {
+    const C = [{ id: '6', name: 'ארז', unit: '7' }, { id: '9', name: 'כהן', unit: '9' }, { id: '10', name: 'כהן', unit: '10' }, { id: '7', name: 'רון', unit: '7' }];
+    const P = (v, w, self) => S.tfParseSlotCell(v, w || 'tenant', C, self || '7');
+    t.eq('empty / "(לא מקושר) …" → no change', [P('').value, P('(לא מקושר) ישן').value], [null, null]);
+    t.eq('עצמו / החבר עצמו → self', [P('עצמו').value, P(' החבר עצמו ').value], ['self', 'self']);
+    t.eq('its own name → self', P('רון').value, 'self');
+    t.eq('a unique name → that row', P('ארז').value, '6');
+    t.eq('"name · unit" → that row', P('כהן · 10').value, '10');
+    t.eq('#id → that row', P('#9').value, '9');
+    t.eq('renter אין → none', P('אין').value, 'none');
+    t.eq('owner אין → error', [P('אין', 'owner').ok, /בעלים/.test(P('אין', 'owner').error)], [false, true]);
+    t.eq('unknown name → error', [P('משה').ok, /לא נמצא/.test(P('משה').error)], [false, true]);
+    t.eq('shared name without unit → error that shows how', [P('כהן').ok, /כהן · 9/.test(P('כהן').error)], [false, true]);
+  }
+
+  t.section('v2.14.106 — plan + commit (REAL route)');
+  {
+    const st = fx(); const before = J(st);
+    const hdr = ['בעלים', 'שוכר'];
+    const rowsIn = [
+      { row: 2, tenantId: 9, name: 'כהן', unit: '9', phone: '0504444444', cells: ['', 'ארז'] },
+      { row: 3, tenantId: 7, name: 'רון', unit: '7', phone: '0502222222', cells: ['עצמו', 'אין'] },
+      { row: 4, tenantId: 8, name: 'נוי', unit: '8', phone: '0503333333', cells: ['(לא מקושר) ישן', 'כהן · 10'] },
+      { row: 5, tenantId: null, name: 'שוכר חדש', unit: '9', phone: '0505555555', cells: ['', ''] },
+      { row: 6, tenantId: 6, name: 'ארז', unit: '7', phone: '0501111111', cells: ['', 'שוכר חדש'] }
+    ];
+    const dry = route(st, { headers: hdr, rows: rowsIn }).out;
+    t.eq('dryRun is the DEFAULT → nothing saved', JSON.stringify(st), JSON.stringify(before));
+    t.eq('preview lines', dry.slotItems.map(i => i.name + ': ' + i.changes[0]),
+      ['כהן: שוכר: אין → ארז · 7', 'רון: בעלים: ארז · 7 → עצמו', 'רון: שוכר: עצמו → אין', 'נוי: שוכר: אין → כהן · 10', 'ארז: שוכר: אין → שוכר חדש · 9']);
+    t.eq('legacy owner untouched by its own export text', dry.slotItems.some(i => i.name === 'נוי' && i.which === 'owner'), false);
+    t.eq('a link to a row with no phone → warning', dry.warnings.some(w => /נוי · שוכר — לדייר המקושר אין טלפון/.test(w.msg)), true);
+    t.eq('counts.slots', dry.counts.slots, 5);
+    // commit: the page saved the new member first → it has an id now
+    st.tenants.push({ id: 11, name: 'שוכר חדש', phone: '0505555555', aptNumber: '9' });
+    rowsIn[3].tenantId = 11;
+    const r = route(st, { headers: hdr, rows: rowsIn, dryRun: false });
+    const T = id => st.tenants.find(x => x.id === id);
+    t.eq('commit: 5 links, saves tenants only', [r.out.slots, r.saves], [5, [['tenants']]]);
+    t.eq('stored as links only', [JSON.stringify(T(9).tenant), JSON.stringify(T(7).owner), T(7).tenant, JSON.stringify(T(8).tenant), JSON.stringify(T(6).tenant)],
+      ['{"ref":"6"}', '{"ref":"self"}', undefined, '{"ref":"10"}', '{"ref":"11"}']);
+    t.eq('legacy owner kept as typed', JSON.stringify(T(8).owner), '{"name":"ישן","phone":"0549999999","email":""}');
+    t.eq('money untouched', [JSON.stringify(st.sentLog), JSON.stringify(st.paymentHistory)], [JSON.stringify(before.sentLog), JSON.stringify(before.paymentHistory)]);
+    const again = route(st, { headers: hdr, rows: rowsIn, dryRun: false });
+    t.eq('second run → nothing (idempotent)', [again.out.slots, again.saves.length], [0, 0]);
+    t.eq('the linked new member is routed: ארז renter phone = the new row', S.resolvePayerPhone(T(6), { payer: 'tenant' }, st), '0505555555');
+  }
+  t.eq('renamed in the same file → the file name is used to find it', (() => {
+    const d = fx();
+    const P = S.planTenantFileAccounts(d, { headers: ['שוכר'], rows: [{ row: 2, tenantId: 6, name: 'ארז לוי', unit: '7', cells: [''] }, { row: 3, tenantId: 9, name: 'כהן', unit: '9', cells: ['ארז לוי'] }] });
+    return [P.errors.length, P.slotItems.length && P.slotItems[0].ref];
+  })(), [0, '6']);
 }
 
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

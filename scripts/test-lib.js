@@ -90,6 +90,7 @@ const SERVER_FNS = [
   'applyRequiredAccounts', 'validateCollection',
   // v2.14.75 (1ב) — tenants file: extra-account columns
   'tfAccHeaders', 'tfParseAccountHeader', 'tfParseStatusCell', 'tfParseMoneyCell', 'tfParsePayerCell', 'tfPayerLabel',
+  'tfSlotHeaders', 'tfSlotNorm', 'tfParseSlotHeader', 'tfRowUnit', 'tfRowRefText', 'tfSlotExportCell', 'tfSlotColumnsOn', 'tfParseSlotCell', 'tfSlotText',
   'tenantFileAccountExport', 'planTenantFileAccounts', 'commitTenantFileAccounts',
   // v2.14.76 (1ג) — dated amounts for extra accounts
   'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'extraAmountSource', 'extraIntervalsFrom',

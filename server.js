@@ -12167,12 +12167,82 @@ function tfParseMoneyCell(raw, allowNegative) {
   return { ok: true, value: n };
 }
 
+// ── v2.14.106 — tenants file: "בעלים" / "שוכר" columns (payer slots = links, v2.14.105) ──
+// One pair per row (not per account — who pays each account is "<שם החשבון> – משלם").
+// Cell: "עצמו" · a row's name · "name · unit" when the name is not unique · "#<id>" ·
+// "אין" (renter only) · "(לא מקושר) …" (= the export of a legacy typed slot → no change) ·
+// empty (no change). TRI-STATE like every account column. Links only — never copies details.
+function tfSlotHeaders() { return ['בעלים', 'שוכר']; }
+function tfSlotNorm(v) {
+  return String(v == null ? '' : v).replace(/[‎‏‪-‮]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+// raw header → 'owner' | 'tenant' | null
+function tfParseSlotHeader(raw) {
+  const h = tfSlotNorm(raw).replace(/_/g, ' ');
+  if (['בעלים', 'בעל הבית', 'owner'].includes(h)) return 'owner';
+  if (['שוכר', 'שוכרים', 'tenant', 'renter'].includes(h)) return 'tenant';
+  return null;
+}
+function tfRowUnit(r) { return String((r && (r.aptNumber || r.gushChelka || r.propertyLabel)) || '').trim(); }
+// The text the export writes for a row: its name, or "name · unit" when the name is shared.
+function tfRowRefText(rows, r) {
+  const n = String(r.name || '').trim();
+  const same = rows.filter(x => x && tfSlotNorm(x.name) === tfSlotNorm(n));
+  if (same.length <= 1) return n;
+  const u = tfRowUnit(r);
+  const sameU = same.filter(x => tfSlotNorm(tfRowUnit(x)) === tfSlotNorm(u));
+  return sameU.length <= 1 && u ? n + ' · ' + u : '#' + r.id;
+}
+// Export cell of a slot.
+function tfSlotExportCell(d, t, which) {
+  const v = payerSlotResolve(d, t, which);
+  if (v.mode === 'self') return 'עצמו';
+  if (v.mode === 'none') return 'אין';
+  if (v.mode === 'missing') return '';
+  if (v.mode === 'legacy') return '(לא מקושר) ' + (v.name || v.phone || v.email);
+  const m = (d.tenants || []).find(x => x && String(x.id) === String(v.refId));
+  return m ? tfRowRefText(d.tenants || [], m) : '';
+}
+// Building shows the two columns when it has account definitions or any slot is set.
+function tfSlotColumnsOn(d) {
+  if ((d.accountTemplates || []).some(t => t && t.id)) return true;
+  return (d.tenants || []).some(t => t && ['owner', 'tenant'].some(w => { const v = payerSlotResolve(d, t, w); return v.mode !== 'none' && !v.implicit; }));
+}
+// Parse a cell against the candidate rows [{id, name, unit}] → {ok, value: null | 'self' |
+// 'none' | '<id>'} or {ok:false, error}. selfId = the row's own id (a link to it = self).
+function tfParseSlotCell(raw, which, cands, selfId) {
+  const v = tfSlotNorm(raw);
+  if (!v || v.startsWith('(לא מקושר)')) return { ok: true, value: null };
+  if (['עצמו', 'הדייר עצמו', 'החבר עצמו', 'self'].includes(v)) return { ok: true, value: 'self' };
+  if (['אין', 'ללא', 'none', '-', '—'].includes(v)) {
+    return which === 'tenant' ? { ok: true, value: 'none' } : { ok: false, error: 'בעלים לא יכול להיות "אין" — כתבו "עצמו" או שם' };
+  }
+  let hits;
+  if (/^#\S+$/.test(v)) hits = cands.filter(c => String(c.id) === v.slice(1));
+  else if (v.indexOf('·') > -1) {
+    const [n, u] = v.split('·').map(x => x.trim());
+    hits = cands.filter(c => tfSlotNorm(c.name) === n && tfSlotNorm(c.unit) === u);
+  } else hits = cands.filter(c => tfSlotNorm(c.name) === v);
+  if (!hits.length) return { ok: false, error: '"' + String(raw).trim() + '" לא נמצא ברשימה' };
+  if (hits.length > 1) return { ok: false, error: 'יש ' + hits.length + ' בשם "' + String(raw).trim() + '" — כתבו שם · ' + 'דירה (למשל "' + hits[0].name + ' · ' + (hits[0].unit || '?') + '")' };
+  return { ok: true, value: String(hits[0].id) === String(selfId) ? 'self' : String(hits[0].id) };
+}
+// Short text of a slot for the preview line.
+function tfSlotText(d, cands, which, val) {
+  if (val === 'self') return 'עצמו';
+  if (val === 'none') return 'אין';
+  const c = cands.find(x => String(x.id) === String(val));
+  return c ? c.name + (c.unit ? ' · ' + c.unit : '') : String(val);
+}
+
 // GET /api/tenant-file-accounts — the columns + each member's cells, for the export.
 function tenantFileAccountExport(d) {
   const all = (d.accountTemplates || []).filter(t => t && t.id);
   const fixed = all.filter(t => (t.type || 'fixed') === 'fixed' && !isProjectTpl(t));   // v2.14.86 (P1) — a project is set in its own window, not in the file
   const headers = [];
   fixed.forEach(tpl => headers.push(...tfAccHeaders(tpl)));
+  const slotsOn = tfSlotColumnsOn(d);                 // v2.14.106 — בעלים / שוכר after the account columns
+  if (slotsOn) headers.push(...tfSlotHeaders());
   const byTenant = {};
   (d.tenants || []).forEach(t => {
     const row = [];
@@ -12184,9 +12254,10 @@ function tenantFileAccountExport(d) {
       row.push(Math.round((parseFloat(a.openingDebt) || 0) * 100) / 100);
       row.push(tfPayerLabel(a.payer));                                    // v2.14.84 (1ב2) — legacy undefined → בעלים
     });
+    if (slotsOn) { row.push(tfSlotExportCell(d, t, 'owner'), tfSlotExportCell(d, t, 'tenant')); }   // v2.14.106
     byTenant[String(t.id)] = row;
   });
-  return { ok: true, headers, templates: fixed.length, byTenant };
+  return { ok: true, headers, templates: fixed.length, byTenant, slots: slotsOn };
 }
 
 // Dry plan. input = { headers: [raw account headers], rows: [{ row, tenantId|null, name,
@@ -12200,8 +12271,11 @@ function planTenantFileAccounts(d, input) {
   const rows = (input && Array.isArray(input.rows)) ? input.rows : [];
   const mk = getMonthKey(d.config || {});
   const cols = [], unknown = [], computed = [], duplicate = [], project = [];
+  const slotCols = {};                                 // v2.14.106 — which → column index
   headers.forEach((h, idx) => {
     const name = String(h == null ? '' : h).trim();
+    const sw = tfParseSlotHeader(h);
+    if (sw) { if (slotCols[sw] !== undefined) duplicate.push(name); else slotCols[sw] = idx; return; }
     const p = tfParseAccountHeader(h, templates);
     if (!p) { if (name) unknown.push(name); return; }
     const tpl = templates.find(t => t.id === p.tplId);
@@ -12213,7 +12287,21 @@ function planTenantFileAccounts(d, input) {
   const tplIds = [];
   cols.forEach(c => { if (!tplIds.includes(c.tplId)) tplIds.push(c.tplId); });
   const byId = new Map((d.tenants || []).map(t => [String(t.id), t]));
-  const items = [], errors = [], warnings = [];
+  const items = [], errors = [], warnings = [], slotItems = [];
+  // v2.14.106 — candidate rows for בעלים / שוכר: stored rows (name / unit / phone as in the
+  // FILE when the row is in it) + the file's new rows ('__new_<row>', preview only).
+  let _slotCands = null;
+  const slotCands = () => {
+    if (_slotCands) return _slotCands;
+    const inFile = new Map();
+    rows.forEach(r => { if (r && r.tenantId !== undefined && r.tenantId !== null && r.tenantId !== '') inFile.set(String(r.tenantId), r); });
+    _slotCands = (d.tenants || []).filter(Boolean).map(t => {
+      const f = inFile.get(String(t.id));
+      return { id: String(t.id), name: String((f && f.name) || t.name || ''), unit: (f && f.unit !== undefined) ? String(f.unit) : tfRowUnit(t), phone: (f && f.phone !== undefined) ? f.phone : t.phone };
+    });
+    rows.forEach(r => { if (r && !(r.tenantId !== undefined && r.tenantId !== null && r.tenantId !== '')) _slotCands.push({ id: '__new_' + r.row, name: String(r.name || ''), unit: String(r.unit || ''), phone: r.phone }); });
+    return _slotCands;
+  };
   for (const r of rows) {
     if (!r || typeof r !== 'object') continue;
     const row = r.row, cells = Array.isArray(r.cells) ? r.cells : [];
@@ -12227,6 +12315,23 @@ function planTenantFileAccounts(d, input) {
       applyRequiredAccounts(templates, t, mk);
     }
     const name = t.name || r.name || String(t.id);
+    // v2.14.106 — בעלים / שוכר cells (links to rows of the list, incl. new rows of this file)
+    for (const which of ['owner', 'tenant']) {
+      if (slotCols[which] === undefined) continue;
+      const pc = tfParseSlotCell(cells[slotCols[which]], which, slotCands(), t.id);
+      const wl = which === 'owner' ? 'בעלים' : 'שוכר';
+      if (!pc.ok) { errors.push({ row, msg: name + ' · ' + wl + ' — ' + pc.error + ' — לא עודכן' }); continue; }
+      if (pc.value === null) continue;
+      const cur = payerSlotResolve(d, t, which);
+      const curVal = cur.mode === 'self' ? 'self' : cur.mode === 'none' ? 'none' : (cur.mode === 'member' ? String(cur.refId) : '#legacy');
+      if (curVal === pc.value) continue;                                           // same → no-op
+      const curTxt = cur.mode === 'legacy' ? '(לא מקושר) ' + (cur.name || cur.phone) : cur.mode === 'missing' ? 'מקושר לשורה שנמחקה' : tfSlotText(d, slotCands(), which, curVal);
+      slotItems.push({ row, tid: isNew ? null : String(t.id), isNew, name, which, ref: pc.value, changes: [wl + ': ' + curTxt + ' → ' + tfSlotText(d, slotCands(), which, pc.value)] });
+      if (pc.value !== 'none') {
+        const tgt = pc.value === 'self' ? { phone: r.phone !== undefined ? r.phone : t.phone } : slotCands().find(c => String(c.id) === pc.value);
+        if (tgt && !String(tgt.phone || '').trim()) warnings.push({ row, msg: name + ' · ' + wl + ' — לדייר המקושר אין טלפון; תזכורות של חשבון שהוא משלם יגיעו לטלפון הראשי.' });
+      }
+    }
     for (const tplId of tplIds) {
       const tpl = templates.find(x => x.id === tplId);
       const label = crAccountKey(tpl.label);
@@ -12308,11 +12413,12 @@ function planTenantFileAccounts(d, input) {
       items.push(Object.assign(base, { action: 'update', set, changes: ch }));
     }
   }
-  const counts = { create: 0, update: 0, delete: 0 };
+  const counts = { create: 0, update: 0, delete: 0, slots: slotItems.length };
   items.forEach(it => { counts[it.action]++; });
+  const slotHdr = ['owner', 'tenant'].filter(w => slotCols[w] !== undefined).map(w => ({ header: String(headers[slotCols[w]]).trim(), label: w === 'owner' ? 'בעלים' : 'שוכר', field: 'slot' }));
   return { ok: true, mk, templates: templates.length,
-    columns: { recognized: cols.map(c => ({ header: c.header, label: c.label, field: c.field })), unknown, computed, duplicate, project },
-    items, errors, warnings, counts };
+    columns: { recognized: cols.map(c => ({ header: c.header, label: c.label, field: c.field })).concat(slotHdr), unknown, computed, duplicate, project, slots: slotHdr.length > 0 },
+    items, slotItems, errors, warnings, counts };
 }
 
 // Apply a plan made against THIS store (the route re-plans just before). Belts re-check
@@ -12355,7 +12461,19 @@ function commitTenantFileAccounts(d, plan) {
       t.extraAccounts = t.extraAccounts.filter(x => x !== acc); deleted++;
     }
   }
-  return { created, updated, deleted };
+  // v2.14.106 — בעלים / שוכר links. A row of this file that was new at preview is a stored
+  // row now (the page saves the members first and re-plans), so every ref is a real id here.
+  let slots = 0;
+  for (const it of (plan.slotItems || [])) {
+    if (it.tid === null || it.tid === undefined) continue;
+    const t = byId.get(String(it.tid)); if (!t) continue;
+    if (it.ref !== 'self' && it.ref !== 'none' && !byId.has(String(it.ref))) continue;   // belt: the row must exist
+    if (it.ref === 'none') { if (it.which === 'tenant') delete t.tenant; }
+    else if (it.which === 'owner') t.owner = it.ref === 'self' ? { ref: 'self' } : { ref: String(it.ref) };
+    else t.tenant = it.ref === 'self' ? { ref: 'self' } : { ref: String(it.ref) };
+    slots++;
+  }
+  return { created, updated, deleted, slots };
 }
 
 // ── Account Templates (config-level) ──────────────────────────
@@ -12583,8 +12701,8 @@ app.post('/api/tenant-file-accounts', authMiddleware, (req, res) => {
   const plan = planTenantFileAccounts(d, { headers: b.headers, rows: b.rows });
   if (b.dryRun !== false) return res.json(Object.assign({ dryRun: true }, plan));
   const r = commitTenantFileAccounts(d, plan);
-  if (r.created || r.updated || r.deleted) saveTenantData(req.user.tenantId, { tenants: d.tenants });
-  res.json({ ok: true, dryRun: false, created: r.created, updated: r.updated, deleted: r.deleted, errors: plan.errors, warnings: plan.warnings });
+  if (r.created || r.updated || r.deleted || r.slots) saveTenantData(req.user.tenantId, { tenants: d.tenants });
+  res.json({ ok: true, dryRun: false, created: r.created, updated: r.updated, deleted: r.deleted, slots: r.slots, errors: plan.errors, warnings: plan.warnings });
 });
 
 // ── Per-Tenant Account Overrides ──────────────────────────────

@@ -3380,8 +3380,8 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     t.eq('no account columns → exactly the pre-1ב file (11 columns)', [plain[0].length, plain[1].length], [11, 11]);
     const acc = S.tenantFileAccountExport(d);
     const rows = E.tenantExportRows(acc);
-    t.eq('header = 11 main + 4 per account (v2.14.84: + משלם)', rows[0].slice(11), ['ביטוח מבנה', 'ביטוח מבנה – סכום', 'ביטוח מבנה – יתרת פתיחה', 'ביטוח מבנה – משלם']);
-    t.eq('cells per member from the server (payer: שוכר / legacy → בעלים)', rows.slice(1).map(r => r.slice(11)), [['', '', '', ''], ['פעיל', 50, 120, 'שוכר'], ['מושהה', 55.5, -40, 'בעלים']]);
+    t.eq('header = 11 main + 4 per account (v2.14.84: + משלם) + v2.14.106 בעלים / שוכר', rows[0].slice(11), ['ביטוח מבנה', 'ביטוח מבנה – סכום', 'ביטוח מבנה – יתרת פתיחה', 'ביטוח מבנה – משלם', 'בעלים', 'שוכר']);
+    t.eq('cells per member from the server (payer: שוכר / legacy → בעלים)', rows.slice(1).map(r => r.slice(11)), [['', '', '', '', 'עצמו', 'אין'], ['פעיל', 50, 120, 'שוכר', 'עצמו', 'אין'], ['מושהה', 55.5, -40, 'בעלים', 'עצמו', 'אין']]);
     t.eq('main columns unchanged by the account columns', JSON.stringify(rows.map(r => r.slice(0, 11))), JSON.stringify(plain));
     const N = load(['tfExportNote'], { data: d });
     t.eq('note when extras exist but the columns could not be fetched', [N.tfExportNote(null).includes('ללא עמודות'), N.tfExportNote(acc)], [true, '']);
@@ -3395,10 +3395,10 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     const aoa = E.tenantExportRows(S.tenantFileAccountExport(d)).map(r => r.map(v => v == null ? '' : String(v)));   // SheetJS raw:false
     const plan = E.planTenantImport(d.tenants, aoa[0].map(E.tenantHeaderToKey), aoa.slice(1));
     const inp = E.tfAccountInput(plan, aoa[0], aoa.slice(1));
-    t.eq('precondition: the 4 account columns are sent, main columns are not', inp.headers, ['ביטוח מבנה', 'ביטוח מבנה – סכום', 'ביטוח מבנה – יתרת פתיחה', 'ביטוח מבנה – משלם']);
+    t.eq('precondition: the 4 account columns + בעלים / שוכר are sent, main columns are not', inp.headers, ['ביטוח מבנה', 'ביטוח מבנה – סכום', 'ביטוח מבנה – יתרת פתיחה', 'ביטוח מבנה – משלם', 'בעלים', 'שוכר']);
     t.eq('precondition: every member row goes with its id', inp.rows.map(r => r.tenantId), [1, 2, 3]);
     const P = S.planTenantFileAccounts(d, inp);
-    t.eq('server plan: 4 columns recognized, nothing to change, no errors, no warnings (שוכר without phone unchanged)', [P.columns.recognized.length, P.items.length, P.errors.length, P.warnings.length], [4, 0, 0, 0]);
+    t.eq('server plan: 4 columns + בעלים / שוכר recognized, nothing to change (no slot item either), no errors, no warnings (שוכר without phone unchanged)', [P.columns.recognized.length, P.items.length, P.slotItems.length, P.errors.length, P.warnings.length], [6, 0, 0, 0, 0]);
     // one edit in "Excel": אור joins at 60 with opening 100
     aoa[1][11] = 'פעיל'; aoa[1][12] = '60'; aoa[1][13] = '100';
     const plan2 = E.planTenantImport(d.tenants, aoa[0].map(E.tenantHeaderToKey), aoa.slice(1));
@@ -5525,6 +5525,32 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('the page never copies details into a slot it posts (links only)', /owner:\s*\{\s*name:/.test(extractFunctions(appY, ['saveTenantAccounts', 'taSlotPayload'])), false);
   t.eq('guide: vpg-acc-modal (collapsed, scroll, links, legacy, ⏸ for payer-only rows)',
     [gdY.includes('id="vpg-acc-modal"'), gdY.includes('הדייר עצמו'), gdY.includes('דייר אחר מהרשימה'), gdY.includes('פרטים ישנים, לא מקושר'), gdY.includes('סמנו אותו ⏸ מושהה')], [true, true, true, true, true]);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.106 — tenants file בעלים / שוכר columns: page side (EXECUTED)
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.106 — tenants file: בעלים / שוכר (page, EXECUTED)');
+  const appZ = readSource('public/app.html'), gdZ = readSource('public/vaadpro-guide.js');
+  const colsDeclZ = (appZ.match(/^var TENANT_EXPORT_COLS = \[[\s\S]*?^\];/m) || [''])[0];
+  const loadZ = (names, g) => runInSandbox(colsDeclZ + '\n' + extractFunctions(appZ, names) + '\nmodule.exports={' + names.join(',') + '};', g || {});
+  const I = loadZ(['tfAccountInput', 'tenantHeaderToKey']);
+  const plan = { updates: [{ row: 2, id: 7, name: 'רון', fields: { aptNumber: '7', phone: '050' } }], creates: [{ row: 3, name: 'חדש', fields: { gushChelka: '12/4', phone: '' } }] };
+  const inp = I.tfAccountInput(plan, ['id', 'שם', 'בעלים', 'שוכר'], [[7, 'רון', 'ארז', 'עצמו'], ['', 'חדש', '', 'אין']]);
+  t.eq('בעלים / שוכר headers go to the server (the main importer does not know them)', inp.headers, ['בעלים', 'שוכר']);
+  t.eq('each row carries its unit + phone AS IN THE FILE (a new row too)', inp.rows.map(r => [r.unit, r.phone, r.cells]), [['7', '050', ['ארז', 'עצמו']], ['12/4', '', ['', 'אין']]]);
+  const R = loadZ(['tfRenderAccountPlan', 'tfAccountCommitNeeded'], { data: { tenants: [{ id: 1 }] } });
+  const P = { accPlan: { ok: true, templates: 0, counts: { create: 0, update: 0, delete: 0, slots: 1 }, columns: { recognized: [{ header: 'שוכר' }], slots: true },
+    items: [], slotItems: [{ name: 'כהן', changes: ['שוכר: אין → ארז · 7'] }], errors: [], warnings: [] }, accSource: {} };
+  const h = R.tfRenderAccountPlan(P);
+  t.eq('a building with links but no account definitions still sees the block + the slot line + count', [h.includes('tf-slot-item'), h.includes('כהן — שוכר: אין → ארז · 7'), h.includes('👥 בעלים / שוכר: <strong>1</strong>')], [true, true, true]);
+  t.eq('slots only → the commit runs', R.tfAccountCommitNeeded(P), true);
+  P.accPlan.counts.slots = 0;
+  t.eq('nothing to change → no commit', R.tfAccountCommitNeeded(P), false);
+  t.eq('the success toast names the slot links', /' · בעלים \/ שוכר: '\+accR\.slots/.test(appZ), true);
+  t.eq('guide: vpg-tf-slots (עצמו, name, name · unit, אין, legacy, new row, round trip)',
+    [gdZ.includes('id="vpg-tf-slots"'), gdZ.includes('<code>כהן · 10</code>'), gdZ.includes('<code>(לא מקושר) …</code>'), gdZ.includes('חדשה באותו קובץ'), gdZ.includes('= אין שינויים')], [true, true, true, true, true]);
 }
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

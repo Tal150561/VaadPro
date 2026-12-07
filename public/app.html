@@ -2053,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.105';
+const HTML_VERSION = '2.14.106';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -4557,7 +4557,10 @@ function tfAccountInput(plan, headerRow, dataRows) {
   var rows = [];
   function take(item, tenantId) {
     var raw = (dataRows || [])[item.row - 2] || [];
-    rows.push({ row: item.row, tenantId: tenantId, name: item.name, suspended: item.fields && item.fields.suspended === true,
+    var f = item.fields || {};
+    rows.push({ row: item.row, tenantId: tenantId, name: item.name, suspended: f.suspended === true,
+      // v2.14.106 — the row's unit + phone AS IN THE FILE (בעלים / שוכר may point at it)
+      unit: String(f.aptNumber || f.gushChelka || f.propertyLabel || ''), phone: f.phone == null ? '' : String(f.phone),
       cells: idx.map(function(i){ return raw[i] == null ? '' : String(raw[i]); }) });
   }
   (plan.updates || []).forEach(function(u){ take(u, u.id); });
@@ -4586,10 +4589,11 @@ function tfRenderAccountPlan(plan) {
     return '';
   }
   var P = plan.accPlan;
-  if (!P.templates) return '';
   var cols = P.columns || {};
+  if (!P.templates && !cols.slots) return '';   // v2.14.106 — or בעלים / שוכר columns
   var h = '<div class="tf-acc-plan" style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);">';
-  h += '<div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;">🧾 חשבונות נוספים — ➕ שיוך: <strong>' + P.counts.create + '</strong> · 🔄 עדכון: <strong>' + P.counts.update + '</strong> · 🗑️ הסרה: <strong>' + P.counts.delete + '</strong></div>';
+  h += '<div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;">🧾 חשבונות נוספים — ➕ שיוך: <strong>' + P.counts.create + '</strong> · 🔄 עדכון: <strong>' + P.counts.update + '</strong> · 🗑️ הסרה: <strong>' + P.counts.delete + '</strong>' +
+    (cols.slots ? ' · 👥 בעלים / שוכר: <strong>' + (P.counts.slots || 0) + '</strong>' : '') + '</div>';
   if ((cols.recognized || []).length) h += '<div style="font-size:0.78rem;color:var(--text2);margin-bottom:4px;">עמודות שזוהו: ' + cols.recognized.map(function(c){ return esc(c.header); }).join(' · ') + '</div>';
   else h += '<div class="import-row warn">ℹ️ לא נמצאו בקובץ עמודות של חשבונות נוספים — החשבונות לא ישתנו.</div>';
   if ((cols.unknown || []).length) h += '<div class="import-row warn">ℹ️ עמודות שלא זוהו (לא ייובאו): ' + cols.unknown.map(esc).join(' · ') + '</div>';
@@ -4602,13 +4606,16 @@ function tfRenderAccountPlan(plan) {
   (P.items || []).forEach(function(it){
     h += '<div class="import-row ' + (it.action === 'delete' ? 'warn' : 'ok') + '">' + ICON[it.action] + ' ' + esc(it.name) + ' · ' + esc(it.label) + ' — ' + esc((it.changes || []).join(' · ')) + '</div>';
   });
+  (P.slotItems || []).forEach(function(it){   // v2.14.106
+    h += '<div class="import-row ok tf-slot-item">👥 ' + esc(it.name) + ' — ' + esc((it.changes || []).join(' · ')) + '</div>';
+  });
   h += '</div>';
   return h;
 }
 
 function tfAccountCommitNeeded(plan) {
   var P = plan && plan.accPlan;
-  return !!(P && P.counts && (P.counts.create + P.counts.update + P.counts['delete']) > 0 && plan.accSource);
+  return !!(P && P.counts && (P.counts.create + P.counts.update + P.counts['delete'] + (P.counts.slots || 0)) > 0 && plan.accSource);
 }
 
 function renderImportPreview(plan,fileName){
@@ -4684,7 +4691,7 @@ async function confirmImport() {
     let accNote='';
     if(tfAccountCommitNeeded(plan)){
       const accR=await tfCommitAccountPlan(plan);
-      if(accR&&accR.ok) accNote=' · חשבונות נוספים: '+accR.created+' שיוכים, '+accR.updated+' עדכונים, '+accR.deleted+' הסרות';
+      if(accR&&accR.ok) accNote=' · חשבונות נוספים: '+accR.created+' שיוכים, '+accR.updated+' עדכונים, '+accR.deleted+' הסרות'+(accR.slots?' · בעלים / שוכר: '+accR.slots:'');
       else accNote=' · ⚠️ החשבונות הנוספים לא עודכנו: '+((accR&&accR.error)||'שגיאה');
     }
     // v2.14.14 — reload from server BEFORE render so server-computed fields
