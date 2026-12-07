@@ -111,7 +111,7 @@ const SERVER_FNS = [
   'compareScore', 'resolveRowCandidates', 'accumulatePaidAmount', 'mergeExtraPaymentHistory',
   'phMoneyView', 'buildImportUndo', 'planImportUndo',
   'accBankParseRows', 'accBankAptNumbers', 'accBankMappingWarning', 'accFpList', 'ambiguousRowKey',
-  'planAccountBankImport', 'accPlanView', 'commitAccountBankImport', 'runAccountBankImport', 'accAgentReceipt', 'sanitizeBankMapping',
+  'accPayerRoutes', 'planAccountBankImport', 'accPlanView', 'commitAccountBankImport', 'runAccountBankImport', 'accAgentReceipt', 'sanitizeBankMapping',
   // v2.14.104 — last bank file analyzed (display only)
   'bankFileStamp', 'lastBankFileView',
   // v2.14.79 (1ו) — notifications + portal: the one reminder composer, {חשבונות}, the

@@ -7652,4 +7652,91 @@ const v2_14_88_async = async () => {
   })(), [0, '6']);
 }
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.107 (ה11) — account bank file: a payer row WITHOUT the account that is LINKED as the
+// payer (by acc.payer) of a row WITH it → that row's account. REAL planner / commit.
+// ════════════════════════════════════════════════════════════════
+{
+  const fs = require('fs'), path = require('path');
+  const lib = require('./test-lib');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const MAP = { colName: 0, colAmount: 1, colDate: 2, colNote: 3 };
+  const NOW = '2026-10-20T10:00:00.000Z';
+  const H = ['שם', 'סכום', 'תאריך', 'הערה'];
+  const A = (id, o) => Object.assign({ id, label: 'חשמל', templateId: 'TE', amount: 200, openingDebt: 0, active: true }, o || {});
+  const fx = () => ({
+    config: { amount: 300, manualMonth: 'אוקטובר' },
+    accountTemplates: [{ id: 'TE', label: 'חשמל', type: 'fixed', frequency: 'monthly', amount: 200 }],
+    tenants: [
+      { id: 1, name: 'ארז בעלים', phone: '0501111111', aptNumber: '7', tenant: { ref: '2' }, extraAccounts: [A('e1', { payer: 'tenant' })] },
+      { id: 2, name: 'רון שוכר', phone: '0502222222', aptNumber: '7', suspended: true, extraAccounts: [] },
+      { id: 3, name: 'שירה משכירה', phone: '0503333333', suspended: true, extraAccounts: [] },
+      { id: 4, name: 'דירה ארבע', phone: '0504444444', aptNumber: '4', owner: { ref: '3' }, extraAccounts: [A('e4', { payer: 'owner' })] },
+      { id: 5, name: 'דירה חמש', phone: '0505555555', aptNumber: '5', owner: { ref: '3' }, extraAccounts: [A('e5', { payer: 'owner' })] },
+      { id: 6, name: 'דן כץ', phone: '0506666666', suspended: true, extraAccounts: [] },
+      { id: 7, name: 'דירה שבע', phone: '0507777777', aptNumber: '17', tenant: { ref: '6' }, extraAccounts: [A('e7', { payer: 'owner' })] },
+      { id: 8, name: 'נוי אור', phone: '0508888888', extraAccounts: [A('e8')] },
+      { id: 9, name: 'דירה תשע', phone: '0509999999', aptNumber: '19', tenant: { ref: '8' }, extraAccounts: [A('e9', { payer: 'tenant' })] },
+      { id: 10, name: 'משה לבד', phone: '0500000000', extraAccounts: [] }
+    ],
+    sentLog: {}, paymentHistory: {}, closedMonths: ['2026-09'], closedMonthsExtra: ['2026-09'], importedBankFingerprints: []
+  });
+  const plan = (d, rows, o) => S.planAccountBankImport(d, Object.assign({ templateId: 'TE', rows: [H].concat(rows), mapping: MAP, monthKey: '2026-10', nowIso: NOW }, o || {}));
+  const R = {
+    ron: ['רון שוכר', '200', '05/10/2026', ''], shira: ['שירה משכירה', '200', '06/10/2026', ''], dan: ['דן כץ', '200', '07/10/2026', ''],
+    noy: ['נוי אור', '200', '08/10/2026', ''], moshe: ['משה לבד', '200', '09/10/2026', ''] };
+
+  t.section('v2.14.107 (ה11) — routing a linked payer\'s transfer');
+  {
+    const d = fx(); const before = J(d);
+    const p = plan(d, [R.ron, R.shira, R.dan, R.noy, R.moshe]);
+    const m1 = p.matched.find(x => x.tenantId === 1);
+    t.eq('רון (renter of apt 7, no account) → written to ארז\'s חשמל (payer = שוכר)', [!!m1, m1 && m1.amount, m1 && m1.via.map(v => v.name)], [true, 200, ['רון שוכר']]);
+    t.eq('…the write is on ארז\'s account key', Object.keys(p.writes.sentLog).includes('1__acc__e1_אוקטובר'), true);
+    t.eq('…the bank payer name is kept on the record', p.writes.history['1__acc__e1'][0].payerName, 'רון שוכר');
+    const amb = p.ambiguous.find(a => a.viaPayer && a.viaPayer.name === 'שירה משכירה');
+    t.eq('שירה owns 2 apartments → ambiguous, candidates = the 2 properties, nothing written', [!!amb, amb && amb.candidates.map(c => c.id), Object.keys(p.writes.sentLog).some(k => /^[45]__/.test(k))], [true, [4, 5], false]);
+    const nd = p.noAccount.find(x => x.tenantId === 6);
+    t.eq('דן is linked as renter of apt 17, but that account is paid by the owner → not written, explained', [!!nd, nd && nd.linkedTo], [true, [{ id: 7, name: 'דירה שבע', slot: 'tenant', payer: 'owner' }]]);
+    t.eq('נוי has an account of her own → her own (never apt 19)', [p.matched.some(x => x.tenantId === 8), p.matched.some(x => x.tenantId === 9)], [true, false]);
+    t.eq('משה: no account, no link → no account (as before, no linkedTo)', (x => [!!x, x && x.linkedTo])(p.noAccount.find(x => x.tenantId === 10)), [true, undefined]);
+    t.eq('the plan is read-only', JSON.stringify(d), JSON.stringify(before));
+    t.eq('ארז not listed unpaid; apts 4 / 5 still unpaid (undecided)', [p.unpaid.some(u => u.tenantId === 1), p.unpaid.filter(u => [4, 5].includes(u.tenantId)).length], [false, 2]);
+    const k1 = plan(d, [R.shira]).ambiguous[0].rowKey;   // the key of THIS file (row index is part of it)
+    const p2 = plan(d, [R.shira], { decisions: { [k1]: '5' } });
+    t.eq('operator picks apt 5 → written to apt 5 via שירה', [Object.keys(p2.writes.sentLog), p2.matched[0].via.map(v => v.name)], [['5__acc__e5_אוקטובר'], ['שירה משכירה']]);
+    const p3 = plan(d, [R.shira], { decisions: { [k1]: '10' } });
+    t.eq('a pick outside the routes → invalid, nothing written', [p3.ambiguous[0].decision, Object.keys(p3.writes.sentLog).length], ['invalid', 0]);
+  }
+
+  t.section('v2.14.107 (ה11) — guards');
+  {
+    const d = fx(); d.tenants[0].extraAccounts[0].active = false;
+    t.eq('the property account is "לא פעיל" → no route (no account, as before)', plan(d, [R.ron]).noAccount.map(x => x.tenantId), [2]);
+    const d2 = fx(); d2.tenants[0].tenant = { name: 'רון שוכר', phone: '0502222222' };
+    t.eq('a legacy TYPED renter (not a link) → no route', plan(d2, [R.ron]).matched.length, 0);
+    const d3 = fx(); d3.tenants[0].extraAccounts[0].payer = 'owner';
+    t.eq('payer switched to בעלים → רון is not the payer → explained, not written', (p => [p.matched.length, p.noAccount[0].linkedTo[0].payer])(plan(d3, [R.ron])), [0, 'owner']);
+  }
+
+  t.section('v2.14.107 (ה11) — commit, fingerprints, re-import, agent queue');
+  {
+    const d = fx();
+    const r = S.runAccountBankImport(d, { templateId: 'TE', rows: [H, R.ron], mapping: MAP, monthKey: '2026-10', nowIso: NOW }, { source: 'manual' });
+    Object.assign(d, J(r.patch));
+    t.eq('commit: ארז\'s account paid 200, history record, fingerprint in the ACCOUNT store', [S.parseSentLogAmount(d.sentLog['1__acc__e1_אוקטובר']), (d.paymentHistory['1__acc__e1'] || []).length, (d.importedBankFingerprintsAcc.TE || []).length], [200, 1, 1]);
+    t.eq('…the main fingerprints untouched', d.importedBankFingerprints, []);
+    const again = plan(d, [R.ron]);
+    t.eq('the same file again → already imported, nothing written', [again.alreadyImported.length, Object.keys(again.writes.sentLog).length], [1, 0]);
+    const sp = S.extraAccountSplit(d, d.tenants[0], d.tenants[0].extraAccounts[0], '2026-10', 'אוקטובר');
+    t.eq('the split sees ארז\'s חשמל as paid', [sp.paidNow, sp.owedCurrent], [200, 0]);
+    const da = fx();
+    const ra = S.runAccountBankImport(da, { templateId: 'TE', rows: [H, R.shira], mapping: MAP, monthKey: '2026-10', nowIso: NOW }, { source: 'agent', queueAmbiguous: true });
+    const q = ((ra.patch || {}).pendingAmbiguousMatches || []).find(h => h.viaPayer);
+    t.eq('agent: שירה\'s row is queued for the operator (extra scope, both properties)', [!!q, q && q.scope, q && q.templateId, q && q.candidates.map(c => c.id)], [true, 'extra', 'TE', [4, 5]]);
+  }
+  t.eq('the MAIN ועד import never routes by links (analyzeBankRowsServer untouched)', /payerSlot|accPayerRoutes/.test(lib.extractFunctions(src, ['analyzeBankRowsServer'])), false);
+  t.eq('money core never reads links', ['recordPayment', 'closeMonthUnpaid', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit'].every(f => !/payerSlot|accPayerRoutes/.test(lib.extractFunctions(src, [f]))), true);
+}
+
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

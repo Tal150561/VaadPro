@@ -2053,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.106';
+const HTML_VERSION = '2.14.107';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -6278,7 +6278,9 @@ function accPreviewHtml(p, done){
     h += '<div style="overflow-x:auto;"><table style="width:100%;font-size:0.82rem;border-collapse:collapse;"><tr><th style="text-align:right;">חבר</th><th style="text-align:right;">סכום</th><th style="text-align:right;">חודש</th></tr>';
     p.matched.forEach(function(m){
       var months = (m.months || []).map(function(x){ return esc(accMonthTxt(x.mk)) + ' ' + nis(x.sum) + (x.closed ? ' 🔒 לאישור' : ''); }).join(' · ');
-      h += '<tr class="acc-imp-row"><td>' + esc(m.name || '') + '</td><td>' + nis(m.amount) + (m.priorPaid ? ' <span style="color:var(--text2);">(+' + nis(m.priorPaid) + ' קיים)</span>' : '') + '</td><td>' + months + '</td></tr>';
+      // v2.14.107 (ה11) — paid by a linked payer row → "רון → ארז"
+      var via = (m.via || []).length ? '<span class="acc-imp-via" style="color:var(--text2);">' + m.via.map(function(v){ return esc(v.name || ''); }).join(', ') + ' → </span>' : '';
+      h += '<tr class="acc-imp-row"><td>' + via + esc(m.name || '') + '</td><td>' + nis(m.amount) + (m.priorPaid ? ' <span style="color:var(--text2);">(+' + nis(m.priorPaid) + ' קיים)</span>' : '') + '</td><td>' + months + '</td></tr>';
     });
     h += '</table></div>';
   }
@@ -6287,7 +6289,9 @@ function accPreviewHtml(p, done){
   }
   if ((p.noAccount || []).length) {
     h += '<div class="acc-imp-noacc" style="margin-top:10px;font-size:0.82rem;"><b>⚠️ שילמו, אבל אין להם חשבון "' + esc(p.label || '') + '" פעיל (' + p.noAccount.length + ') — לא נרשם:</b><br>'
-      + p.noAccount.map(function(x){ return esc(x.name) + ' ' + nis(x.amount) + (x.reason === 'inactive' ? ' (חשבון לא פעיל)' : ''); }).join(' · ')
+      + p.noAccount.map(function(x){ return esc(x.name) + ' ' + nis(x.amount) + (x.reason === 'inactive' ? ' (חשבון לא פעיל)' : '')
+        // v2.14.107 (ה11) — linked to a row, but that row's account is paid by the OTHER slot
+        + ((x.linkedTo || []).length ? ' <span class="acc-imp-mismatch" style="color:#f0ad4e;">(מקושר כ' + x.linkedTo.map(function(l){ return (l.slot === 'tenant' ? 'שוכר' : 'בעלים') + ' של ' + esc(l.name || '') + ', אבל המשלם שם: ' + (l.payer === 'tenant' ? 'שוכר' : 'בעלים'); }).join('; ') + ')</span>' : ''); }).join(' · ')
       + '<div style="color:var(--text2);">שייכו אותם לחשבון (👥 החל על חברים או מודל החשבונות) וייבאו שוב את הקובץ — השורות האלה לא סומנו כמיובאות.</div></div>';
   }
   if ((p.unrecognized || []).length) {
@@ -6297,7 +6301,8 @@ function accPreviewHtml(p, done){
   if (amb.length) {
     h += '<div style="margin-top:10px;font-size:0.84rem;"><b>🤔 ' + amb.length + ' תשלומים מתאימים ליותר מחבר אחד — ' + (done ? 'לא נרשמו' : 'בחרו למי, או התעלמו') + ':</b>';
     amb.forEach(function(a){
-      h += '<div style="padding:6px 0;border-top:1px solid var(--border);">💰 ' + nis(a.amount) + ' · <span style="unicode-bidi:plaintext;">"' + esc(a.rawText || a.payerName || '') + '"</span> ' + esc(a.date || '');
+      h += '<div style="padding:6px 0;border-top:1px solid var(--border);">💰 ' + nis(a.amount) + ' · <span style="unicode-bidi:plaintext;">"' + esc(a.rawText || a.payerName || '') + '"</span> ' + esc(a.date || '')
+        + (a.viaPayer ? ' <span class="acc-imp-via-amb" style="color:var(--text2);">· ' + esc(a.viaPayer.name || '') + ' משלם ביותר מנכס אחד — בחרו את הנכס</span>' : '');   // v2.14.107 (ה11)
       if (!done) {
         h += ' <select class="acc-amb" data-acc-amb="' + esc(a.rowKey) + '"><option value="">— ללא החלטה (לא יירשם) —</option>';
         (a.candidates || []).forEach(function(cd){ if (cd.hasAccount) h += '<option value="' + esc(String(cd.id)) + '">' + esc(cd.name || '') + '</option>'; });

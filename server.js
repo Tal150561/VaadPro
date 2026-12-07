@@ -10814,6 +10814,26 @@ function ambiguousRowKey(h) {
     .concat(h.templateId ? [h.templateId] : []).join('|');
 }
 
+// v2.14.107 (ה11) — rows whose account of THIS definition is paid by a LINKED row.
+// fields = planAccountBankImport's member list. Returns Map(payerRowId → [{f, which}]) of
+// rows f with a live account whose payer slot (owner / tenant, by acc.payer) links to that
+// payer row (a link, never 'self'), and Map(payerRowId → [{f, which}]) of rows that link to it
+// in the OTHER slot only (payer mismatch — explained, never written).
+function accPayerRoutes(d, fields) {
+  const routes = new Map(), other = new Map();
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  fields.forEach(f => {
+    if (!(f && f.acc && f.acc.active !== false)) return;
+    const which = f.acc.payer === 'tenant' ? 'tenant' : 'owner';
+    ['owner', 'tenant'].forEach(w => {
+      const v = payerSlotResolve(d, f.tenant, w);
+      if (v.mode !== 'member' || String(v.refId) === String(f.id)) return;
+      push(w === which ? routes : other, String(v.refId), { f, which: w });
+    });
+  });
+  return { routes, other };
+}
+
 // PURE. input: { templateId, rows, mapping, monthKey, split, decisions, nowIso }.
 // Returns the preview AND the exact writes (plan.writes) — commit re-plans and applies.
 function planAccountBankImport(d, input) {
@@ -10856,6 +10876,7 @@ function planAccountBankImport(d, input) {
   });
   const byId = new Map(fields.map(f => [String(f.id), f]));
   const live = f => !!(f && f.acc && f.acc.active !== false);
+  const payerRoutes = accPayerRoutes(d, fields);   // v2.14.107 (ה11)
   const out = { ok: true, templateId: tpl.id, label, month: hebOf(fallbackMk), monthKey: fallbackMk, selectedClosed, split,
     matched: [], noAccount: [], unpaid: [], unrecognized: [], alreadyImported: [], duplicates: [], ambiguous: [], closedHits: [],
     splitMonths: null, lumpSplits: [], mappingWarning: accBankMappingWarning(rows, parsed.cols), rowsWithAmount: parsed.mr.length,
@@ -10864,7 +10885,7 @@ function planAccountBankImport(d, input) {
   const priorSkip = new Set();
   const fpOf  = m => bankRowFingerprint(m.dateVal, m.amount, m.nameVal || m.row.join(' '), m.refVal);
   const fpLeg = m => bankRowFingerprint(m.dateVal, m.amount, m.nameVal || m.row.join(' '));
-  const claim = (f, m, matchType) => {
+  const claim = (f, m, matchType, via) => {
     const fp = fpOf(m);
     if (bankFpAlreadySeen(priorSet, priorPrefixes, fp, fpLeg(m))) {
       priorSkip.add(String(f.id));
@@ -10874,7 +10895,7 @@ function planAccountBankImport(d, input) {
     if (consumed.has(fp)) { out.duplicates.push({ tenantId: f.id, name: f.tenant.name, amount: m.amount, date: m.dateVal || '' }); return; }
     consumed.add(fp); newFp.push(fp);
     if (!perMember.has(String(f.id))) perMember.set(String(f.id), { f, rows: [] });
-    perMember.get(String(f.id)).rows.push({ amount: m.amount, matchType, payerName: m.nameVal, date: m.dateVal, note: m.noteVal });
+    perMember.get(String(f.id)).rows.push({ amount: m.amount, matchType, payerName: m.nameVal, date: m.dateVal, note: m.noteVal, via: via || null });
   };
 
   parsed.mr.forEach(m => {
@@ -10916,7 +10937,34 @@ function planAccountBankImport(d, input) {
     }
     const f = byId.get(String(v.winner));
     if (!live(f)) {
-      out.noAccount.push({ tenantId: f.id, name: f.tenant.name, amount: m.amount, date: m.dateVal || '', reason: f.acc ? 'inactive' : 'none' });
+      // v2.14.107 (ה11) — the payer row has no (live) account of its own, but it is LINKED as
+      // the payer (בעלים / שוכר, by acc.payer) of a row that has it → that row's account.
+      // Own account always first (this branch runs only without one). Several → the operator.
+      const rts = payerRoutes.routes.get(String(f.id)) || [];
+      const via = { id: f.id, name: f.tenant.name };
+      if (rts.length === 1) { claim(rts[0].f, m, v.top[0].score.matchType, via); return; }
+      if (rts.length > 1) {
+        if (bankFpAlreadySeen(priorSet, priorPrefixes, fpOf(m), fpLeg(m))) {
+          out.alreadyImported.push({ tenantId: null, name: m.nameVal || '', amount: m.amount, date: m.dateVal || '', ambiguous: true });
+          return;
+        }
+        const h = { rowIdx: m.rowIdx, amount: m.amount, date: m.dateVal || '', note: m.noteVal || '', payerName: m.nameVal || '',
+          rawText: (m.nameVal || m.row.join(' ')), scope: 'extra', templateId: tpl.id, accountLabel: label, viaPayer: via,
+          candidates: rts.map(r => ({ id: r.f.id, name: r.f.tenant.name, tier: v.top[0].score.tier, kwCount: v.top[0].score.kwCount, hasAccount: true })) };
+        h.rowKey = ambiguousRowKey(h);
+        const dec = decisions[h.rowKey];
+        if (dec === 'ignore') h.decision = 'ignore';
+        else if (dec !== undefined && dec !== null && dec !== '') {
+          const r = rts.find(x => String(x.f.id) === String(dec));
+          if (r) { h.decision = 'assign'; h.assignTo = r.f.id; claim(r.f, m, 'manual', via); }
+          else h.decision = 'invalid';
+        }
+        out.ambiguous.push(h);
+        return;
+      }
+      const oth = payerRoutes.other.get(String(f.id)) || [];
+      out.noAccount.push(Object.assign({ tenantId: f.id, name: f.tenant.name, amount: m.amount, date: m.dateVal || '', reason: f.acc ? 'inactive' : 'none' },
+        oth.length ? { linkedTo: oth.map(o => ({ id: o.f.id, name: o.f.tenant.name, slot: o.which, payer: o.f.acc.payer === 'tenant' ? 'tenant' : 'owner' })) } : {}));
       return;
     }
     claim(f, m, v.top[0].score.matchType);
@@ -10934,6 +10982,9 @@ function planAccountBankImport(d, input) {
     const chargeFor = mk => extraAmountForMonth(d, acc, mk);
     const entry = { tenantId: f.id, accountId: acc.id, name: f.tenant.name, amount: total, count: ms.length,
       matchType: ms[0].matchType, priorPaid: 0, lumpSplit: false, months: [] };
+    // v2.14.107 (ה11) — paid by a linked payer row: who (display; the bank payer name is kept as is)
+    const vias = []; ms.forEach(x => { if (x.via && !vias.some(v => String(v.id) === String(x.via.id))) vias.push(x.via); });
+    if (vias.length) entry.via = vias;
     const hit = (mk, sum, p) => {
       out.closedHits.push({ tenantId: f.id, name: f.tenant.name + ' (' + label + ')', month: mk, scope: 'extra', accountId: acc.id,
         templateId: tpl.id, amount: r2(sum), charge: r2(sum), payerName: p || '', note, prevDebt: r2(acc.openingDebt) });

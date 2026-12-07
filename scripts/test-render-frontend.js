@@ -5553,4 +5553,34 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     [gdZ.includes('id="vpg-tf-slots"'), gdZ.includes('<code>כהן · 10</code>'), gdZ.includes('<code>(לא מקושר) …</code>'), gdZ.includes('חדשה באותו קובץ'), gdZ.includes('= אין שינויים')], [true, true, true, true, true]);
 }
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.107 (ה11) — account import preview: a linked payer's transfer (REAL server plan)
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.107 (ה11) — preview of linked-payer routing (EXECUTED, REAL plan)');
+  const S = require('./test-lib').loadServer();
+  const appW = readSource('public/app.html'), gdW = readSource('public/vaadpro-guide.js');
+  const VP = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+  const P = runInSandbox(extractFunctions(appW, ['esc', 'accMonthTxt', 'accPreviewHtml']) + '\nmodule.exports={accPreviewHtml};', { VP_MONTHS: VP });
+  const A = (id, o) => Object.assign({ id, label: 'חשמל', templateId: 'TE', amount: 200, openingDebt: 0, active: true }, o || {});
+  const d = { config: { amount: 300, manualMonth: 'אוקטובר' }, accountTemplates: [{ id: 'TE', label: 'חשמל', type: 'fixed', frequency: 'monthly', amount: 200 }],
+    tenants: [{ id: 1, name: 'ארז', phone: '0501111111', tenant: { ref: '2' }, extraAccounts: [A('e1', { payer: 'tenant' })] },
+              { id: 2, name: 'רון <i>', phone: '0502222222', keywords: 'רון', extraAccounts: [] },
+              { id: 3, name: 'שירה', phone: '0503333333', keywords: 'שירה', extraAccounts: [] },
+              { id: 4, name: 'דירה ארבע', phone: '0504444444', owner: { ref: '3' }, extraAccounts: [A('e4')] },
+              { id: 5, name: 'דירה חמש', phone: '0505555555', owner: { ref: '3' }, extraAccounts: [A('e5')] },
+              { id: 6, name: 'דן', phone: '0506666666', keywords: 'דן', extraAccounts: [] },
+              { id: 7, name: 'דירה שבע', phone: '0507777777', tenant: { ref: '6' }, extraAccounts: [A('e7', { payer: 'owner' })] }],
+    sentLog: {}, paymentHistory: {}, closedMonthsExtra: ['2026-09'] };
+  const rows = [['שם', 'סכום', 'תאריך'], ['רון', '200', '05/10/2026'], ['שירה', '200', '06/10/2026'], ['דן', '200', '07/10/2026']];
+  const plan = S.accPlanView(S.planAccountBankImport(d, { templateId: 'TE', rows, mapping: { colName: 0, colAmount: 1, colDate: 2 }, monthKey: '2026-10' }));
+  const h = P.accPreviewHtml(plan, false);
+  t.eq('matched row shows "payer → property" (escaped)', /<span class="acc-imp-via"[^>]*>רון &lt;i&gt; → <\/span>ארז/.test(h), true);
+  t.eq('the multi-property payer: note + the 2 properties to choose', [h.includes('שירה משלם ביותר מנכס אחד — בחרו את הנכס'), (h.match(/<option value="[45]">/g) || []).length], [true, 2]);
+  t.eq('payer mismatch explained on the no-account line', h.includes('(מקושר כשוכר של דירה שבע, אבל המשלם שם: בעלים)'), true);
+  t.eq('no via → the row is exactly as before (no via span)', P.accPreviewHtml(Object.assign({}, plan, { matched: [{ name: 'x', amount: 1, months: [] }], ambiguous: [], noAccount: [] }), false).includes('acc-imp-via'), false);
+  t.eq('guide: vpg-acc-bank-payer (own first, several → choose, mismatch, account files only)',
+    [gdW.includes('id="vpg-acc-bank-payer"'), gdW.includes('"רון → ארז"'), gdW.includes('קודם כול'), gdW.includes('הצד השני'), gdW.includes('קובץ דמי הוועד לא משתנה')], [true, true, true, true, true]);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
