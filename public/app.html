@@ -141,6 +141,10 @@
   .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s;}
   .modal-overlay.show{opacity:1;pointer-events:all;}
   .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:none;}
+  /* v2.14.105 — 💳 accounts window: collapsible cards (caret turns when open) */
+  .ta-modal details > summary::-webkit-details-marker{display:none;}
+  .ta-modal details > summary .ta-caret{display:inline-block;transition:transform .15s;color:var(--text2);}
+  .ta-modal details[open] > summary .ta-caret{transform:rotate(-90deg);}
   .modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:30px;max-width:360px;width:90%;text-align:center;transform:scale(.9);transition:transform .25s;}
   .modal-overlay.show .modal{transform:scale(1);}
   .modal h2{font-size:1.25rem;margin-bottom:8px;}
@@ -1995,11 +1999,15 @@ function vpLogout() {
   </div>
 
   <div class="modal-bg" id="tenantAccountsModal" style="display:none;" onclick="if(event.target===this)closeTenantAccountsModal()">
-    <div class="modal" style="max-width:560px;">
+    <!-- v2.14.105 — the window fits the screen: the list scrolls, the buttons stay at the bottom -->
+    <div class="modal ta-modal" style="max-width:560px;max-height:90vh;display:flex;flex-direction:column;">
       <h2><span id="taModalTitleLabel">💳 חשבונות לדייר: </span><span id="taModalName" style="color:var(--accent);"></span></h2>
-      <div id="taModalList" style="display:grid;gap:10px;margin:14px 0;"></div>
-      <button class="btn btn-secondary btn-sm" onclick="addTenantAccountRow()">➕ הוסף חשבון</button>
-      <div style="display:flex;gap:10px;margin-top:18px;">
+      <div id="taModalScroll" class="ta-modal-scroll" style="overflow-y:auto;flex:1 1 auto;min-height:0;margin:10px 0 0;padding:2px;">
+        <div id="taModalList" style="display:grid;gap:10px;"></div>
+      </div>
+      <div id="taModalFoot" class="ta-modal-foot" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:12px;margin-top:10px;border-top:1px solid var(--border);flex:0 0 auto;">
+        <button class="btn btn-secondary btn-sm" onclick="addTenantAccountRow()">➕ הוסף חשבון</button>
+        <span style="flex:1;"></span>
         <button class="btn btn-green" onclick="saveTenantAccounts()">💾 שמור</button>
         <button class="btn btn-secondary" onclick="closeTenantAccountsModal()">סגור</button>
       </div>
@@ -2045,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.104';
+const HTML_VERSION = '2.14.105';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -11323,6 +11331,13 @@ let taModalTenantId = null; // currently editing tenant
 let taModalAccounts = [];   // working copy
 let taModalOwner  = { name:'', phone:'', email:'' }; // שלב 1: סלוט בעלים
 let taModalTenant = { name:'', phone:'', email:'' }; // שלב 1: סלוט שוכר
+// v2.14.105 — payer slots as LINKS to a row of the list ({ref:'self'|'<id>'|'none'}); legacy
+// typed slots are kept as they are until the user links them. taSlots = the modal's working
+// state per slot: { mode: self|member|none|legacy, refId, missing, legacy:{name,phone,email}, dirty }.
+let taSlots = { owner: null, tenant: null };
+let taSlotResults = { owner: [], tenant: [] };   // ids of the current search hits (click by index)
+let taAccOpen = {};          // acc.id → expanded (survives re-render)
+let taPayersOpen = false;    // 👥 section expanded
 
 // ── Load account templates from server ─────────────────────────
 async function loadAccountTemplates() {
@@ -12304,7 +12319,13 @@ async function openTenantAccounts(tenantId, tenantName) {
     taModalAccounts = d.ok ? d.accounts : [];
     taModalOwner  = (d.ok && d.owner)  ? d.owner  : { name:'', phone:'', email:'' };
     taModalTenant = (d.ok && d.tenant) ? d.tenant : { name:'', phone:'', email:'' };
-  } catch(e) { taModalAccounts = []; taModalOwner = { name:'', phone:'', email:'' }; taModalTenant = { name:'', phone:'', email:'' }; }
+    taSlots = { owner: taSlotFromView(d.ok ? d.ownerView : null, 'owner'), tenant: taSlotFromView(d.ok ? d.renterView : null, 'tenant') };
+  } catch(e) { taModalAccounts = []; taModalOwner = { name:'', phone:'', email:'' }; taModalTenant = { name:'', phone:'', email:'' }; taSlots = { owner: taSlotFromView(null, 'owner'), tenant: taSlotFromView(null, 'tenant') }; }
+  // v2.14.105 — one account → open; two or more → everything collapsed
+  taAccOpen = {};
+  if (taModalAccounts.length === 1 && taModalAccounts[0]) taAccOpen[taModalAccounts[0].id] = true;
+  taPayersOpen = taModalAccounts.length < 2;
+  taSlotResults = { owner: [], tenant: [] };
   renderTenantAccountsModal();
 }
 
@@ -12313,32 +12334,177 @@ function closeTenantAccountsModal() {
   taModalTenantId = null; taModalAccounts = [];
 }
 
+// ── v2.14.105 — payer slots (בעלים / שוכר) = links to rows of the list ─────────
+// The server resolves the slot (ownerView / renterView); the page keeps a working state and
+// shows the LINKED row's details from data.tenants (display only — routing is server-side).
+function taSlotFromView(v, which) {
+  const st = { mode: which === 'owner' ? 'self' : 'none', refId: null, missing: false, legacy: null, dirty: false };
+  if (!v || !v.mode) return st;
+  if (v.mode === 'self') st.mode = 'self';
+  else if (v.mode === 'member') { st.mode = 'member'; st.refId = v.refId; }
+  else if (v.mode === 'missing') { st.mode = 'member'; st.refId = v.refId; st.missing = true; }
+  else if (v.mode === 'legacy') { st.mode = 'legacy'; st.legacy = { name: v.name || '', phone: v.phone || '', email: v.email || '' }; }
+  else st.mode = 'none';
+  return st;
+}
+
+function taRowById(id) {
+  if (id == null) return null;
+  return ((data && data.tenants) || []).find(function(x){ return x && String(x.id) === String(id); }) || null;
+}
+
+function taRowUnit(r) { return r ? String(r.aptNumber || r.gushChelka || r.propertyLabel || '').trim() : ''; }
+
+// The details a slot points at: { name, phone, email, unit, keywords } or null.
+function taSlotDetails(which) {
+  const st = taSlots[which];
+  if (!st) return null;
+  if (st.mode === 'self') { const r = taRowById(taModalTenantId); return r ? { name: r.name || '', phone: r.phone || '', email: r.email || '', unit: taRowUnit(r), keywords: r.keywords || '' } : null; }
+  if (st.mode === 'member') { const r = taRowById(st.refId); return r ? { name: r.name || '', phone: r.phone || '', email: r.email || '', unit: taRowUnit(r), keywords: r.keywords || '' } : null; }
+  if (st.mode === 'legacy' && st.legacy) return { name: st.legacy.name, phone: st.legacy.phone, email: st.legacy.email, unit: '', keywords: '' };
+  return null;
+}
+
+// One-line text of a slot (summary line).
+function taSlotShort(which) {
+  const st = taSlots[which], p = t('person');
+  if (!st || st.mode === 'none') return 'אין';
+  const det = taSlotDetails(which);
+  if (st.mode === 'self') return p + ' עצמו' + (det && det.name ? ' (' + det.name + ')' : '');
+  if (st.mode === 'member') return det ? det.name + (det.unit ? ' · ' + det.unit : '') : '⚠️ לא נבחר ' + p;
+  return (det && det.name ? det.name : (det && det.phone) || '') + ' (לא מקושר)';
+}
+
+// Candidates for the search box: rows of the list except this row, filtered by name / unit /
+// phone / keywords; max 8.
+function taSlotCandidates(q, selfId) {
+  const qq = String(q || '').trim().toLowerCase();
+  if (!qq) return [];
+  return ((data && data.tenants) || []).filter(function(r){
+    if (!r || String(r.id) === String(selfId)) return false;
+    const hay = [r.name, r.aptNumber, r.gushChelka, r.propertyLabel, r.phone, r.keywords].map(function(x){ return String(x || '').toLowerCase(); }).join(' ');
+    return hay.indexOf(qq) >= 0;
+  }).slice(0, 8);
+}
+
+function taSlotSearch(which, q) {
+  const hits = taSlotCandidates(q, taModalTenantId);
+  taSlotResults[which] = hits.map(function(r){ return r.id; });
+  const el = document.getElementById('taSlotRes-' + which);
+  if (!el) return;
+  if (!String(q || '').trim()) { el.innerHTML = ''; return; }
+  el.innerHTML = hits.length ? hits.map(function(r, k){
+    return '<button type="button" class="ta-slot-hit" onclick="taPickSlot(\'' + which + '\',' + k + ')" style="display:block;width:100%;text-align:right;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:5px 8px;margin-top:3px;color:var(--text);cursor:pointer;font-size:0.8rem;">' +
+      esc(r.name || '') + (taRowUnit(r) ? ' · ' + esc(t('unit')) + ' ' + esc(taRowUnit(r)) : '') + (r.phone ? ' · <span dir="ltr">' + esc(r.phone) + '</span>' : '') + '</button>';
+  }).join('') : '<div class="ta-slot-nohit" style="font-size:0.75rem;color:var(--text3);margin-top:3px;">לא נמצא ' + esc(t('person')) + ' — הוסיפו אותו קודם בטאב ' + esc(t('persons')) + '</div>';
+}
+
+function taPickSlot(which, k) {
+  const id = taSlotResults[which] && taSlotResults[which][k];
+  if (id == null || !taSlots[which]) return;
+  taSlots[which] = { mode: 'member', refId: String(id), missing: false, legacy: null, dirty: true };
+  taSlotResults[which] = [];
+  renderTenantAccountsModal();
+}
+
+function taSetSlotMode(which, mode) {
+  const st = taSlots[which];
+  if (!st || st.mode === mode) return;
+  // the legacy typed details are carried along, so "פרטים ישנים" can be chosen back (= unchanged)
+  taSlots[which] = { mode: mode, refId: null, missing: false, legacy: st.legacy || null, dirty: mode !== 'legacy' };
+  renderTenantAccountsModal();
+  if (mode === 'member') { const q = document.getElementById('taSlotQ-' + which); if (q && q.focus) q.focus(); }
+}
+
+// What saveTenantAccounts posts for a slot. Unchanged → the stored object as it was (no rewrite).
+function taSlotPayload(which, orig) {
+  const st = taSlots[which];
+  if (!st || !st.dirty) return orig;
+  if (st.mode === 'self') return { ref: 'self' };
+  if (st.mode === 'none') return { ref: 'none' };
+  if (st.mode === 'member') return { ref: st.refId };
+  return orig;
+}
+
+// Error text when a slot is not ready to save ('' = ok).
+function taSlotError(which) {
+  const st = taSlots[which];
+  if (!st || st.mode !== 'member') return '';
+  const nm = which === 'owner' ? 'בעלים' : 'שוכר';
+  if (!st.refId) return 'בחרו ' + t('person') + ' מהרשימה עבור ה' + nm;
+  if (!taRowById(st.refId)) return 'ה' + t('person') + ' המקושר כ' + nm + ' נמחק מהרשימה — בחרו שוב';
+  return '';
+}
+
+function taSlotHtml(which) {
+  const st = taSlots[which] || { mode: 'none' };
+  const p = t('person');
+  const opt = function(mode, label) {
+    return '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-left:10px;font-size:0.78rem;white-space:nowrap;">' +
+      '<input type="radio" name="taSlot-' + which + '" ' + (st.mode === mode ? 'checked' : '') + ' onchange="taSetSlotMode(\'' + which + '\',\'' + mode + '\')"> ' + label + '</label>';
+  };
+  let h = '<div class="ta-slot" data-slot="' + which + '" style="margin-bottom:10px;">' +
+    '<div style="font-size:0.78rem;font-weight:700;color:var(--text2);margin-bottom:4px;">' + (which === 'owner' ? 'בעלים' : 'שוכר') + '</div><div>';
+  if (which === 'tenant') h += opt('none', 'אין');
+  h += opt('self', esc(p) + ' עצמו') + opt('member', esc(p) + ' אחר מהרשימה');
+  if (st.legacy) h += opt('legacy', 'פרטים ישנים');
+  h += '</div>';
+  if (st.mode === 'member') {
+    h += '<input type="text" id="taSlotQ-' + which + '" placeholder="🔍 הקלידו שם / ' + esc(t('unit')) + ' / טלפון…" oninput="taSlotSearch(\'' + which + '\', this.value)" style="width:100%;margin-top:6px;">' +
+      '<div id="taSlotRes-' + which + '"></div>';
+  }
+  const err = taSlotError(which);
+  const det = taSlotDetails(which);
+  if (det && !(st.mode === 'member' && err)) {
+    h += '<div class="ta-slot-det" style="font-size:0.78rem;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:6px 8px;margin-top:6px;line-height:1.6;">' +
+      '👤 ' + esc(det.name || '—') + (det.unit ? ' · ' + esc(t('unit')) + ' ' + esc(det.unit) : '') +
+      (det.phone ? ' · <span dir="ltr">' + esc(det.phone) + '</span>' : ' · <span style="color:var(--danger);">אין טלפון</span>') +
+      (det.email ? ' · <span dir="ltr">' + esc(det.email) + '</span>' : '') +
+      (det.keywords ? '<div style="color:var(--text2);">מילות חיפוש: ' + esc(det.keywords) + '</div>' : '') +
+      (st.mode === 'legacy' ? '<div class="ta-slot-legacy" style="color:var(--warn,#d97706);">⚠️ פרטים שהוקלדו ידנית, לא מקושרים ל' + esc(p) + ' ברשימה — ההודעות יוצאות אליהם כמו היום. כדי לקשר: בחרו "' + esc(p) + ' אחר מהרשימה".</div>' : '') +
+      '</div>';
+  }
+  if (err && (st.missing || st.refId)) h += '<div class="ta-slot-err" style="font-size:0.75rem;color:var(--danger);margin-top:4px;">⚠️ ' + esc(err) + '</div>';
+  return h + '</div>';
+}
+
+function taPayersSummary() {
+  return 'בעלים: ' + taSlotShort('owner') + ' · שוכר: ' + taSlotShort('tenant');
+}
+
+const TA_FREQ_LABEL = { monthly: 'חודשי', bimonthly: 'דו-חודשי', quarterly: 'רבעוני', yearly: 'שנתי' };
+function taAccSummary(acc) {
+  if (!acc) return '';
+  const parts = [acc.label && String(acc.label).trim() ? acc.label : '(ללא שם)', '₪' + (acc.amount || 0)];
+  if (TA_FREQ_LABEL[acc.frequency]) parts.push(TA_FREQ_LABEL[acc.frequency]);
+  parts.push('משלם: ' + (acc.payer === 'tenant' ? 'שוכר' : 'בעלים'));
+  if ((acc.totalDebt || 0) > 0) parts.push('חוב ₪' + acc.totalDebt);
+  if ((acc.creditLeft || 0) > 0) parts.push('זכות ₪' + acc.creditLeft);
+  if (acc.suspended === true) parts.push('⏸ מושהה');
+  if (acc.active === false) parts.push('לא פעיל');
+  return parts.join(' · ');
+}
+
+function taOnToggle(i, open) { const a = taModalAccounts[i]; if (a) taAccOpen[a.id] = !!open; }
+function taRefreshSummary(i) { const el = document.getElementById('taSum-' + i); if (el) el.textContent = taAccSummary(taModalAccounts[i]); }
+
 function renderTenantAccountsModal() {
   const el = document.getElementById('taModalList');
   if (!el) return;
-  const freqLabel = { monthly: 'חודשי', bimonthly: 'דו-חודשי', quarterly: 'רבעוני', yearly: 'שנתי' };   // v2.14.80 + bimonthly
+  if (!taSlots.owner) taSlots.owner = taSlotFromView(null, 'owner');
+  if (!taSlots.tenant) taSlots.tenant = taSlotFromView(null, 'tenant');
+  const sumStyle = 'cursor:pointer;font-size:0.84rem;font-weight:600;list-style:none;display:flex;gap:6px;align-items:center;';
 
-  // ── שלב 1: סלוטי בעלים / שוכר ─────────────────────────────────
-  const esc = (v) => String(v||'').replace(/"/g,'&quot;');
+  // ── 👥 payers: two linked slots, collapsible ─────────────────
   const slotsHtml = `
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
-      <div style="font-size:0.8rem;font-weight:700;color:var(--text2);margin-bottom:8px;">👥 משלמים בנכס (אופציונלי)</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div>
-          <div style="font-size:0.75rem;color:var(--text3);margin-bottom:4px;">בעלים (owner)</div>
-          <input type="text"  value="${esc(taModalOwner.name)}"  onchange="taModalOwner.name=this.value"  placeholder="שם"    style="width:100%;margin-bottom:4px;">
-          <input type="text"  value="${esc(taModalOwner.phone)}" onchange="taModalOwner.phone=this.value" placeholder="טלפון" style="width:100%;margin-bottom:4px;direction:ltr;">
-          <input type="email" value="${esc(taModalOwner.email)}" onchange="taModalOwner.email=this.value" placeholder="מייל"  style="width:100%;direction:ltr;">
-        </div>
-        <div>
-          <div style="font-size:0.75rem;color:var(--text3);margin-bottom:4px;">שוכר (tenant)</div>
-          <input type="text"  value="${esc(taModalTenant.name)}"  onchange="taModalTenant.name=this.value"  placeholder="שם"    style="width:100%;margin-bottom:4px;">
-          <input type="text"  value="${esc(taModalTenant.phone)}" onchange="taModalTenant.phone=this.value" placeholder="טלפון" style="width:100%;margin-bottom:4px;direction:ltr;">
-          <input type="email" value="${esc(taModalTenant.email)}" onchange="taModalTenant.email=this.value" placeholder="מייל"  style="width:100%;direction:ltr;">
-        </div>
+    <details class="ta-payers" ${taPayersOpen ? 'open' : ''} ontoggle="taPayersOpen=this.open" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:right;">
+      <summary style="${sumStyle}"><span class="ta-caret">◂</span> 👥 משלמים בנכס <span id="taPayersSum" style="font-weight:400;color:var(--text2);font-size:0.78rem;">— ${esc(taPayersSummary())}</span></summary>
+      <div style="margin-top:10px;">
+        ${taSlotHtml('owner')}
+        ${taSlotHtml('tenant')}
+        <div style="font-size:0.7rem;color:var(--text3);">💡 הפרטים נלקחים מרשומת ה${esc(t('person'))} המקושר (שינוי בטאב ${esc(t('persons'))} מתעדכן כאן לבד). בכל חשבון בוחרים מי משלם: בעלים או שוכר.</div>
       </div>
-      <div style="font-size:0.7rem;color:var(--text3);margin-top:6px;">💡 כל חשבון מכוון ל"משלם" — אם הסלוט ריק, נופלים חזרה לטלפון הראשי של הנכס.</div>
-    </div>`;
+    </details>`;
 
   if (!taModalAccounts.length) {
     el.innerHTML = slotsHtml + '<div style="font-size:0.83rem;color:var(--text3);">עדיין אין חשבונות נוספים לדייר זה.</div>';
@@ -12352,10 +12518,12 @@ function renderTenantAccountsModal() {
     const creditTag = (acc.creditLeft || 0) > 0
       ? ` <span style="color:var(--accent);font-size:0.75rem;">זכות: ₪${acc.creditLeft}</span>` : '';
     return `
-    <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px;">
+    <details class="ta-acc" data-acc-i="${i}" ${taAccOpen[acc.id] ? 'open' : ''} ontoggle="taOnToggle(${i}, this.open)" onchange="taRefreshSummary(${i})" style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:right;">
+      <summary style="${sumStyle}"><span class="ta-caret">◂</span> <span id="taSum-${i}">${esc(taAccSummary(acc))}</span></summary>
+      <div style="margin-top:10px;">
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end;">
         <div><label style="font-size:0.75rem;">שם החשבון</label>
-          <input type="text" value="${acc.label||''}" onchange="taModalAccounts[${i}].label=this.value" style="width:100%;"></div>
+          <input type="text" value="${esc(acc.label||'')}" onchange="taModalAccounts[${i}].label=this.value" style="width:100%;"></div>
         <div><label style="font-size:0.75rem;">סכום ₪</label>${taAmountCell(acc, i)}</div>
         <div><label style="font-size:0.75rem;">תדירות</label>${taFreqCell(acc, i)}</div>
         <button class="btn btn-danger-soft btn-sm" onclick="taRemoveRow(${i})" style="height:36px;margin-top:18px;">🗑️</button>
@@ -12369,7 +12537,7 @@ function renderTenantAccountsModal() {
         <div><label style="font-size:0.75rem;">יתרת פתיחה ₪</label>
           <input type="number" value="${acc.openingDebt||0}" onchange="taModalAccounts[${i}].openingDebt=parseFloat(this.value)||0" style="width:100%;"></div>
         <div><label style="font-size:0.75rem;">מילות חיפוש בנק</label>
-          <input type="text" value="${acc.matchKeywords||''}" onchange="taModalAccounts[${i}].matchKeywords=this.value" placeholder="כהן ביטוח, חב׳ ביטוח" style="width:100%;"></div>
+          <input type="text" value="${esc(acc.matchKeywords||'')}" onchange="taModalAccounts[${i}].matchKeywords=this.value" placeholder="כהן ביטוח, חב׳ ביטוח" style="width:100%;"></div>
       </div>
       ${(debt || creditTag) ? `<div style="margin-top:6px;">${debt}${creditTag}</div>` : ''}
       <div style="margin-top:8px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
@@ -12381,7 +12549,8 @@ function renderTenantAccountsModal() {
           <span style="font-size:0.75rem;color:var(--text2);" title="מאיזה חודש החשבון פטור (לדוח הגבייה)">מחודש <input type="month" value="${suspOpenFrom(acc)}" style="width:140px;" onchange="suspSetOpenFrom(taModalAccounts[${i}], this.value)"></span>
         </label>
       </div>
-    </div>`;
+      </div>
+    </details>`;
   }).join('');
 }
 
@@ -12416,6 +12585,17 @@ function taRemoveRow(i) {
   renderTenantAccountsModal();
 }
 
+// v2.14.105 — a newly added account opens (the others keep their state) and is scrolled to.
+function taOpenLastAccount() {
+  const a = taModalAccounts[taModalAccounts.length - 1];
+  if (!a) return;
+  taAccOpen[a.id] = true;
+  setTimeout(function(){
+    const sc = document.getElementById('taModalScroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  }, 0);
+}
+
 function addTenantAccountRow() {
   // Offer to clone from templates if any exist
   if (accountTemplates.length) {
@@ -12443,6 +12623,7 @@ function addTenantAccountRow() {
       '<button id="_tplAddBtn" class="btn btn-green btn-sm">הוסף מתבנית</button>' +
       '<button id="_tplEmptyBtn" class="btn btn-secondary btn-sm">חשבון ריק</button>';
     document.getElementById('taModalList').after(bar);
+    if (bar.scrollIntoView) bar.scrollIntoView({ block: 'nearest' });   // v2.14.105 — the list scrolls
 
     // Wire handlers via addEventListener — never inline onclick with JSON.stringify
     // (embedding JSON in an attribute breaks on its double-quotes/Hebrew and leaks code into the UI)
@@ -12453,16 +12634,19 @@ function addTenantAccountRow() {
       const already = taModalAccounts.some(a => a.label.trim().toLowerCase() === tpl.label.trim().toLowerCase());
       if (already) { toast('חשבון זה כבר קיים לדייר', 'error'); bar.remove(); return; }
       taModalAccounts.push({ id: 'acc_' + Date.now(), templateId: tpl.id, label: tpl.label, type: tpl.type, frequency: tpl.frequency, billingMonths: tpl.billingMonths, amount: tpl.amount, openingDebt: 0, matchKeywords: '', payer: tpl.defaultPayer === 'tenant' ? 'tenant' : 'owner', active: true });
+      taOpenLastAccount();
       bar.remove();
       renderTenantAccountsModal();
     });
     bar.querySelector('#_tplEmptyBtn').addEventListener('click', () => {
       taModalAccounts.push({ id: 'acc_' + Date.now(), label: '', type: 'fixed', frequency: 'monthly', amount: 0, openingDebt: 0, matchKeywords: '', payer: 'owner', active: true });
+      taOpenLastAccount();
       bar.remove();
       renderTenantAccountsModal();
     });
   } else {
     taModalAccounts.push({ id: 'acc_' + Date.now(), label: '', type: 'fixed', frequency: 'monthly', amount: 0, openingDebt: 0, matchKeywords: '', payer: 'owner', active: true });
+    taOpenLastAccount();
     renderTenantAccountsModal();
   }
 }
@@ -12475,16 +12659,22 @@ async function saveTenantAccounts() {
   const labels = taModalAccounts.map(a => a.label.trim().toLowerCase());
   const dupLabel = labels.find((l, i) => labels.indexOf(l) !== i);
   if (dupLabel) { toast('חשבון "' + taModalAccounts.find(a=>a.label.trim().toLowerCase()===dupLabel).label + '" מופיע יותר מפעם אחת', 'error'); return; }
+  // v2.14.105 — a slot set to "another row" must point at an existing row
+  const slotErr = taSlotError('owner') || taSlotError('tenant');
+  if (slotErr) { taPayersOpen = true; renderTenantAccountsModal(); toast(slotErr, 'error'); return; }
   try {
     const r = await fetch(API + '/tenant-accounts/' + taModalTenantId, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accounts: taModalAccounts, owner: taModalOwner, tenant: taModalTenant })
+      body: JSON.stringify({ accounts: taModalAccounts, owner: taSlotPayload('owner', taModalOwner), tenant: taSlotPayload('tenant', taModalTenant) })
     });
     const d = await r.json();
     if (d.ok) {
       toast('✅ חשבונות נשמרו', 'success');
       closeTenantAccountsModal();
+      // v2.14.105 — reload the list: the page posts the WHOLE tenants list on other saves
+      // (POST /api/data); a stale copy would put back the old בעלים / שוכר slot.
+      if (typeof loadData === 'function') await loadData();
       await loadAccountsStatus();
       render();
     } else toast('שגיאה: ' + d.error, 'error');

@@ -3189,10 +3189,43 @@ function t(labels, key) {
 // (owner slot empty, member phone in tenant.phone) a member's "בעלים" account would have
 // been routed to his renter. Harmless until 1ו2 (nothing sent by it); fixed before use.
 // ─────────────────────────────────────────────────────────────────────────────
-function resolvePayerPhone(tenant, acc) {
+// v2.14.105 — a payer slot (tenant.owner / tenant.tenant) may be a LINK to a row of the
+// member list: { ref:'self' } = this row itself, { ref:'<memberId>' } = another row. Name /
+// phone / e-mail then come from that row (never copied → a change in the tenants tab follows).
+// A slot WITHOUT ref keeps the old typed fields (legacy) and works exactly as before.
+// mode: self | member | missing (linked row deleted) | legacy | none.
+// An empty OWNER slot = the row itself (implicit — the pre-2.14.105 fallback); an empty
+// RENTER slot = none.
+function payerSlotResolve(d, tenant, which) {
+  const slot = (which === 'tenant' ? tenant.tenant : tenant.owner) || {};
+  const pick = (o) => ({ name: String(o.name || '').trim(), phone: String(o.phone || '').trim(), email: String(o.email || '').trim() });
+  const ref = slot && slot.ref != null ? String(slot.ref) : '';
+  if (ref === 'self') return Object.assign({ mode: 'self', refId: String(tenant.id) }, pick(tenant));
+  if (ref) {
+    const m = ((d && d.tenants) || []).find(x => x && String(x.id) === ref);
+    if (!m) return { mode: 'missing', refId: ref, name: '', phone: '', email: '' };
+    if (String(m.id) === String(tenant.id)) return Object.assign({ mode: 'self', refId: ref }, pick(tenant));
+    return Object.assign({ mode: 'member', refId: ref }, pick(m));
+  }
+  const legacy = pick(slot);
+  if (legacy.name || legacy.phone || legacy.email) return Object.assign({ mode: 'legacy', refId: null }, legacy);
+  if (which === 'tenant') return { mode: 'none', refId: null, name: '', phone: '', email: '' };
+  return Object.assign({ mode: 'self', refId: String(tenant.id), implicit: true }, pick(tenant));
+}
+
+// Display view of a slot for the 💳 modal (adds the linked row's unit text).
+function payerSlotView(d, tenant, which) {
+  const r = payerSlotResolve(d, tenant, which);
+  const row = r.mode === 'member' ? ((d.tenants || []).find(x => x && String(x.id) === r.refId)) : (r.mode === 'self' ? tenant : null);
+  if (row) r.unit = String(row.aptNumber || row.gushChelka || row.propertyLabel || '').trim();
+  return r;
+}
+
+function resolvePayerPhone(tenant, acc, d) {
   const payer = acc && acc.payer; // 'owner' | 'tenant' | undefined (= owner)
-  const slot = payer === 'tenant' ? (tenant.tenant || {}) : (tenant.owner || {});
-  if (String(slot.phone || '').trim()) return String(slot.phone).trim();
+  const which = payer === 'tenant' ? 'tenant' : 'owner';
+  const r = payerSlotResolve(d || { tenants: [] }, tenant, which);   // v2.14.105 — links
+  if (r.phone) return r.phone;
   return String(tenant.phone || '').trim();
 }
 
@@ -3242,7 +3275,7 @@ function buildAccountsBlock(d, tenant, month) {
     }
 
     // track intended recipient (data only — no split-send in שלב 1)
-    const phone = resolvePayerPhone(tenant, acc);
+    const phone = resolvePayerPhone(tenant, acc, d);
     if (phone) {
       if (!recipients[phone]) recipients[phone] = [];
       recipients[phone].push(acc.label);
@@ -5012,9 +5045,9 @@ function accNotifySeparate(d, acc) {
 }
 
 // Name for {שם} of a payer message: the payer slot's name, else the member's name.
-function payerNameFor(tenant, acc) {
-  const slot = acc && acc.payer === 'tenant' ? (tenant.tenant || {}) : (tenant.owner || {});
-  return String(slot.name || '').trim() || String(tenant.name || '');
+function payerNameFor(tenant, acc, d) {
+  const r = payerSlotResolve(d || { tenants: [] }, tenant, acc && acc.payer === 'tenant' ? 'tenant' : 'owner');   // v2.14.105 — links
+  return r.name || String(tenant.name || '');
 }
 
 // ל1 / ל4 / ל9 — split ONE member into the main message (a shallow copy without the routed
@@ -5029,10 +5062,10 @@ function memberMessageSplit(d, tenant) {
     // member who paid the ועד but not the installment). Other accounts: ל1 unchanged.
     const proj = !!acc && accIsProject(d, acc);
     if (!acc || acc.active === false || (!proj && !accNotifySeparate(d, acc))) { keep.push(acc); continue; }
-    const phone = resolvePayerPhone(tenant, acc);
+    const phone = resolvePayerPhone(tenant, acc, d);
     const k = waPhoneKey(phone);
     if (!k || (k === mainKey && !proj)) { keep.push(acc); continue; }
-    if (!byKey[k]) { byKey[k] = { phone, key: k, name: payerNameFor(tenant, acc), accounts: [] }; groups.push(byKey[k]); }
+    if (!byKey[k]) { byKey[k] = { phone, key: k, name: payerNameFor(tenant, acc, d), accounts: [] }; groups.push(byKey[k]); }
     byKey[k].accounts.push(acc);
   }
   if (!groups.length) return { routed: false, mainTenant: tenant, groups: [] };
@@ -5172,12 +5205,12 @@ function payerSplitView(msgs) {
 function accNotifyText(d, tenant, acc) {
   const proj = !!acc && accIsProject(d, acc);   // v2.14.86 (P1) — a project is always a separate message
   if (!acc || acc.active === false || (!proj && !accNotifySeparate(d, acc))) return '';
-  const phone = resolvePayerPhone(tenant, acc);
+  const phone = resolvePayerPhone(tenant, acc, d);
   const k = waPhoneKey(phone);
   if (!k) return '📨 הודעה נפרדת — אין טלפון';
   if (proj && k === waPhoneKey(tenant.phone)) return '📨 הודעה נפרדת לטלפון הראשי (פרויקט)';
   if (k === waPhoneKey(tenant.phone)) return '📨 בהודעה הראשית (טלפון המשלם = הטלפון הראשי)';
-  return '📨 הודעה נפרדת לטלפון ' + phone + ' (' + payerNameFor(tenant, acc) + ')';
+  return '📨 הודעה נפרדת לטלפון ' + phone + ' (' + payerNameFor(tenant, acc, d) + ')';
 }
 
 // Send to single tenant
@@ -12044,7 +12077,7 @@ function validateCollection(d) {
       const proj = m && isProjectTpl(m);   // v2.14.86 (P1) — a project is ₪0 outside its schedule by design
       if (proj && !(a.project && a.project.startMonth && Array.isArray(a.amountTariffs) && a.amountTariffs.length)) projNoSchedule.push(nm + ' · ' + lbl);
       if (!proj && a.suspended !== true && (a.type || 'fixed') === 'fixed' && !(extraAmountForMonth(d, a, getMonthKey(d.config || {})) > 0)) zeroAcc.push(nm + ' · ' + lbl);
-      if (a.payer === 'tenant' && !(t.tenant && String(t.tenant.phone || '').trim())) payerNoPhone.push(nm + ' · ' + lbl);
+      if (a.payer === 'tenant' && !payerSlotResolve(d, t, 'tenant').phone) payerNoPhone.push(nm + ' · ' + lbl);
     });
   });
   push('hiddenDebt', 'error', 'חשבון "לא פעיל" עם יתרה — היתרה לא מוצגת ולא נגבית', hidden,
@@ -12211,7 +12244,7 @@ function planTenantFileAccounts(d, input) {
       const status = st.value, amount = am.value, opening = od.value, payer = py.value;
       if (status === null && amount === null && opening === null && payer === null) continue;   // nothing asked → untouched
       // v2.14.84 (1ב2, ת5-A) — "שוכר" set by the file while the member has no renter phone → warning
-      const noRenterPhone = !(t.tenant && String(t.tenant.phone || '').trim());
+      const noRenterPhone = !payerSlotResolve(d, t, 'tenant').phone;   // v2.14.105 — a linked renter row counts
       const warnRenter = () => warnings.push({ row, msg: name + ' · ' + label + ' — משלם = שוכר, אבל אין לחבר טלפון שוכר. המשלם נשמר; הזינו טלפון שוכר ב-💳 חשבונות החבר.' });
       const base = { row, tid: isNew ? null : String(t.id), isNew, name, tplId, label };
       const acc = accLinkedToTemplate(t, tpl, templates);
@@ -12584,7 +12617,9 @@ app.get('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {
       owedCurrent: sp.owedCurrent, owedPrior: sp.owedPrior, owedNow: sp.owedNow, creditLeft: sp.creditLeft,
       creditApplied: sp.creditApplied, monthDue: sp.monthDue, charge: sp.charge, paidNow: sp.paidNow, status: sp.status };
   });
-  res.json({ ok: true, accounts: enriched, owner: tenant.owner || {}, tenant: tenant.tenant || {} });
+  // v2.14.105 — ownerView / renterView = the resolved slot (link → that row's details), for display.
+  res.json({ ok: true, accounts: enriched, owner: tenant.owner || {}, tenant: tenant.tenant || {},
+    ownerView: payerSlotView(d, tenant, 'owner'), renterView: payerSlotView(d, tenant, 'tenant') });
 });
 
 // POST /api/tenant-accounts/:tenantId — save tenant's extra accounts
@@ -12659,18 +12694,33 @@ app.post('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {
       if (Math.round(m.amount * 100) / 100 !== base) m.amountTariffs = [{ rate: Math.round(m.amount * 100) / 100, startDate: '2000-01-01', endDate: null }];
     }
   });
-  d.tenants[tenantIdx].extraAccounts = merged;
   // שלב 1: שמירת סלוטי בעלים/שוכר (אם נשלחו) — שדות שם/טלפון/אימייל לכל סלוט
-  const cleanSlot = (o) => {
+  // v2.14.105 — a slot may be a LINK: { ref:'self' } / { ref:'<memberId>' } (an existing row;
+  // its own id = 'self') / { ref:'none' } (no renter; for the owner = the row itself). A link
+  // stores ONLY the ref — details are always read from the linked row. Without ref = legacy typed
+  // fields, saved as before. An unknown member id is refused.
+  const slotErr = [];
+  const cleanSlot = (o, which) => {
     if (!o || typeof o !== 'object') return undefined;
+    if (o.ref != null && String(o.ref) !== '') {
+      const ref = String(o.ref);
+      if (ref === 'none') return which === 'owner' ? { ref: 'self' } : undefined;
+      if (ref === 'self' || ref === String(tid)) return { ref: 'self' };
+      if (!(d.tenants || []).some(x => x && String(x.id) === ref)) { slotErr.push(which); return undefined; }
+      return { ref };
+    }
     return {
       name:  String(o.name  || '').trim(),
       phone: String(o.phone || '').trim().replace(/\D/g, ''),
       email: String(o.email || '').trim(),
     };
   };
-  if (req.body.owner  !== undefined) d.tenants[tenantIdx].owner  = cleanSlot(req.body.owner);
-  if (req.body.tenant !== undefined) d.tenants[tenantIdx].tenant = cleanSlot(req.body.tenant);
+  const ownerC  = req.body.owner  !== undefined ? cleanSlot(req.body.owner, 'owner')   : null;
+  const renterC = req.body.tenant !== undefined ? cleanSlot(req.body.tenant, 'tenant') : null;
+  if (slotErr.length) return res.json({ ok: false, error: 'הדייר המקושר לא נמצא ברשימה (' + slotErr.map(w => w === 'owner' ? 'בעלים' : 'שוכר').join(', ') + ') — רעננו ובחרו שוב.' });
+  d.tenants[tenantIdx].extraAccounts = merged;   // v2.14.105 — after the slot check (a refused save changes nothing)
+  if (req.body.owner  !== undefined) d.tenants[tenantIdx].owner  = ownerC;
+  if (req.body.tenant !== undefined) d.tenants[tenantIdx].tenant = renterC;
   saveTenantData(req.user.tenantId, { tenants: d.tenants });
   res.json({ ok: true, amountIgnored });
 });

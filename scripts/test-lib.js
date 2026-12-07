@@ -115,7 +115,7 @@ const SERVER_FNS = [
   'bankFileStamp', 'lastBankFileView',
   // v2.14.79 (1ו) — notifications + portal: the one reminder composer, {חשבונות}, the
   // template-gap check, the per-account send selector, the portal's account cards
-  'resolvePayerPhone', 'buildAccountsBlock', 'composeReminder', 'reminderAccountsGap', 'remindAccountIds', 'portalAccountsView',
+  'payerSlotResolve', 'payerSlotView', 'resolvePayerPhone', 'buildAccountsBlock', 'composeReminder', 'reminderAccountsGap', 'remindAccountIds', 'portalAccountsView',
   // v2.14.85 (1ו2) — a separate message per account to the payer phone (planner + sender)
   'waPhoneKey', 'accNotifySeparate', 'payerNameFor', 'memberMessageSplit', 'composePayerMessage', 'planMemberMessages',
   'markPayerSent', 'pickMemberMessages', 'sendRoutedMember', 'payerSplitView', 'accNotifyText',
@@ -572,7 +572,7 @@ async function loadSendOneRoute(d, tenantId) {
   const body = src.slice(st + head.length, src.indexOf('\n});\n', st));
   const S = loadServer();
   const months60 = src.match(/const HEBREW_MONTHS = \[[^\]]*\];/)[0];
-  const X = runInSandbox(months60 + '\n' + extractFunctions(src, ['resolvePayerPhone', 'buildAccountsBlock', 'extraAccountSplit', 'extraMonthKeyFor',
+  const X = runInSandbox(months60 + '\n' + extractFunctions(src, ['payerSlotResolve', 'resolvePayerPhone', 'buildAccountsBlock', 'extraAccountSplit', 'extraMonthKeyFor',
       'getMonthKey', 'hebMonthToMonthKey', 'sentLogIsPayment', 'parseSentLogAmount'].concat(EXTRA_AMOUNT_FNS))
     + 'module.exports={resolvePayerPhone,buildAccountsBlock};');
   let msg = null;

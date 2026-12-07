@@ -3656,7 +3656,7 @@ const v2_14_64_async = async () => {
 
   // WA {חשבונות} block — the REAL buildAccountsBlock with its real dependencies
   const months = src.match(/const HEBREW_MONTHS = \[[^\]]*\];/)[0];
-  const WA = lib.runInSandbox(months + '\n' + lib.extractFunctions(src, ['resolvePayerPhone', 'buildAccountsBlock', 'extraAccountSplit', 'extraMonthKeyFor',
+  const WA = lib.runInSandbox(months + '\n' + lib.extractFunctions(src, ['payerSlotResolve', 'resolvePayerPhone', 'buildAccountsBlock', 'extraAccountSplit', 'extraMonthKeyFor',
     'getMonthKey', 'hebMonthToMonthKey', 'sentLogIsPayment', 'parseSentLogAmount'].concat(lib.EXTRA_AMOUNT_FNS)) + 'module.exports={buildAccountsBlock};');
   const block = (d, accs) => WA.buildAccountsBlock(d, { id: 9, name: 'x', extraAccounts: accs }, EM).block;
   t.section('v2.14.64 — WA {חשבונות}: byte-identical where it was right, fixed where it was wrong');
@@ -7427,6 +7427,121 @@ const v2_14_88_async = async () => {
     [/lastBankImport: \(\(\) => \{\s*try \{ const v = lastBankFileView\(d\);/.test(src), /lastBankImport: d\.lastBankSyncImport/.test(src)], [true, false]);
   t.eq('money code never reads the stamp', ['recordPayment', 'closeMonthUnpaid', 'closeMonthUnpaidForBuilding', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit', 'splitCurrentMonthDebt', 'analyzeBankRowsServer', 'planAccountBankImport', 'commitAccountBankImport']
     .every(f => !/lastBankFile/.test(lib.extractFunctions(src, [f]))), true);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.105 — payer slots (בעלים / שוכר) as LINKS to rows of the list. Details come from the
+// linked row (never copied); legacy typed slots keep working; REAL route bodies.
+// ════════════════════════════════════════════════════════════════
+{
+  const fs = require('fs'), path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const routeBody = head => { const st = src.indexOf(head); if (st < 0) throw new Error('route not found: ' + head);
+    return src.slice(st + head.length, src.indexOf('\n});\n', st)); };
+  const run = (head, store, params, body) => {
+    const code = routeBody(head); let out; const saves = [];
+    const g = Object.assign({}, S, { loadTenantData: () => store, saveTenantData: (id, p) => { saves.push(Object.keys(p)); Object.assign(store, J(p)); } });
+    const names = Object.keys(g);
+    new Function(...names, 'req', 'res', code)(...names.map(n => g[n]),
+      { params: params || {}, body: body || {}, user: { tenantId: 'B' } }, { json: o => { out = o; }, status() { return this; } });
+    return { out, saves };
+  };
+  const TA_POST = "app.post('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {";
+  const TA_GET = "app.get('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {";
+  const fx = () => ({
+    config: { amount: 300, manualMonth: 'דצמבר' },
+    accountTemplates: [{ id: 'tw', label: 'חשמל', type: 'fixed', frequency: 'monthly', amount: 200, notify: { mode: 'separate' } }],
+    tenants: [
+      { id: 6, name: 'ארז (בעלים)', phone: '0501111111', email: 'erez@x', aptNumber: '7', keywords: 'ארז', suspended: true },
+      { id: 7, name: 'רון (שוכר)', phone: '0502222222', email: 'ron@x', aptNumber: '7', keywords: 'רון',
+        owner: { ref: '6' }, tenant: { ref: 'self' },
+        extraAccounts: [{ id: 'e1', templateId: 'tw', label: 'חשמל', amount: 200, openingDebt: 0, payer: 'owner', active: true }] },
+      { id: 8, name: 'נוי', phone: '0503333333', owner: { name: 'ישן', phone: '0549999999', email: '' },
+        extraAccounts: [{ id: 'e2', label: 'מים', amount: 30, payer: 'owner' }] },
+      { id: 9, name: 'שי', phone: '0504444444' }
+    ],
+    sentLog: {}, paymentHistory: {}
+  });
+
+  t.section('v2.14.105 — payerSlotResolve: the modes');
+  {
+    const d = fx(), T = id => d.tenants.find(x => x.id === id);
+    t.eq('owner = link to another row → that row\'s details', (r => [r.mode, r.refId, r.name, r.phone, r.email])(S.payerSlotResolve(d, T(7), 'owner')), ['member', '6', 'ארז (בעלים)', '0501111111', 'erez@x']);
+    t.eq('renter = self → this row\'s details', (r => [r.mode, r.name, r.phone])(S.payerSlotResolve(d, T(7), 'tenant')), ['self', 'רון (שוכר)', '0502222222']);
+    t.eq('typed slot (no ref) = legacy, as stored', (r => [r.mode, r.name, r.phone])(S.payerSlotResolve(d, T(8), 'owner')), ['legacy', 'ישן', '0549999999']);
+    t.eq('empty owner slot = the row itself (implicit — the old fallback)', (r => [r.mode, r.implicit, r.phone])(S.payerSlotResolve(d, T(9), 'owner')), ['self', true, '0504444444']);
+    t.eq('empty renter slot = none', (r => [r.mode, r.phone])(S.payerSlotResolve(d, T(9), 'tenant')), ['none', '']);
+    t.eq('link to a deleted row → missing, no phone', (r => [r.mode, r.refId, r.phone])(S.payerSlotResolve(d, Object.assign({}, T(9), { tenant: { ref: '404' } }), 'tenant')), ['missing', '404', '']);
+    t.eq('link to its own id → self', S.payerSlotResolve(d, Object.assign({}, T(9), { owner: { ref: '9' } }), 'owner').mode, 'self');
+    t.eq('payerSlotView adds the linked row\'s unit', S.payerSlotView(d, T(7), 'owner').unit, '7');
+  }
+
+  t.section('v2.14.105 — resolvePayerPhone / payerNameFor follow the LINKED row');
+  {
+    const d = fx(), T = id => d.tenants.find(x => x.id === id);
+    const acc = T(7).extraAccounts[0];
+    t.eq('owner payer → the linked owner row\'s phone', S.resolvePayerPhone(T(7), acc, d), '0501111111');
+    t.eq('…and name', S.payerNameFor(T(7), acc, d), 'ארז (בעלים)');
+    T(6).phone = '0507777777';
+    t.eq('a change in the linked row is followed (nothing copied)', S.resolvePayerPhone(T(7), acc, d), '0507777777');
+    t.eq('renter payer + renter = self → this row\'s phone', S.resolvePayerPhone(T(7), { payer: 'tenant' }, d), '0502222222');
+    t.eq('legacy typed slot → unchanged behaviour', S.resolvePayerPhone(T(8), { payer: 'owner' }, d), '0549999999');
+    t.eq('missing link → falls back to the row phone (never crosses)', S.resolvePayerPhone(Object.assign({}, T(9), { tenant: { ref: '404' } }), { payer: 'tenant' }, d), '0504444444');
+    t.eq('no d passed (old caller) → a link cannot resolve → row phone', S.resolvePayerPhone(T(7), acc), '0502222222');
+    t.eq('empty renter → row phone (ל8 unchanged)', S.resolvePayerPhone(T(9), { payer: 'tenant' }, d), '0504444444');
+  }
+
+  t.section('v2.14.105 — a separate account goes to the linked owner\'s phone');
+  {
+    const d = fx(), T7 = d.tenants.find(x => x.id === 7);
+    const sp = S.memberMessageSplit(d, T7);
+    t.eq('routed to the owner row\'s phone, named after it', [sp.routed, sp.groups.length, (sp.groups[0] || {}).phone, (sp.groups[0] || {}).name], [true, 1, '0501111111', 'ארז (בעלים)']);
+    t.eq('accNotifyText names the linked owner', S.accNotifyText(d, T7, T7.extraAccounts[0]), '📨 הודעה נפרדת לטלפון 0501111111 (ארז (בעלים))');
+  }
+
+  t.section('v2.14.105 — validation + tenants file count a linked renter phone');
+  {
+    const d = fx();
+    d.tenants[3].extraAccounts = [{ id: 'x', label: 'מים', amount: 30, payer: 'tenant' }];
+    d.tenants[3].tenant = { ref: '6' };
+    const v = S.validateCollection(d);
+    const pn = (v.issues || []).find(i => i.code === 'payerNoPhone');
+    t.eq('linked renter with a phone → not reported as "no phone"', !pn || !pn.items.some(x => x.indexOf('שי') === 0), true);
+    d.tenants[3].tenant = undefined;
+    const v2 = S.validateCollection(d);
+    const pn2 = (v2.issues || []).find(i => i.code === 'payerNoPhone');
+    t.eq('precondition: without a renter it IS reported', !!pn2 && pn2.items.some(x => x.indexOf('שי') === 0), true);
+  }
+
+  t.section('v2.14.105 — POST /api/tenant-accounts stores only the link');
+  {
+    const post = (st, tid, body) => run(TA_POST, st, { tenantId: String(tid) }, Object.assign({ accounts: J(st.tenants.find(x => x.id === tid).extraAccounts || []) }, body));
+    let st = fx(); let r = post(st, 9, { owner: { ref: '6', name: 'זיוף', phone: '000' }, tenant: { ref: 'self' } });
+    const T9 = () => st.tenants.find(x => x.id === 9);
+    t.eq('owner link to row 6 → stored as {ref} only (no copied details)', [r.out.ok, JSON.stringify(T9().owner)], [true, '{"ref":"6"}']);
+    t.eq('renter self → {ref:self}', JSON.stringify(T9().tenant), '{"ref":"self"}');
+    st = fx(); post(st, 9, { owner: { ref: '9' }, tenant: { ref: 'none' } });
+    t.eq('link to its own id → self; renter none → removed', [JSON.stringify(T9().owner), T9().tenant], ['{"ref":"self"}', undefined]);
+    st = fx(); post(st, 9, { owner: { ref: 'none' } });
+    t.eq('owner "none" → the row itself', JSON.stringify(T9().owner), '{"ref":"self"}');
+    st = fx(); const before = J(st); r = post(st, 9, { tenant: { ref: '404' } });
+    t.eq('unknown row → refused, NOTHING saved', [r.out.ok, r.saves.length, JSON.stringify(st) === JSON.stringify(before)], [false, 0, true]);
+    t.eq('…with a Hebrew reason naming the slot', /שוכר/.test(r.out.error || ''), true);
+    st = fx(); post(st, 8, { owner: { name: ' ישן ', phone: '054-999-9999', email: '' } });
+    t.eq('legacy typed slot (no ref) → saved as before (trim, digits)', JSON.stringify(st.tenants.find(x => x.id === 8).owner), '{"name":"ישן","phone":"0549999999","email":""}');
+    st = fx(); post(st, 7, {});
+    t.eq('slots not sent → untouched', [JSON.stringify(st.tenants.find(x => x.id === 7).owner), JSON.stringify(st.tenants.find(x => x.id === 7).tenant)], ['{"ref":"6"}', '{"ref":"self"}']);
+  }
+
+  t.section('v2.14.105 — GET /api/tenant-accounts ships the resolved views');
+  {
+    const st = fx(); const g = run(TA_GET, st, { tenantId: '7' }).out;
+    t.eq('ownerView = the linked row', [g.ownerView.mode, g.ownerView.name, g.ownerView.unit], ['member', 'ארז (בעלים)', '7']);
+    t.eq('renterView = self', [g.renterView.mode, g.renterView.phone], ['self', '0502222222']);
+    t.eq('raw owner / tenant still shipped (page sends them back unchanged)', [JSON.stringify(g.owner), JSON.stringify(g.tenant)], ['{"ref":"6"}', '{"ref":"self"}']);
+  }
+  t.eq('money code never reads the slots', ['recordPayment', 'closeMonthUnpaid', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit', 'splitCurrentMonthDebt', 'analyzeBankRowsServer']
+    .every(f => !/payerSlot|\.owner\b|tenant\.tenant/.test(require('./test-lib').extractFunctions(src, [f]))), true);
 }
 
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

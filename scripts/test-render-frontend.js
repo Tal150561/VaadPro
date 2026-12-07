@@ -5401,4 +5401,130 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('tenant portal page untouched in logic: still reads d.lastBankImport.timestamp', readSource('public/tenant-portal.html').includes('const bi = d.lastBankImport;'), true);
 }
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.105 — 💳 accounts window: scroll + fixed buttons, collapsible cards, payer slots as
+// links to rows of the list. EXECUTED with a fake DOM.
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.105 — 💳 accounts window (EXECUTED)');
+  const appY = readSource('public/app.html'), gdY = readSource('public/vaadpro-guide.js');
+  const FNS = ['taSlotFromView', 'taRowById', 'taRowUnit', 'taSlotDetails', 'taSlotShort', 'taSlotCandidates', 'taSlotSearch', 'taPickSlot',
+    'taSetSlotMode', 'taSlotPayload', 'taSlotError', 'taSlotHtml', 'taPayersSummary', 'taAccSummary', 'taOnToggle', 'taRefreshSummary',
+    'renderTenantAccountsModal', 'openTenantAccounts', 'saveTenantAccounts', 'taOpenLastAccount', 'esc'];
+  const mk = (opts) => {
+    opts = opts || {};
+    const els = {};
+    const el = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', style: {}, value: '', scrollTop: 0, scrollHeight: 500, focus() {} });
+    const toasts = [], posts = []; let loaded = 0;
+    const env = {
+      document: { getElementById: el }, window: { LBL: opts.lbl || null },
+      LABELS: { he: { vaad: { person: 'דייר', persons: 'דיירים', unit: 'דירה' } } },
+      t: k => (opts.lbl && opts.lbl[k]) || ({ person: 'דייר', persons: 'דיירים', unit: 'דירה' })[k] || k,
+      taAmountCell: (a) => '<b>₪' + (a.amount || 0) + '</b>', taFreqCell: () => '<i>f</i>', suspOpenFrom: () => '', suspSetOpenFrom() {},
+      toast: (m, k) => toasts.push([m, k]), API: '/api', setTimeout: f => f(),
+      closeTenantAccountsModal() {}, loadData: async () => { loaded++; }, loadAccountsStatus: async () => {}, render() {},
+      fetch: async (u, o) => { if (o && o.method === 'POST') { posts.push([u, JSON.parse(o.body)]); return { json: async () => ({ ok: true }) }; }
+        return { json: async () => opts.get || ({ ok: true, accounts: [], owner: {}, tenant: {} }) }; }
+    };
+    const code = 'var data, taModalTenantId=null, taModalAccounts=[], taModalOwner={}, taModalTenant={}, taSlots={owner:null,tenant:null}, taSlotResults={owner:[],tenant:[]}, taAccOpen={}, taPayersOpen=false;\n' +
+      'const TA_FREQ_LABEL = { monthly: "חודשי", bimonthly: "דו-חודשי", quarterly: "רבעוני", yearly: "שנתי" };\n' +
+      extractFunctions(appY, FNS) +
+      '\nmodule.exports={st:function(o){ if("data" in o) data=o.data; if("tid" in o) taModalTenantId=o.tid; if("accs" in o) taModalAccounts=o.accs; if("slots" in o) taSlots=o.slots; if("open" in o) taAccOpen=o.open; if("payersOpen" in o) taPayersOpen=o.payersOpen; if("owner" in o) taModalOwner=o.owner; if("tenant" in o) taModalTenant=o.tenant; },' +
+      'get:function(){return {slots:taSlots, open:taAccOpen, payersOpen:taPayersOpen, accs:taModalAccounts, res:taSlotResults};},' + FNS.map(f => f + ':' + f).join(',') + '};';
+    const X = runInSandbox(code, env);
+    return { X, els, el, toasts, posts, loaded: () => loaded };
+  };
+  const rows = [
+    { id: 6, name: 'ארז', phone: '0501111111', email: 'e@x', aptNumber: '7', keywords: 'ארז' },
+    { id: 7, name: 'רון', phone: '0502222222', aptNumber: '7' },
+    { id: 8, name: 'נוי', phone: '0503333333', gushChelka: '12/4' }
+  ];
+  const accs = () => [{ id: 'a1', label: 'ביטוח מבנה', amount: 50, frequency: 'monthly', payer: 'owner' },
+                      { id: 'a2', label: 'חשמל', amount: 200, frequency: 'bimonthly', payer: 'tenant', totalDebt: 200 }];
+
+  { // collapse + summaries
+    const E = mk(); E.X.st({ data: { tenants: rows }, tid: 7, accs: accs(), slots: { owner: E.X.taSlotFromView({ mode: 'member', refId: '6' }, 'owner'), tenant: E.X.taSlotFromView({ mode: 'self' }, 'tenant') }, open: {}, payersOpen: false });
+    E.X.renderTenantAccountsModal();
+    const h = E.el('taModalList').innerHTML;
+    t.eq('two accounts → two collapsed cards (<details> without open) + payers collapsed', [(h.match(/<details class="ta-acc"/g) || []).length, /<details class="ta-acc"[^>]* open /.test(h), /<details class="ta-payers" open/.test(h)], [2, false, false]);
+    t.eq('account summary: name · ₪ · frequency · payer · debt', h.includes('חשמל · ₪200 · דו-חודשי · משלם: שוכר · חוב ₪200'), true);
+    t.eq('payers summary: linked owner by name + unit, renter = the row itself', h.includes('בעלים: ארז · 7 · שוכר: דייר עצמו (רון)'), true);
+    E.X.st({ open: { a2: true }, payersOpen: true }); E.X.renderTenantAccountsModal();
+    const h2 = E.el('taModalList').innerHTML;
+    t.eq('open state per account id + payers open survive a re-render', [/data-acc-i="1" open/.test(h2), /data-acc-i="0" open/.test(h2), /class="ta-payers" open/.test(h2)], [true, false, true]);
+    E.X.taOnToggle(0, true);
+    t.eq('toggling a card records it by account id', E.X.get().open.a1, true);
+    E.X.get().accs[0].label = 'ביטוח חדש'; E.X.taRefreshSummary(0);
+    t.eq('editing a field refreshes the summary line', E.el('taSum-0').textContent.indexOf('ביטוח חדש · ₪50') === 0, true);
+    t.eq('linked owner details are shown read-only (name, unit, phone, keywords)', h2.includes('👤 ארז · דירה 7') && h2.includes('0501111111') && h2.includes('מילות חיפוש: ארז'), true);
+  }
+
+  { // openTenantAccounts defaults
+    const one = mk({ get: { ok: true, accounts: [{ id: 'z', label: 'מים', amount: 30 }], owner: {}, tenant: {}, ownerView: { mode: 'self', implicit: true }, renterView: { mode: 'none' } } });
+    one.X.st({ data: { tenants: rows } });
+    global.__crRuns = global.__crRuns || [];
+    global.__crRuns.push(one.X.openTenantAccounts(7, 'רון').then(() => {
+      const g = one.X.get();
+      t.eq('one account → it opens, payers open', [g.open.z, g.payersOpen], [true, true]);
+      t.eq('slots from the server views: owner self, renter none', [g.slots.owner.mode, g.slots.tenant.mode], ['self', 'none']);
+    }));
+    const two = mk({ get: { ok: true, accounts: accs(), owner: { ref: '6' }, tenant: {}, ownerView: { mode: 'member', refId: '6' }, renterView: { mode: 'missing', refId: '99' } } });
+    two.X.st({ data: { tenants: rows } });
+    global.__crRuns.push(two.X.openTenantAccounts(7, 'רון').then(() => {
+      const g = two.X.get();
+      t.eq('two accounts → all collapsed, payers collapsed', [Object.keys(g.open).length, g.payersOpen], [0, false]);
+      t.eq('a link to a deleted row → member + missing (save will ask to choose again)', [g.slots.tenant.mode, g.slots.tenant.missing, !!two.X.taSlotError('tenant')], ['member', true, true]);
+    }));
+  }
+
+  { // search + pick + payload
+    const E = mk(); E.X.st({ data: { tenants: rows }, tid: 7, accs: [], slots: { owner: E.X.taSlotFromView({ mode: 'self' }, 'owner'), tenant: E.X.taSlotFromView({ mode: 'none' }, 'tenant') } });
+    t.eq('candidates: by name / unit / gush, never the row itself', [E.X.taSlotCandidates('7', 7).map(r => r.id), E.X.taSlotCandidates('12/4', 7).map(r => r.id), E.X.taSlotCandidates('רון', 7).length, E.X.taSlotCandidates('', 7).length], [[6], [8], 0, 0]);
+    t.eq('max 8 hits', E.X.taSlotCandidates('x', 0).length <= 8 && E.X.taSlotCandidates('a', -1, []).length === 0, true);
+    t.eq('unchanged slot → the stored object goes back as it was', E.X.taSlotPayload('owner', { name: 'ישן' }), { name: 'ישן' });
+    E.X.taSetSlotMode('tenant', 'member');
+    t.eq('"another row" without a pick → error, no payload ref yet', [E.X.get().slots.tenant.mode, !!E.X.taSlotError('tenant')], ['member', true]);
+    E.X.taSlotSearch('tenant', 'ארז');
+    t.eq('search renders hits with unit + phone', /ארז · דירה 7 · <span dir="ltr">0501111111/.test(E.el('taSlotRes-tenant').innerHTML), true);
+    E.X.taPickSlot('tenant', 0);
+    t.eq('pick → linked, payload = {ref} only', [E.X.get().slots.tenant.refId, E.X.taSlotPayload('tenant', {})], ['6', { ref: '6' }]);
+    E.X.taSetSlotMode('owner', 'member'); E.X.taSetSlotMode('owner', 'self');
+    t.eq('owner back to self → {ref:self}; renter none → {ref:none}', [E.X.taSlotPayload('owner', {}), (E.X.taSetSlotMode('tenant', 'none'), E.X.taSlotPayload('tenant', {}))], [{ ref: 'self' }, { ref: 'none' }]);
+    E.X.taSlotSearch('tenant', 'אין כזה');
+    t.eq('no hit → tells to add the row in the tenants tab', /לא נמצא דייר — הוסיפו אותו קודם בטאב דיירים/.test(E.el('taSlotRes-tenant').innerHTML), true);
+  }
+
+  { // legacy + labels
+    const E = mk({ lbl: { person: 'חבר', persons: 'חברים', unit: 'גוש/חלקה' } });
+    E.X.st({ data: { tenants: rows }, tid: 8, accs: [], slots: { owner: E.X.taSlotFromView({ mode: 'legacy', name: 'ישן', phone: '0549999999' }, 'owner'), tenant: E.X.taSlotFromView({ mode: 'none' }, 'tenant') }, payersOpen: true });
+    E.X.renderTenantAccountsModal();
+    const h = E.el('taModalList').innerHTML;
+    t.eq('legacy typed slot: shown + "לא מקושר" warning, kept unless changed', [h.includes('ישן'), h.includes('לא מקושרים לחבר ברשימה'), E.X.taSlotPayload('owner', { name: 'ישן' }).name], [true, true, 'ישן']);
+    t.eq('kibbutz labels: "חבר עצמו" / "חבר אחר מהרשימה"', h.includes('חבר עצמו') && h.includes('חבר אחר מהרשימה'), true);
+    E.X.taSetSlotMode('owner', 'self'); E.X.taSetSlotMode('owner', 'legacy');
+    t.eq('switching back to "פרטים ישנים" = unchanged (not dirty)', E.X.get().slots.owner.dirty, false);
+  }
+
+  { // save: slot error blocks; success posts links + reloads data
+    const E = mk(); E.X.st({ data: { tenants: rows }, tid: 7, accs: accs(), owner: { ref: '6' }, tenant: {},
+      slots: { owner: E.X.taSlotFromView({ mode: 'member', refId: '6' }, 'owner'), tenant: { mode: 'member', refId: null, missing: false, legacy: null, dirty: true } } });
+    global.__crRuns.push(E.X.saveTenantAccounts().then(async () => {
+      t.eq('a renter set to "another row" with no pick → refused, nothing posted', [E.posts.length, (E.toasts[0] || [])[1]], [0, 'error']);
+      E.X.st({ slots: { owner: E.X.taSlotFromView({ mode: 'member', refId: '6' }, 'owner'), tenant: { mode: 'member', refId: '8', missing: false, legacy: null, dirty: true } } });
+      await E.X.saveTenantAccounts();
+      t.eq('save posts owner unchanged ({ref:6} as stored) + renter link {ref:8}', [E.posts[0][1].owner, E.posts[0][1].tenant], [{ ref: '6' }, { ref: '8' }]);
+      t.eq('after save the list is reloaded (no stale slot posted back by POST /api/data)', E.loaded(), 1);
+    }));
+  }
+
+  t.eq('markup: window max 90vh, list scrolls, buttons in a fixed footer (outside the scroll)',
+    [/class="modal ta-modal" style="max-width:560px;max-height:90vh;display:flex;flex-direction:column;"/.test(appY),
+     /id="taModalScroll"[^>]*overflow-y:auto/.test(appY),
+     (() => { const sc = appY.indexOf('id="taModalScroll"'), ft = appY.indexOf('id="taModalFoot"'), sv = appY.indexOf('onclick="saveTenantAccounts()"', ft), ad = appY.indexOf('onclick="addTenantAccountRow()"', ft); return sc > 0 && ft > sc && sv > ft && ad > ft; })()], [true, true, true]);
+  t.eq('a newly added account opens (3 add paths)', (appY.match(/taOpenLastAccount\(\);/g) || []).length, 3);
+  t.eq('the page never copies details into a slot it posts (links only)', /owner:\s*\{\s*name:/.test(extractFunctions(appY, ['saveTenantAccounts', 'taSlotPayload'])), false);
+  t.eq('guide: vpg-acc-modal (collapsed, scroll, links, legacy, ⏸ for payer-only rows)',
+    [gdY.includes('id="vpg-acc-modal"'), gdY.includes('הדייר עצמו'), gdY.includes('דייר אחר מהרשימה'), gdY.includes('פרטים ישנים, לא מקושר'), gdY.includes('סמנו אותו ⏸ מושהה')], [true, true, true, true, true]);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
