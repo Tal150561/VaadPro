@@ -1976,6 +1976,28 @@ t.section('v2.14.12 — buildOffsetBlock renders the {פירוט_קיזוז} pla
   t.eq('does not use the older May record', block.includes('קוזזו מחוב קודם'), false);
 }
 
+t.section('v2.14.108 — {פירוט_קיזוז}: only the offset of the last closed month on (11.12 backup shape)');
+{
+  const off = (m, c, cr) => ({ month: m, paid: true, debtOffset: { monthCharge: c, surplus: cr, priorDebtPaid: 0, newCredit: cr } });
+  // תמי: September credit 230, months closed through November → nothing (it was used up long ago)
+  let d = { closedMonths: ['2026-09','2026-10','2026-11'], paymentHistory: { t9: [ off('2026-09', 230, 230), { month: '2026-11', paid: true } ] } };
+  t.eq('September offset, Nov closed → empty', S.buildOffsetBlock(d, { id: 't9' }), '');
+  // גיל/נורית: October credit 250 → empty
+  d.paymentHistory.t8 = [ off('2026-10', 230, 250) ];
+  t.eq('October offset, Nov closed → empty', S.buildOffsetBlock(d, { id: 't8' }), '');
+  // offset of the last closed month → shown
+  d.paymentHistory.t7 = [ off('2026-11', 250, 100) ];
+  t.eq('November offset, Nov closed → shown', S.buildOffsetBlock(d, { id: 't7' }).includes('*100 ₪* נשמרו כיתרת זכות'), true);
+  // offset on the open month (later than the last close) → shown
+  d.paymentHistory.t6 = [ off('2026-12', 250, 50) ];
+  t.eq('open-month offset → shown', S.buildOffsetBlock(d, { id: 't6' }).includes('*50 ₪*'), true);
+  // no closed month at all (new building) → latest shown, as before
+  t.eq('no closedMonths → latest shown', S.buildOffsetBlock({ paymentHistory: d.paymentHistory }, { id: 't9' }).includes('*230 ₪*'), true);
+  // the extra-account history key never feeds this placeholder
+  d.paymentHistory['t5__acc__a'] = [ off('2026-11', 750, 250) ];
+  t.eq('extra-account offset does not leak into {פירוט_קיזוז}', S.buildOffsetBlock(d, { id: 't5' }), '');
+}
+
 t.section('v2.14.18 — buildPriorDebtLine renders the {שורת_חוב_קודם} placeholder');
 {
   // debt > 0 → whole labelled line, with the ₪ and bold markers

@@ -419,7 +419,7 @@ t.section('app.html — extra accounts survive the async race (v2.13.33)');
 {
   const app = readSource('public/app.html');
   const fns = 'const VP_MONTHS=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];\n'
-    + extractFunctions(app, ['tenantOffsetNote', 'buildTenantStatusRows', 'showTenantStatusList']);
+    + extractFunctions(app, ['offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'buildTenantStatusRows', 'showTenantStatusList']);
 
   // Real building, verbatim from /api/data
   const REAL = [
@@ -528,6 +528,63 @@ t.section('app.html — extra accounts survive the async race (v2.13.33)');
     t.eq('no offset → null', ctx2.tenantOffsetNote(999), null);
     ctx2.showTenantStatusList('paid');
     t.eq('status list shows the inline offset note', el2('tenantStatusListBody').innerHTML.includes('קיזוז יוני'), true);
+  }
+
+  // v2.14.108 — offset note: time filter (last closed month on) + extra accounts.
+  // Fixture = the real 11.12.2026 backup shape (תמי / גיל-נורית, שיפוץ לובי).
+  {
+    t.section('v2.14.108 — debtors list: offset note is current only, + extra accounts');
+    const els3 = {};
+    const el3 = id => (els3[id] = els3[id] || { id, textContent:'', innerHTML:'', style:{}, value:'250' });
+    const mkT = (id, name) => ({ id, name, priorDebt: 0, totalDebt: 0, creditBalance: 0, owedCurrent: 250, owedPrior: 0,
+      currentBalance: { status: 'unpaid', paidAmount: 0, expected: 250, shortfall: 250, credit: 0 } });
+    const data3 = {
+      closedMonths: ['2026-09','2026-10','2026-11'], closedMonthsExtra: ['2026-11'],
+      tenants: [mkT(9, 'תמי'), mkT(8, 'גיל/נורית'), mkT(7, 'חדש')],
+      paymentHistory: {
+        9: [ { month: '2026-09', paid: true, debtOffset: { monthCharge: 230, surplus: 230, priorDebtPaid: 0, newCredit: 230 } },
+             { month: '2026-11', paid: true, paidAmount: 250 } ],
+        8: [ { month: '2026-10', paid: true, debtOffset: { monthCharge: 230, surplus: 250, priorDebtPaid: 0, newCredit: 250 } } ],
+        '9__acc__a9': [ { month: '2026-11', paid: true, debtOffset: { monthCharge: 750, surplus: 250, priorDebtPaid: 0, newCredit: 250 } } ],
+        '8__acc__a8': [ { month: '2026-11', paid: true, debtOffset: { monthCharge: 750, surplus: 450, priorDebtPaid: 0, newCredit: 450 } } ],
+        '7__acc__old': [ { month: '2026-10', paid: true, debtOffset: { monthCharge: 100, surplus: 50, priorDebtPaid: 0, newCredit: 50 } } ],
+        '7__acc__off': [ { month: '2026-11', paid: true, debtOffset: { monthCharge: 100, surplus: 70, priorDebtPaid: 0, newCredit: 70 } } ],
+        7: [ { month: '2026-11', paid: true, debtOffset: { monthCharge: 250, surplus: 300, priorDebtPaid: 300, newCredit: 0 } } ]
+      }
+    };
+    const acc3 = {
+      9: [ { id: 'a9', label: 'שיפוץ לובי', active: true, owedCurrent: 1000, owedPrior: 0 } ],
+      8: [ { id: 'a8', label: 'שיפוץ לובי', active: true, owedCurrent: 800, owedPrior: 0 } ],
+      7: [ { id: 'old', label: 'חשמל', active: true, owedCurrent: 50, owedPrior: 0 },
+           { id: 'off', label: 'מים', active: false } ]
+    };
+    const VPM = 'const VP_MONTHS=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];\n';
+    const ctx3 = new Function('document','data','accountsStatus','getEffectiveMonth','openModal',
+      fns + '\n; return { tenantOffsetNote, tenantOffsetNotes, showTenantStatusList };'
+    )({ getElementById: el3 }, data3, acc3, () => 'דצמבר', () => {});
+    t.eq('תמי: September main offset (before last close 2026-11) → hidden', ctx3.tenantOffsetNote(9), null);
+    t.eq('גיל/נורית: October main offset → hidden', ctx3.tenantOffsetNote(8), null);
+    const n9 = ctx3.tenantOffsetNotes(9);
+    t.eq('תמי: one note — the November lobby offset', n9.length, 1);
+    t.eq('תמי: note text', n9[0].short, '🔄 קיזוז נובמבר (שיפוץ לובי): 250 ₪ יתרת זכות');
+    const n8 = ctx3.tenantOffsetNotes(8);
+    t.eq('גיל/נורית: note text', n8.length === 1 && n8[0].short, '🔄 קיזוז נובמבר (שיפוץ לובי): 450 ₪ יתרת זכות');
+    const n7 = ctx3.tenantOffsetNotes(7);
+    t.eq('main offset of the last closed month → shown', n7.length === 1 && n7[0].short, '🔄 קיזוז נובמבר: 300 ₪ לכיסוי חוב קודם');
+    t.eq('stale extra offset (October) → hidden; inactive account → skipped', n7.some(n => /חשמל|מים/.test(n.short)), false);
+    t.eq('accountsStatus not loaded → main only, no throw',
+      new Function('document','data','accountsStatus','getEffectiveMonth','openModal',
+        fns + '\n; return tenantOffsetNotes;')({ getElementById: el3 }, data3, {}, () => 'דצמבר', () => {})(9).length, 0);
+    ctx3.showTenantStatusList('pending');
+    const h3 = el3('tenantStatusListBody').innerHTML;
+    t.eq('debtors list: no stale "קיזוז ספטמבר" / "קיזוז אוקטובר"', /קיזוז ספטמבר|קיזוז אוקטובר/.test(h3), false);
+    t.eq('debtors list: shows the lobby offsets (250 and 450)',
+      h3.includes('קיזוז נובמבר (שיפוץ לובי): 250 ₪') && h3.includes('קיזוז נובמבר (שיפוץ לובי): 450 ₪'), true);
+    // closedMonthsExtra missing → falls back to closedMonths
+    const data4 = Object.assign({}, data3, { closedMonthsExtra: undefined, closedMonths: ['2026-12'] });
+    const f4 = new Function('document','data','accountsStatus','getEffectiveMonth','openModal',
+      fns + '\n; return tenantOffsetNotes;')({ getElementById: el3 }, data4, acc3, () => 'ינואר', () => {});
+    t.eq('January (Dec closed): November lobby offset → hidden too', f4(9).length, 0);
   }
 
   ctx.showTenantStatusList('paid');
@@ -2021,7 +2078,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.eq('grand total 160', b.grandTotal, 160);
 
   t.section('v2.14.57 — buildTenantStatusRows nets credit (executed)');
-  const sfns = 'const VP_MONTHS=[];\n' + xf(app57, ['tenantOffsetNote', 'buildTenantStatusRows']);
+  const sfns = 'const VP_MONTHS=[];\n' + xf(app57, ['offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'buildTenantStatusRows']);
   const rows = new Function('document', 'data', 'accountsStatus', 'getEffectiveMonth',
     sfns + '\n; return buildTenantStatusRows;')({ getElementById: () => ({}) }, { tenants }, {}, () => SEPx)();
   const by = id => rows.find(r => String(r.id) === String(id));
@@ -2802,7 +2859,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
 
   t.section('v2.14.64 — debtors list (buildTenantStatusRows) agrees with the card');
   const ts = 'const VP_MONTHS=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];\n'
-    + extractFunctions(app64, ['tenantOffsetNote', 'buildTenantStatusRows']);
+    + extractFunctions(app64, ['offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'buildTenantStatusRows']);
   const runTS = accs => new Function('document', 'data', 'accountsStatus', 'getEffectiveMonth', ts + '\n; return buildTenantStatusRows;')
     ({ getElementById: () => ({ style: {} }) }, { tenants }, { '1': accs }, () => 'ספטמבר')();
   t.eq('covered by credit → member NOT a debtor (old: pending)', runTS([S_COVERED])[0].bucket, 'paid');
@@ -2841,6 +2898,22 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.eq('partial → "שולם 40 ₪, נותר 60 ₪ החודש"', P.rows.includes('שולם 40 ₪, נותר 60 ₪ החודש'), true);
   t.eq('yearly → "אין חיוב החודש + חוב קודם 80 ₪"', P.rows.includes('אין חיוב החודש + חוב קודם 80 ₪'), true);
   t.eq('suspended → "⏸ פטור"', P.rows.includes('⏸ פטור'), true);
+  // v2.14.108 — credit subtracted on an account card: the month part is the GROSS charge
+  // (11.12 backup: תמי שיפוץ לובי — charge 1250, credit 250 → owed 1000).
+  {
+    const AV2 = [{ id: 'L', label: 'שיפוץ לובי', frequency: 'monthly', history: [], status: 'unpaid',
+      charge: 1250, paidNow: 0, owedCurrent: 1000, owedPrior: 0, owedNow: 1000, creditLeft: 0, creditApplied: 250 },
+      { id: 'Q', label: 'חשמל', frequency: 'monthly', history: [], status: 'partial',
+      charge: 300, paidNow: 100, owedCurrent: 150, owedPrior: 0, owedNow: 150, creditLeft: 0, creditApplied: 50 },
+      { id: 'R', label: 'מים', frequency: 'monthly', history: [], status: 'unpaid',
+      charge: 100, paidNow: 0, owedCurrent: 100, owedPrior: 40, owedNow: 140, creditLeft: 0, creditApplied: 0 }];
+    const P2 = runP({ tenant: { extraAccounts: [] }, current: { monthKey: '2026-12' }, accountsView: AV2, grandTotal: 1290 });
+    t.eq('v2.14.108 card: "1,250 ₪ החודש − קרדיט 250 ₪" (gross − credit = the 1,000 shown)',
+      P2.rows.includes(1250 + ' ₪ החודש − קרדיט 250 ₪') && P2.rows.includes(1000 + ' ₪'), true);
+    t.eq('v2.14.108 card: never "1,000 ₪ החודש − קרדיט 250"', P2.rows.includes(1000 + ' ₪ החודש − קרדיט'), false);
+    t.eq('v2.14.108 partial + credit: "שולם 100 ₪, נותר 200 ₪ החודש − קרדיט 50 ₪"', P2.rows.includes('שולם 100 ₪, נותר 200 ₪ החודש − קרדיט 50 ₪'), true);
+    t.eq('v2.14.108 no credit → unchanged (net = gross)', P2.rows.includes('100 ₪ החודש + חוב קודם 40 ₪'), true);
+  }
   const P2 = runP({ tenant: { extraAccounts: accs }, current: { monthKey: '2026-09' }, accountsView: AV, grandTotal: 999 });
   t.eq('page does NOT add up the total (server 999 shown as-is)', P2.total, '999 ₪');
   t.eq('portal: no client-side money math (no total accumulation, no legacy re-derivation)',
@@ -4638,7 +4711,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
       { id: 1, name: 'לימור', suspended: true, currentBalance: { status: 'exempt', shortfall: 0, expected: 0, paidAmount: 0 }, owedCurrent: 0, owedPrior: 2760 },
       { id: 2, name: 'מירי', currentBalance: { status: 'paid', shortfall: 0, expected: 250, paidAmount: 250 }, owedCurrent: 0, owedPrior: 100 },
       { id: 3, name: 'ארז', suspended: true, currentBalance: { status: 'paid', shortfall: 0, expected: 250, paidAmount: 250 }, owedCurrent: 0, owedPrior: 50 } ];
-    const F = run89(['buildTenantStatusRows', 'tenantOffsetNote', 'showTenantStatusList'], {
+    const F = run89(['buildTenantStatusRows', 'offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'showTenantStatusList'], {
       data: { tenants, paymentHistory: {} }, accountsStatus: {}, document: doc, getEffectiveMonth: () => 'נובמבר', VP_MONTHS: [] });
     const rows = F.buildTenantStatusRows();
     t.eq('row flag: exempt for the suspended + unpaid; a suspended member who PAID is not', rows.map(r => r.exempt), [true, false, false]);

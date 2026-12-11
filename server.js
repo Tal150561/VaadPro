@@ -4498,6 +4498,13 @@ function buildOffsetBlock(d, tenant) {
     if (r && r.debtOffset && (!best || String(r.month) > String(best.month))) best = r;
   }
   if (!best) return '';
+  // v2.14.108 — only the offset of the last CLOSED month on (same rule as the debtors-list
+  // note, app tenantOffsetNotes). An old one (e.g. September's credit, used up long ago)
+  // no longer goes out in every reminder. No closed month yet → the latest (as before).
+  // Extra accounts need no line here: {חשבונות} already prints "קוזזה יתרת זכות" per account.
+  let lastClosed = '';
+  (Array.isArray(d.closedMonths) ? d.closedMonths : []).forEach(mk => { if (String(mk) > lastClosed) lastClosed = String(mk); });
+  if (lastClosed && String(best.month) < lastClosed) return '';
   const o = best.debtOffset;
   const parts = [];
   if (o.priorDebtPaid > 0) parts.push('*' + o.priorDebtPaid + ' ₪* קוזזו מחוב קודם');

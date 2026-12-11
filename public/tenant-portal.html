@@ -1135,11 +1135,18 @@ function renderUnifiedBreakdown(d, main) {
       else amountText = '✅ שולם';
       sub = freq + (nextTxt ? ' · החיוב הבא: ' + nextTxt : ' · החודש') + (creditTxt ? ' · ' + creditTxt : '');
     } else {
+      // v2.14.108 — owedCurrent is NET of credit (server extraAccountSplit). When the line
+      // also says "− קרדיט X", the month part must be the gross month charge, or the line
+      // reads "1,000 ₪ החודש − קרדיט 250 ₪" next to a 1,000 total. Same as the main line
+      // (mainCurrent = monthDue, gross). No credit → unchanged.
+      var accMonthDue = (acc.creditApplied > 0 && typeof acc.charge === 'number')
+        ? Math.max(0, Math.round((acc.charge - (parseFloat(acc.paidNow) || 0)) * 100) / 100)
+        : acc.owedCurrent;
       var monthPart = acc.status === 'paid' ? 'החודש שולם'
                     : acc.status === 'exempt' ? 'החודש: פטור'
                     : acc.status === 'notBilling' ? 'אין חיוב החודש' + (nextTxt ? ' (הבא: ' + nextTxt + ')' : '')
-                    : acc.status === 'partial' ? 'שולם ' + portalMoney(acc.paidNow) + ' ₪, נותר ' + portalMoney(acc.owedCurrent) + ' ₪ החודש'
-                    : portalMoney(acc.owedCurrent) + ' ₪ החודש';
+                    : acc.status === 'partial' ? 'שולם ' + portalMoney(acc.paidNow) + ' ₪, נותר ' + portalMoney(accMonthDue) + ' ₪ החודש'
+                    : portalMoney(accMonthDue) + ' ₪ החודש';
       sub = freq + ' · ' + monthPart +
         (acc.owedPrior > 0 ? ' + חוב קודם ' + portalMoney(acc.owedPrior) + ' ₪' : '') +
         (acc.creditApplied > 0 ? ' − קרדיט ' + portalMoney(acc.creditApplied) + ' ₪' : '');

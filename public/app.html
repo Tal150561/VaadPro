@@ -2053,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.107';
+const HTML_VERSION = '2.14.108';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -13308,13 +13308,26 @@ function openExcessLetter(name, msg) {
 // Latest debtOffset stamped by month-close on a tenant's paymentHistory record.
 // Returns { short, full } text, or null when no offset. Shared by the status
 // list (inline short note, option A) and any single-tenant detail (full, C).
-function tenantOffsetNote(tenantId) {
-  const hist = (data.paymentHistory || {})[String(tenantId)] || [];
+// v2.14.108 — (1) TIME FILTER: an offset is shown only when its month is the last
+// CLOSED month or later (the close that actually shaped the current bill). An old
+// offset (e.g. September's credit, long used up) no longer sticks on the list until
+// the next one happens. No closed month yet → the latest is shown (as before).
+// (2) EXTRA ACCOUNTS: tenantOffsetNotes() adds the same note per extra account
+// ("🔄 קיזוז נובמבר (שיפוץ לובי): 250 ₪ יתרת זכות"), filtered by closedMonthsExtra.
+// Display only — reads paymentHistory, never writes; no money logic touched.
+function offsetLastClosed(list) {
+  let best = '';
+  (list || []).forEach(function(mk){ if (String(mk) > best) best = String(mk); });
+  return best;
+}
+
+function offsetNoteFromHistory(hist, lastClosed, label) {
   let best = null;
-  for (const r of hist) {
+  for (const r of (hist || [])) {
     if (r && r.debtOffset && (!best || String(r.month) > String(best.month))) best = r;
   }
   if (!best) return null;
+  if (lastClosed && String(best.month) < String(lastClosed)) return null;   // v2.14.108 — stale
   const o = best.debtOffset;
   const bits = [];
   if (o.priorDebtPaid > 0) bits.push(o.priorDebtPaid + ' ₪ לכיסוי חוב קודם');
@@ -13322,10 +13335,35 @@ function tenantOffsetNote(tenantId) {
   if (!bits.length) return null;
   const hebMonth = (function(mk){ const p=String(mk).split('-'); const i=parseInt(p[1],10)-1;
     return (i>=0 && i<12) ? VP_MONTHS[i] : mk; })(best.month);
+  const tag = label ? ' (' + label + ')' : '';
   return {
-    short: '🔄 קיזוז ' + hebMonth + ': ' + bits.join(' · '),
-    full:  o.monthCharge + ' ₪ עבור דמי החודש · ' + bits.join(' · ')
+    short: '🔄 קיזוז ' + hebMonth + tag + ': ' + bits.join(' · '),
+    full:  o.monthCharge + ' ₪ עבור ' + (label ? label : 'דמי החודש') + ' · ' + bits.join(' · '),
+    month: String(best.month),
+    account: label ? 'extra' : 'main'
   };
+}
+
+function tenantOffsetNote(tenantId) {
+  const hist = (data.paymentHistory || {})[String(tenantId)] || [];
+  return offsetNoteFromHistory(hist, offsetLastClosed(data.closedMonths), null);
+}
+
+// v2.14.108 — main note + one note per active extra account (accountsStatus).
+function tenantOffsetNotes(tenantId) {
+  const tid = String(tenantId);
+  const out = [];
+  const main = tenantOffsetNote(tid);
+  if (main) out.push(main);
+  const ph = data.paymentHistory || {};
+  const lastExtra = offsetLastClosed(data.closedMonthsExtra || data.closedMonths);
+  const accs = (typeof accountsStatus !== 'undefined' && accountsStatus && accountsStatus[tid]) || [];
+  for (const acc of accs) {
+    if (!acc || acc.active === false || acc.id == null) continue;
+    const n = offsetNoteFromHistory(ph[tid + '__acc__' + acc.id] || [], lastExtra, acc.label || 'חשבון נוסף');
+    if (n) out.push(n);
+  }
+  return out;
 }
 
 function showTenantStatusList(bucket) {
@@ -13375,8 +13413,10 @@ function showTenantStatusList(bucket) {
       if (r.creditApplied > 0) parts.push('<span style="color:#22c55e;">קוזז קרדיט: ' + nis(r.creditApplied) + '</span>');
       if (!isPending && r.credit > 0) parts.push('<span style="color:#22c55e;">קרדיט לזכותו: ' + nis(r.credit) + '</span>');
       // v2.14.12 (option A) — inline debt-offset note when a close surplus offset prior debt
-      const _off = tenantOffsetNote(r.id);
-      if (_off) parts.push('<span style="color:#10b981;">' + _off.short + '</span>');
+      // v2.14.108 — only offsets from the last closed month on; main + each extra account
+      tenantOffsetNotes(r.id).forEach(function(_off){
+        parts.push('<span style="color:#10b981;">' + _off.short + '</span>');
+      });
 
       h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);">'
          + '<div style="min-width:0;"><div style="font-size:0.9rem;font-weight:600;">' + r.name + '</div>'
