@@ -11882,7 +11882,14 @@ function projSummaryHtml(v) {
   const s = v.summary, c = s.counts;
   return '<div class="proj-summary" style="padding:10px 12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);font-size:0.86rem;line-height:1.8;">' +
     'יעד <strong>₪' + s.total + '</strong> · נגבה <strong>₪' + s.paid + '</strong> (' + s.pct + '%) · יתרה <strong>₪' + s.remaining + '</strong><br>' +
-    'בתשלומים ' + c.active + ' · הושלם ' + c.done + ' · <span style="color:var(--danger);">חוב שנותר ' + c.debt + '</span> · זכות להעברה ' + c.credit +
+    // v2.14.108 — how many members are in each state, in words; a state with 0 members is not shown
+    // (a red "חוב שנותר 0" read like an alarm). Same four states as the "מצב" column.
+    'מצב הדיירים: ' + [
+      c.active ? c.active + ' בתשלומים' : '',
+      c.done   ? c.done + ' השלימו' : '',
+      c.debt   ? '<span style="color:var(--danger);">' + c.debt + ' סיימו את הלוח ועדיין חייבים</span>' : '',
+      c.credit ? c.credit + ' שילמו יותר מהסך (זכות להעברה)' : ''
+    ].filter(Boolean).join(' · ') +
     (s.unscheduled ? ' · <span style="color:var(--danger);">⚠️ בלי לוח: ' + s.unscheduled + '</span>' : '') +
     (s.allDone ? '<br>✅ כל הדיירים השלימו — אפשר \"הסר מכולם\" בהגדרות.' : '') +
     (c.credit ? '<br><span style="color:var(--text2);">\"זכות להעברה\" — העברה לדמי הוועד תתאפשר בגרסה הבאה (P3). בינתיים הזכות נשמרת בחשבון הפרויקט.</span>' : '') +
@@ -11892,11 +11899,12 @@ function projSummaryHtml(v) {
 function projRowsHtml(v, editIdx, plan, input) {
   const ml = function(m){ return m ? String(m).slice(5) + '/' + String(m).slice(0, 4) : ''; };
   let h = '<table class="proj-table" style="width:100%;font-size:0.8rem;margin-top:10px;"><tr>' +
-    '<th style="text-align:right;">דירה</th><th style="text-align:right;">דייר</th><th>סך</th><th>שולם</th><th>יתרה</th><th>נותרו</th><th style="text-align:right;">לוח</th><th style="text-align:right;">מצב</th><th></th></tr>';
+    '<th style="text-align:right;">דירה</th><th style="text-align:right;">דייר</th><th>סך</th><th>שולם</th><th>יתרה</th><th>נותרו</th><th style="text-align:center;" title="מה שנותר לשלם, לפי היתרה בפועל (אחרי תשלומים וזכות)">פריסת תשלומים</th><th style="text-align:right;">מצב</th><th></th></tr>';
   v.rows.forEach(function(r, i){
     const extra = (r.paidBefore > 0 ? ' · כולל ₪' + r.paidBefore + ' לפני המעבר' : '') + (r.alert ? ' ⚠️ חרג ממספר התשלומים' : '') + (r.behind ? ' · בפיגור ₪' + r.owedPrior : '') + (r.startsLater ? ' · מתחיל ' + ml(r.startMonth) : '') + (r.suspended ? ' · ⏸' : '') + (!r.scheduled ? ' · ⚠️ בלי לוח' : '');
     h += '<tr class="proj-row"><td>' + esc(r.unit) + '</td><td>' + esc(r.name) + '</td><td>₪' + r.total + '</td><td>₪' + r.paid + '</td><td>₪' + r.remaining + '</td><td>' + r.left + '</td>' +
-      '<td>' + esc(r.scheduleText || '') + '</td>' +
+      // v2.14.108 — the remaining plan from the ACTUAL balance (server planText); old payload → schedule
+      '<td style="text-align:center;">' + esc(r.planText !== undefined ? (r.planText || '—') : (r.scheduleText || '')) + '</td>' +
       '<td style="color:' + projStatusColor(r.status) + ';">' + esc(r.statusLabel) + esc(extra) + '</td>' +
       '<td><button class="btn btn-secondary btn-sm" data-proj-op="edit" data-i="' + i + '" title="שינוי לוח לדייר">✏️</button></td></tr>';
     if (editIdx === i) h += '<tr class="proj-edit"><td colspan="9">' + projEditHtml(r, plan, input) + '</td></tr>';

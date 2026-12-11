@@ -4405,11 +4405,23 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     const V = runInSandbox(extractFunctions(app, ['projSummaryHtml', 'projRowsHtml', 'projEditHtml', 'projStatusColor', 'projEditBody', 'esc'])
       + '\nmodule.exports={projSummaryHtml,projRowsHtml,projEditBody};', { document: { getElementById: id => ({ projEdN: { value: '4' }, projEdTotal: { value: '2250' }, projEdStart: { value: '' } })[id] || null } });
     const sum = V.projSummaryHtml(view), rows = V.projRowsHtml(view, 1, { ok: true, from: MK, chargedBefore: 0, remaining: 2250, scheduleText: '₪562 × 3' });
-    t.eq('summary = server numbers', [sum.includes('יעד <strong>₪4500</strong>'), sum.includes('נגבה <strong>₪2250</strong> (50%)'), sum.includes('הושלם 1')], [true, true, true]);
+    t.eq('summary = server numbers', [sum.includes('יעד <strong>₪4500</strong>'), sum.includes('נגבה <strong>₪2250</strong> (50%)'), sum.includes('1 השלימו')], [true, true, true]);   // v2.14.108 — wording changed ON PURPOSE (was 'הושלם 1')
     t.eq('rows: status labels from the server, names escaped, ✏️ per row', [rows.includes('>הושלם<'), rows.includes('בתשלומים'), rows.includes('בן &lt;i&gt;'), (rows.match(/data-proj-op="edit"/g) || []).length], [true, true, true, 2]);
     t.eq('edit row + plan text', [rows.includes('id="projEdN"'), rows.includes('יתרה לתכנון ₪2250'), rows.includes('₪562 × 3')], [true, true, true]);
     t.eq('edit body: installments + total; empty month omitted', V.projEditBody(), { installments: '4', total: '2250' });
     t.eq('error plan → shown in red', V.projRowsHtml(view, 0, { ok: false, error: 'סך לא תקין' }).includes('סך לא תקין'), true);
+    // v2.14.108 — summary in words, zero states hidden; column "פריסת תשלומים" centered, from planText
+    t.eq('v2.14.108 summary: no "0" states (no red "חוב שנותר 0")', [/ 0 |>0 /.test(sum.replace(/₪\d+|\(\d+%\)/g, '')), sum.includes('חוב שנותר')], [false, false]);
+    const S2 = V.projSummaryHtml({ summary: { total: 100, paid: 50, pct: 50, remaining: 50, unscheduled: 0, counts: { active: 9, done: 1, debt: 1, credit: 1 } } });
+    t.eq('v2.14.108 summary: all four states in words', ['9 בתשלומים', '1 השלימו', '1 סיימו את הלוח ועדיין חייבים', '1 שילמו יותר מהסך (זכות להעברה)'].every(x => S2.includes(x)), true);
+    const R2 = V.projRowsHtml({ rows: [{ unit: '2', name: 'חנה', total: 3250, paid: 2242, remaining: 1008, left: 1, status: 'active', statusLabel: 'בתשלומים', scheduled: true,
+      scheduleText: '₪1250 × 2 (12/2026–01/2027)', planText: '₪1008 (01/2027)' },
+      { unit: '3', name: 'x', total: 1, paid: 1, remaining: 0, left: 0, status: 'done', statusLabel: 'הושלם', scheduled: true, scheduleText: '₪1 (01/2027)', planText: '' }] }, null, null);
+    t.eq('v2.14.108 column header "פריסת תשלומים", centered; no "לוח" header', [R2.includes('text-align:center;" title="מה שנותר לשלם, לפי היתרה בפועל (אחרי תשלומים וזכות)">פריסת תשלומים</th>'), R2.includes('>לוח</th>')], [true, false]);
+    t.eq('v2.14.108 row shows planText (₪1008), not the original schedule', [R2.includes('₪1008 (01/2027)'), R2.includes('₪1250 × 2')], [true, false]);
+    t.eq('v2.14.108 nothing left → "—"', R2.includes('<td style="text-align:center;">—</td>'), true);
+    const R3 = V.projRowsHtml({ rows: [{ unit: '1', name: 'old', total: 1, paid: 0, remaining: 1, left: 1, status: 'active', statusLabel: 'בתשלומים', scheduled: true, scheduleText: '₪1 (01/2027)' }] }, null, null);
+    t.eq('v2.14.108 old payload without planText → scheduleText', R3.includes('₪1 (01/2027)'), true);
     t.eq('projSend posts to /tenant-accounts/:tid/:acc/project with dryRun', /'\/tenant-accounts\/' \+ encodeURIComponent\(r\.tid\) \+ '\/' \+ encodeURIComponent\(r\.accId\) \+ '\/project'/.test(extractFunctions(app, ['projSend'])) && /body\.dryRun = dry/.test(extractFunctions(app, ['projSend'])), true);
     t.eq('one delegated listener on #projBody (data-proj-op)', /projBody'\)\.addEventListener\('click', projOnClick\)/.test(extractFunctions(app, ['openProjectStatus'])), true);
   }

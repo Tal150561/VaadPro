@@ -122,7 +122,7 @@ const SERVER_FNS = [
   'markPayerSent', 'pickMemberMessages', 'sendRoutedMember', 'payerSplitView', 'accNotifyText',
   // v2.14.86 (P1) — project accounts: personal installment schedules, status, change one member
   'isProjectTpl', 'accIsProject', 'projectSanitize', 'projectSplitTotal', 'projectSegments', 'projectIntervals',
-  'projectEndMonth', 'projectScheduleText', 'projectValidate', 'projectMemberView', 'projectStatusView', 'projectHidden',
+  'projectEndMonth', 'projectScheduleText', 'projectPlanText', 'projectValidate', 'projectMemberView', 'projectStatusView', 'projectHidden',
   'planProjectApply', 'commitProjectApply', 'planProjectChange', 'commitProjectChange',
   // v2.14.87 (P1ב) — opening debt → project account
   'projectMigrateUnpaidLast', 'projectMigrateSurplusNow', 'planProjectMigrate', 'commitProjectMigrate', 'planProjectMigrateUndo', 'commitProjectMigrateUndo',

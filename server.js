@@ -11564,6 +11564,38 @@ function projectValidate(d, total, n, startMk) {
   return { ok: true, total: t, n: k, base: sp.base, last: sp.last, endMonth: crMonthAdd(String(startMk), k - 1) };
 }
 
+// v2.14.108 — "פריסת תשלומים": what is STILL to pay, month by month, from the ACTUAL
+// balance (not the original schedule). Pieces: arrears (owedPrior) · the active month
+// (owedCurrent, already net of credit) · each later month of the schedule MINUS the
+// credit still on the books (creditLeft), consumed month by month as the close does.
+// The pieces add up to `remaining` (≥ 0); credit beyond the whole plan → "זכות ₪X".
+// Display only (reads extraAccountSplit + extraAmountForMonth; writes nothing).
+function projectPlanText(d, acc, mkNow, sp, end) {
+  const r2 = n => Math.round(n * 100) / 100;
+  const out = [];
+  if (sp.owedPrior > 0) out.push('פיגור ₪' + r2(sp.owedPrior));
+  const parts = [];
+  const push = (m, a) => {
+    const last = parts[parts.length - 1];
+    if (last && last.rate === a && crMonthAdd(last.to, 1) === m) { last.to = m; last.n++; }
+    else parts.push({ rate: a, from: m, to: m, n: 1 });
+  };
+  if (sp.owedCurrent > 0) push(mkNow, r2(sp.owedCurrent));
+  let credit = r2(sp.creditLeft || 0);
+  if (end && end !== '9999-12') {
+    for (let m = crMonthAdd(mkNow, 1); m <= end; m = crMonthAdd(m, 1)) {
+      let a = r2(extraAmountForMonth(d, acc, m));
+      if (!(a > 0)) continue;
+      const use = Math.min(credit, a);
+      a = r2(a - use); credit = r2(credit - use);
+      if (a > 0) push(m, a);
+    }
+  }
+  parts.forEach(p => out.push('₪' + p.rate + (p.n > 1 ? ' × ' + p.n + ' (' + extraFmtMonth(p.from) + '–' + extraFmtMonth(p.to) + ')' : ' (' + extraFmtMonth(p.from) + ')')));
+  if (credit > 0) out.push('זכות ₪' + credit);
+  return out.join(' · ');
+}
+
 // ק6 — one member's project state (server-side; the page / portal CONSUME it).
 // remaining = what is still owed now (split: debt − credit) + the installments still to come.
 function projectMemberView(d, t, acc, mkNow, emNow) {
@@ -11601,6 +11633,7 @@ function projectMemberView(d, t, acc, mkNow, emNow) {
     suspended: acc.suspended === true,
     paidBefore: parseFloat(p.paidBefore) > 0 ? Math.round(parseFloat(p.paidBefore) * 100) / 100 : 0,   // v2.14.87 (P1ב) — display
     scheduleText: startMonth ? projectScheduleText(d, acc, mkNow > startMonth ? mkNow : startMonth) : '',
+    planText: startMonth ? projectPlanText(d, acc, mkNow, sp, end) : '',   // v2.14.108 — from the actual balance
     progressText: total > 0 ? 'שולם ₪' + paid + ' מתוך ₪' + total + (status === 'active' ? ' · נותרו ' + left + ' תשלומים' : ' · ' + label) : ''
   };
 }

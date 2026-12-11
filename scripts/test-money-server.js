@@ -6626,6 +6626,56 @@ const v2_14_86_async = async () => {
     t.eq('paid 1700 of 1500 → זכות להעברה (remaining −200), NOT hidden', [v2.status, v2.remaining, S.projectHidden(d2, d2.tenants[0], d2.tenants[0].extraAccounts[0], MK, EM)], ['credit', -200, false]);
   }
 
+  t.section('v2.14.108 — "פריסת תשלומים" (planText) from the ACTUAL balance; pieces add up to remaining');
+  {
+    const F = (m) => S.extraFmtMonth(m);
+    const sumPlan = (txt) => (String(txt).match(/(פיגור )?₪(\d+(?:\.\d+)?)( × (\d+))?/g) || [])
+      .reduce((s, x) => { const m = x.match(/₪(\d+(?:\.\d+)?)( × (\d+))?/); return s + parseFloat(m[1]) * (m[3] ? Number(m[3]) : 1); }, 0);
+    // A — nothing paid: the original schedule, and planText = scheduleText-shaped
+    let d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    let v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('A: nothing paid → ₪750 × 2', v.planText, '₪750 × 2 (' + F(MK) + '–' + F(M(1)) + ')');
+    // B — active month paid → only the later month (חנה / טל case: "1250 × 2" was wrong)
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    pay(d, 1, 'pa', MK, 750, 750);
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('B: this month paid → only ₪750 (next month)', [v.planText, v.remaining], ['₪750 (' + F(M(1)) + ')', 750]);
+    t.eq('B: the old scheduleText still shows the original plan (kept for other readers)', v.scheduleText, '₪750 × 2 (' + F(MK) + '–' + F(M(1)) + ')');
+    // C — credit (prepaid 900) covers this month and lowers the next (חנה: 1008)
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK, { openingDebt: -900 })] })] });
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('C: credit 900 → this month covered, next ₪600', [v.planText, v.remaining], ['₪600 (' + F(M(1)) + ')', 600]);
+    // D — credit bigger than the whole plan → no month, "זכות ₪100"
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK, { openingDebt: -1600 })] })] });
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('D: credit beyond the plan → "זכות ₪100", remaining −100', [v.planText, v.remaining], ['זכות ₪100', -100]);
+    // E — partial this month (500 of 750) → the rest of this month + next month
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    pay(d, 1, 'pa', MK, 500, 750);
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('E: partial → ₪250 now + ₪750 next', v.planText, '₪250 (' + F(MK) + ') · ₪750 (' + F(M(1)) + ')');
+    t.eq('E: pieces add up to remaining', sumPlan(v.planText), v.remaining);
+    // F — schedule over, 750 unpaid → arrears only
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    pay(d, 1, 'pa', MK, 750, 750); closeExtraAccountsUnpaid(d, d.tenants[0], MK);
+    closeExtraAccountsUnpaid(d, d.tenants[0], M(1)); setMonth(d, M(2));
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], M(2), heb(M(2)));
+    t.eq('F: after the end → "פיגור ₪750" = remaining', [v.planText, v.remaining], ['פיגור ₪750', 750]);
+    // G — no start month → '' (as scheduleText)
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK, { project: { total: 1500, installments: 2 } })] })] });
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('G: no start month → empty', v.planText, '');
+    // H — the 11.12 backup: every row's plan adds up to its remaining
+    const fs = require('fs'), BK = '/mnt/user-data/uploads/8388e467-vaad-backup-2026-12-11.json';
+    if (fs.existsSync(BK)) {
+      const real = JSON.parse(fs.readFileSync(BK, 'utf8'));
+      const rv = S.projectStatusView(real, 'tpl_1794331065868');
+      t.eq('H: real backup — Σ plan = remaining for all ' + rv.rows.length + ' rows', rv.rows.every(r => sumPlan(r.planText) === r.remaining), true);
+      t.eq('H: חנה (1008) / תמי (1000 + 1250)', [rv.rows.find(r => r.name === 'חנה').planText, rv.rows.find(r => r.name === 'תמי').planText],
+        ['₪1008 (01/2027)', '₪1000 (12/2026) · ₪1250 (01/2027)']);
+    }
+  }
+
   t.section('v2.14.86 (P1) — projectStatusView');
   {
     const d = base({ tenants: [mem(2, { extraAccounts: [projAcc(2250, 3, MK)] }), mem(1, { extraAccounts: [projAcc(900, 3, MK, { id: 'pb' })] }), mem(3)] });
