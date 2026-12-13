@@ -963,7 +963,7 @@ function vpLogout() {
             </div>
             <div class="table-wrap">
               <table class="expense-table">
-                <thead><tr><th class="cb-col">✓</th><th>תאריך</th><th>תיאור</th><th>סכום</th><th>הערה / על מה ההוצאה</th></tr></thead>
+                <thead><tr><th class="cb-col">✓</th><th>תאריך</th><th>תיאור</th><th>סכום</th><th>הערה / על מה ההוצאה</th><th id="rptProjTh">פרויקט</th></tr></thead>
                 <tbody id="rptExpensesBody"></tbody>
               </table>
             </div>
@@ -2053,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.108';
+const HTML_VERSION = '2.14.109';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -8725,6 +8725,7 @@ function rptBuildColSelects() {
 }
 
 function rptAnalyze() {
+  rptProjPick = null;   // v2.14.109 (E2) — row indexes change with a new file
   const colDate = parseInt(document.getElementById('rptColDate').value);
   const colDesc = parseInt(document.getElementById('rptColDesc').value);
   const colDebit = parseInt(document.getElementById('rptColDebit').value);
@@ -8820,6 +8821,7 @@ function rptIsCheck(desc) {
 function rptRenderExpenses() {
   const tbody = document.getElementById('rptExpensesBody');
   let html = '';
+  const hasProj = rptProjTemplates().length > 0;   // v2.14.109 (E2) — column only in a building with a project
   rptExpenses.forEach(function(ex, i) {
     const needsNote = ex.isCheck && !ex.note;
     const rowStyle = needsNote ? ' style="background:rgba(210,153,34,.06);"' : '';
@@ -8830,9 +8832,12 @@ function rptRenderExpenses() {
     html += '<td style="font-family:monospace;color:var(--danger);white-space:nowrap;">'+ex.amount.toLocaleString()+'₪</td>';
     const ph = ex.isCheck ? 'על מה השיק? (למשל: תיקון אינסטלציה)' : 'הערה (אופציונלי)';
     html += '<td><input type="text" value="' + rptEsc(ex.note||'') + '" placeholder="' + ph + '" onInput="rptSetNote('+i+',this.value)" style="width:100%;min-width:150px;font-size:0.82rem;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text);font-family:inherit;"></td>';
+    if (hasProj) html += '<td style="white-space:nowrap;">' + rptProjCell(ex, i) + '</td>';   // v2.14.109 (E2)
     html += '</tr>';
+    if (hasProj && rptProjPick && rptProjPick.i === i) html += '<tr><td colspan="6">' + rptProjPickHtml() + '</td></tr>';
   });
   tbody.innerHTML = html;
+  const pth = document.getElementById('rptProjTh'); if (pth) pth.style.display = hasProj ? '' : 'none';
   rptUpdateCounts();
   rptUpdatePreview();
 }
@@ -11848,12 +11853,13 @@ let projWired = false;
 function openProjectStatus(i) {
   const t = accountTemplates[i];
   if (!t || t.linked === undefined) { toast('שמרו את התבניות קודם', 'error'); return; }
-  projCtx = { tplId: t.id, label: t.label, view: null, edit: null, plan: null };
+  projCtx = { tplId: t.id, label: t.label, view: null, edit: null, plan: null, led: {} };
   document.getElementById('projTitle').textContent = '📊 מצב פרויקט: ' + (t.label || '');
   document.getElementById('projSummary').innerHTML = '';
   document.getElementById('projBody').innerHTML = '<div style="color:var(--text2);">⏳ טוען…</div>';
   document.getElementById('projModal').style.display = 'flex';
-  if (!projWired) { projWired = true; document.getElementById('projBody').addEventListener('click', projOnClick); }
+  if (!projWired) { projWired = true; const pb = document.getElementById('projBody'); pb.addEventListener('click', projOnClick);
+    pb.addEventListener('input', projLedOnInput); pb.addEventListener('change', projLedOnInput); }   // v2.14.109 — ledger forms
   projLoad();
 }
 
@@ -11939,9 +11945,292 @@ function projEditHtml(r, plan, input) {
 function projRender() {
   if (!projCtx || !projCtx.view) return;
   document.getElementById('projSummary').innerHTML = projSummaryHtml(projCtx.view);
-  document.getElementById('projBody').innerHTML = projMigrationHtml(projCtx.view) + (projCtx.view.rows.length   // v2.14.87 (P1ב)
+  document.getElementById('projBody').innerHTML = projLedgerHtml(projCtx.view) + projMigrationHtml(projCtx.view) + (projCtx.view.rows.length   // v2.14.87 (P1ב) · v2.14.109 ledger first
     ? projRowsHtml(projCtx.view, projCtx.edit, projCtx.plan, projCtx.input)
     : '<div style="color:var(--text2);">עדיין אין דיירים בפרויקט — \"👥 החל על דיירים\" בהגדרות.</div>');
+}
+
+// ══ v2.14.109 (E1) — 💼 project budget + milestones + expenses (inside 📊 מצב פרויקט) ══
+// All numbers come from the server (projectStatusView.ledger). The page only shows them and
+// sends the operator's edits to POST /api/project-ledger/:tplId. The project money is MIXED
+// in the ועד account (Tal 13.12) → "יתרה" here = collected − paid to suppliers (accounting).
+function projLedFmt(n) { return '₪' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('he-IL'); }
+function projLedMonth(m) { return m ? String(m).slice(5) + '/' + String(m).slice(0, 4) : ''; }
+function projLedDate(s) { const p = String(s || '').split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : esc(s); }
+function projLedToday() { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+
+function projLedgerHtml(v) {
+  const L = v && v.ledger;
+  if (!L) return '';
+  const st = (projCtx && projCtx.led) || {};
+  const card = function(label, val, color, title) {
+    return '<div class="ple-card" title="' + esc(title || '') + '" style="flex:1;min-width:130px;padding:8px 10px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);">' +
+      '<div style="font-size:0.75rem;color:var(--text2);">' + label + '</div><div style="font-size:1.1rem;font-weight:700;' + (color ? 'color:' + color + ';' : '') + '">' + val + '</div></div>';
+  };
+  let h = '<div class="ple-wrap" style="margin-top:4px;">' +
+    '<h3 style="margin:6px 0;font-size:0.95rem;">💼 הכנסות מול הוצאות</h3>' +
+    '<div class="ple-cards" style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    card('נגבה מהדיירים', projLedFmt(L.collected), 'var(--accent)', 'מתוך יעד ' + projLedFmt(L.target)) +
+    card('שולם לספקים', projLedFmt(L.spent), '', '') +
+    card('יתרה בקופת הפרויקט', projLedFmt(L.cash), L.cash < 0 ? 'var(--danger)' : '', 'נגבה פחות שולם — יתרה חשבונאית') +
+    card('נותר לשלם לספקים', projLedFmt(L.toPay), '', 'לפי החוזים: ' + projLedFmt(L.budget)) +
+    '</div>' +
+    '<div class="ple-mixed-note" style="font-size:0.74rem;color:var(--text2);margin-top:4px;">הכסף של הפרויקט נמצא בחשבון הוועד — היתרה כאן חשבונאית: מה שנגבה מהדיירים פחות מה ששולם לספקים.</div>';
+  if (L.next) h += '<div class="ple-next" style="font-size:0.8rem;margin-top:6px;">📅 התשלום הבא לספק: <strong>' + esc(L.next.label) + '</strong> · ' + projLedFmt(L.next.amount) + ' · ' + projLedMonth(L.next.month) +
+    (L.next.short ? ' <span style="color:var(--danger);">— יותר מהיתרה כרגע</span>' : '') + '</div>';
+  (L.warnings || []).forEach(function(w){ h += '<div class="ple-warn" style="font-size:0.8rem;color:var(--danger);margin-top:4px;">⚠️ ' + esc(w) + '</div>'; });
+
+  // budget + milestones
+  h += '<div style="display:flex;gap:8px;align-items:center;margin-top:12px;"><strong style="font-size:0.88rem;">📋 תקציב ואבני דרך</strong><span style="flex:1;"></span>' +
+    '<button class="btn btn-secondary btn-sm" data-proj-op="led-lines">✏️ עריכת תקציב</button></div>';
+  if (st.mode === 'lines') h += projLedLinesEditor(st.draft || []);
+  else if (!L.lines.length) h += '<div style="font-size:0.8rem;color:var(--text2);margin-top:4px;">עדיין אין סעיפי תקציב. לחצו \"✏️ עריכת תקציב\" והוסיפו: קבלן, חומרים, חשמלאי… עם סכום החוזה ואבני הדרך לתשלום.</div>';
+  else {
+    h += '<table class="ple-lines" style="width:100%;font-size:0.8rem;margin-top:6px;"><tr><th style="text-align:right;">סעיף</th><th style="text-align:right;">ספק</th><th>חוזה</th><th>שולם</th><th>נותר</th></tr>';
+    L.lines.forEach(function(l){
+      h += '<tr class="ple-line"><td><strong>' + esc(l.label) + '</strong></td><td>' + esc(l.supplier) + '</td><td>' + projLedFmt(l.contract) + '</td><td>' + projLedFmt(l.paid) + '</td>' +
+        '<td' + (l.left < 0 ? ' style="color:var(--danger);" title="חריגה מהחוזה"' : '') + '>' + projLedFmt(l.left) + '</td></tr>';
+      l.milestones.forEach(function(m){
+        const color = m.status === 'paid' ? 'var(--accent)' : (m.due ? 'var(--danger)' : 'var(--text2)');
+        h += '<tr class="ple-ms" style="font-size:0.76rem;"><td colspan="2" style="padding-right:18px;">↳ ' + esc(m.label) + (m.month ? ' · ' + projLedMonth(m.month) : '') + '</td>' +
+          '<td>' + projLedFmt(m.amount) + '</td><td>' + projLedFmt(m.paid) + '</td><td style="color:' + color + ';">' + esc(m.statusLabel) + (m.due ? ' ⚠️ הגיע מועד' : '') + '</td></tr>';
+      });
+    });
+    h += '</table>';
+  }
+
+  // expenses
+  h += '<div style="display:flex;gap:8px;align-items:center;margin-top:12px;"><strong style="font-size:0.88rem;">🧾 הוצאות (' + L.expenses.length + ')</strong><span style="flex:1;"></span>' +
+    '<button class="btn btn-green btn-sm" data-proj-op="led-add">➕ הוצאה</button></div>' +
+    '<div style="font-size:0.74rem;color:var(--text2);">אפשר גם לשייך שורת חיוב מקובץ הבנק: 📊 דוחות ומגמות › דוחות הוצאות › 📁 לפרויקט.</div>';
+  if (st.mode === 'expense' && !st.editId) h += projLedExpenseForm(L, st.form || {});
+  if (!L.expenses.length) h += '<div style="font-size:0.8rem;color:var(--text2);margin-top:4px;">עדיין לא נרשמו הוצאות.</div>';
+  else {
+    h += '<table class="ple-exp" style="width:100%;font-size:0.78rem;margin-top:6px;"><tr><th style="text-align:right;">תאריך</th><th style="text-align:right;">ספק</th><th style="text-align:right;">סעיף</th><th>סכום</th><th style="text-align:right;">אסמכתא</th><th style="text-align:right;">הערה</th><th></th></tr>';
+    L.expenses.forEach(function(e){
+      h += '<tr class="ple-exp-row"><td>' + projLedDate(e.date) + '</td><td>' + esc(e.supplier) + '</td>' +
+        '<td>' + (e.lineLabel ? esc(e.lineLabel) + (e.milestoneLabel ? ' · ' + esc(e.milestoneLabel) : '') : '<span style="color:var(--text2);">ללא סעיף</span>') + '</td>' +
+        '<td>' + projLedFmt(e.amount) + '</td><td>' + esc([e.method, e.ref].filter(Boolean).join(' ')) + '</td>' +
+        '<td>' + (e.source === 'bank' ? '<span title="שויך מקובץ הבנק: ' + esc(e.desc || '') + '">🏦</span> ' : '') + esc(e.note) + '</td>' +
+        '<td style="white-space:nowrap;"><button class="btn btn-secondary btn-sm" data-proj-op="led-edit" data-id="' + esc(e.id) + '" title="עריכה">✏️</button> ' +
+        '<button class="btn btn-secondary btn-sm" data-proj-op="led-del" data-id="' + esc(e.id) + '" title="מחיקה">🗑</button></td></tr>';
+      if (st.mode === 'expense' && st.editId === e.id) h += '<tr><td colspan="7">' + projLedExpenseForm(L, st.form || {}) + '</td></tr>';
+    });
+    h += '</table>';
+  }
+  return h + '</div><h3 style="margin:16px 0 4px;font-size:0.95rem;">👥 גבייה מהדיירים</h3>';
+}
+
+function projLedExpenseForm(L, f) {
+  const line = (L.lines || []).find(function(l){ return l.id === f.lineId; });
+  const opt = function(val, label, sel){ return '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+  const bank = f.source === 'bank';
+  let lines = opt('', 'ללא סעיף', !f.lineId);
+  (L.lines || []).forEach(function(l){ lines += opt(l.id, l.label, l.id === f.lineId); });
+  let ms = opt('', '—', !f.milestoneId);
+  (line ? line.milestones : []).forEach(function(m){ ms += opt(m.id, m.label + ' (' + projLedFmt(m.open) + ' פתוח)', m.id === f.milestoneId); });
+  let meth = opt('', '—', !f.method);
+  (L.methods || []).forEach(function(m){ meth += opt(m, m, m === f.method); });
+  const inp = function(k, type, w, extra){ return '<input type="' + type + '" data-led-f="' + k + '" value="' + esc(f[k] == null ? '' : f[k]) + '" style="width:' + w + ';"' + (extra || '') + '>'; };
+  return '<div class="ple-form" style="margin-top:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:end;font-size:0.8rem;">' +
+    '<label>תאריך<br>' + inp('date', 'date', 'auto') + '</label>' +
+    '<label>סכום ₪<br>' + inp('amount', 'number', '100px', ' min="0" step="0.01"' + (bank ? ' disabled title="סכום מקובץ הבנק לא משתנה"' : '')) + '</label>' +
+    '<label>סעיף<br><select data-led-f="lineId">' + lines + '</select></label>' +
+    '<label>אבן דרך<br><select data-led-f="milestoneId"' + (line && line.milestones.length ? '' : ' disabled') + '>' + ms + '</select></label>' +
+    '<label>ספק<br>' + inp('supplier', 'text', '120px', ' placeholder="' + esc(line && line.supplier ? line.supplier : 'שם הספק') + '"') + '</label>' +
+    '<label>אמצעי<br><select data-led-f="method">' + meth + '</select></label>' +
+    '<label>אסמכתא<br>' + inp('ref', 'text', '90px', ' placeholder="מס׳ צ׳ק / חשבונית"') + '</label>' +
+    '<label style="flex:1;min-width:140px;">הערה<br>' + inp('note', 'text', '100%') + '</label>' +
+    '<button class="btn btn-green btn-sm" data-proj-op="led-save">💾 שמור</button>' +
+    '<button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>';
+}
+
+function projLedLinesEditor(draft) {
+  const inp = function(li, mi, k, type, w, val, ph){
+    return '<input type="' + type + '" data-led-li="' + li + '"' + (mi !== null ? ' data-led-mi="' + mi + '"' : '') + ' data-led-k="' + k + '" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '" style="width:' + w + ';">';
+  };
+  let h = '<div class="ple-editor" style="margin-top:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;font-size:0.8rem;">';
+  draft.forEach(function(l, li){
+    h += '<div class="ple-ed-line" style="padding:6px 0;border-bottom:1px solid var(--border);">' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+      inp(li, null, 'label', 'text', '150px', l.label, 'סעיף (למשל: קבלן)') +
+      inp(li, null, 'supplier', 'text', '130px', l.supplier, 'ספק') +
+      '<span>חוזה ₪</span>' + inp(li, null, 'contract', 'number', '100px', l.contract, '0') +
+      '<button class="btn btn-secondary btn-sm" data-proj-op="led-ms-add" data-li="' + li + '">➕ אבן דרך</button>' +
+      '<button class="btn btn-secondary btn-sm" data-proj-op="led-line-del" data-li="' + li + '" title="מחיקת הסעיף">🗑</button></div>';
+    (l.milestones || []).forEach(function(m, mi){
+      h += '<div class="ple-ed-ms" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 18px 0 0;">↳ ' +
+        inp(li, mi, 'label', 'text', '130px', m.label, 'אבן דרך (למשל: מקדמה)') +
+        '<span>₪</span>' + inp(li, mi, 'amount', 'number', '90px', m.amount, '0') +
+        '<span>חודש</span>' + inp(li, mi, 'month', 'month', 'auto', m.month, '') +
+        '<button class="btn btn-secondary btn-sm" data-proj-op="led-ms-del" data-li="' + li + '" data-mi="' + mi + '" title="מחיקת אבן הדרך">✖</button></div>';
+    });
+    h += '</div>';
+  });
+  return h + '<div style="display:flex;gap:8px;margin-top:8px;"><button class="btn btn-secondary btn-sm" data-proj-op="led-line-add">➕ סעיף</button><span style="flex:1;"></span>' +
+    '<button class="btn btn-green btn-sm" data-proj-op="led-lines-save">💾 שמור תקציב</button><button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>' +
+    '<div style="font-size:0.74rem;color:var(--text2);margin-top:4px;">אבני דרך = מתי ובכמה משלמים לספק. חודש של אבן דרך שעבר ולא שולמה מסומן ⚠️. סעיף או אבן דרך שיש להם הוצאות אי אפשר למחוק.</div></div>';
+}
+
+// typing in the forms → state (no re-draw, focus kept); a changed סעיף re-draws (milestone list)
+function projLedOnInput(ev) {
+  const el = ev && ev.target;
+  if (!el || !el.dataset || !projCtx || !projCtx.led) return;
+  const st = projCtx.led;
+  if (el.dataset.ledF && st.form) {
+    st.form[el.dataset.ledF] = el.value;
+    if (el.dataset.ledF === 'lineId' && ev.type === 'change') { st.form.milestoneId = ''; projRender(); }
+    return;
+  }
+  if (el.dataset.ledK !== undefined && st.draft) {
+    const l = st.draft[parseInt(el.dataset.ledLi, 10)];
+    if (!l) return;
+    if (el.dataset.ledMi !== undefined) { const m = (l.milestones || [])[parseInt(el.dataset.ledMi, 10)]; if (m) m[el.dataset.ledK] = el.value; }
+    else l[el.dataset.ledK] = el.value;
+  }
+}
+
+async function projLedOp(op, btn) {
+  const L = projCtx.view && projCtx.view.ledger;
+  if (!L) return;
+  const st = projCtx.led || (projCtx.led = {});
+  const li = btn.dataset.li !== undefined ? parseInt(btn.dataset.li, 10) : -1;
+  if (op === 'led-cancel') { projCtx.led = {}; projRender(); return; }
+  if (op === 'led-add') { projCtx.led = { mode: 'expense', editId: null, form: { date: projLedToday(), amount: '', lineId: '', milestoneId: '', supplier: '', method: '', ref: '', note: '' } }; projRender(); return; }
+  if (op === 'led-edit') {
+    const e = L.expenses.find(function(x){ return x.id === btn.dataset.id; });
+    if (!e) return;
+    projCtx.led = { mode: 'expense', editId: e.id, form: { date: e.date, amount: e.amount, lineId: e.lineId || '', milestoneId: e.milestoneId || '', supplier: e.supplier || '', method: e.method || '', ref: e.ref || '', note: e.note || '', source: e.source } };
+    projRender(); return;
+  }
+  if (op === 'led-del') {
+    const e = L.expenses.find(function(x){ return x.id === btn.dataset.id; });
+    if (!e || !confirm('למחוק את ההוצאה ' + projLedFmt(e.amount) + ' מ-' + projLedDate(e.date) + '?')) return;
+    await projLedPost({ op: 'delete', id: e.id }, '🗑 ההוצאה נמחקה'); return;
+  }
+  if (op === 'led-save') {
+    if (!st.form) return;
+    const f = Object.assign({}, st.form); delete f.source;
+    if (st.editId) await projLedPost({ op: 'update', id: st.editId, expense: f }, '✅ ההוצאה עודכנה');
+    else await projLedPost({ op: 'add', expense: f }, '✅ ההוצאה נרשמה');
+    return;
+  }
+  if (op === 'led-lines') {
+    projCtx.led = { mode: 'lines', draft: L.lines.map(function(l){ return { id: l.id, label: l.label, supplier: l.supplier, contract: l.contract,
+      milestones: l.milestones.map(function(m){ return { id: m.id, label: m.label, amount: m.amount, month: m.month || '' }; }) }; }) };
+    if (!projCtx.led.draft.length) projCtx.led.draft.push({ label: '', supplier: '', contract: '', milestones: [] });
+    projRender(); return;
+  }
+  if (!st.draft) return;
+  if (op === 'led-line-add') { st.draft.push({ label: '', supplier: '', contract: '', milestones: [] }); projRender(); return; }
+  if (op === 'led-line-del' && st.draft[li]) { st.draft.splice(li, 1); projRender(); return; }
+  if (op === 'led-ms-add' && st.draft[li]) { (st.draft[li].milestones = st.draft[li].milestones || []).push({ label: '', amount: '', month: '' }); projRender(); return; }
+  if (op === 'led-ms-del' && st.draft[li]) { st.draft[li].milestones.splice(parseInt(btn.dataset.mi, 10), 1); projRender(); return; }
+  if (op === 'led-lines-save') await projLedPost({ op: 'lines', lines: st.draft }, '✅ התקציב נשמר');
+}
+
+async function projLedPost(body, okMsg) {
+  if (!projCtx) return;
+  const tplId = projCtx.tplId;
+  try {
+    const res = await fetch(API + '/project-ledger/' + encodeURIComponent(tplId), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await res.json();
+    if (!d.ok) { toast(d.error || 'שגיאה', 'error'); return false; }
+    if (data) { data.projectLedgers = Object.assign({}, data.projectLedgers || {}); data.projectLedgers[tplId] = d.ledger; }
+    if (projCtx && projCtx.tplId === tplId) { if (d.view && d.view.ok) projCtx.view = d.view; projCtx.led = {}; projRender(); }
+    toast(okMsg + ((d.warnings || []).length ? ' · ⚠️ ' + d.warnings.join(' · ') : ''), (d.warnings || []).length ? 'info' : 'success');
+    return true;
+  } catch(e) { toast('שגיאת רשת', 'error'); return false; }
+}
+
+// ── v2.14.109 (E2) — expense report: link a bank debit row to a project ─────────
+// Twin of server pleBankKey (a render test compares both on the same samples).
+function pleBankKeyPage(date, amount, desc) {
+  const str = String(date == null ? '' : date).trim();
+  let y, m, dd, mt;
+  if ((mt = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +mt[1]; m = +mt[2]; dd = +mt[3]; }
+  else if ((mt = str.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/))) { dd = +mt[1]; m = +mt[2]; y = +mt[3]; if (y < 100) y += 2000; }
+  else return '';
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || dd < 1 || dd > new Date(Date.UTC(y, m, 0)).getUTCDate()) return '';
+  const n = typeof amount === 'number' ? amount : parseFloat(String(amount == null ? '' : amount).replace(/[,₪\s]/g, ''));
+  if (!isFinite(n)) return '';
+  const a = Math.round(n * 100) / 100;
+  return 'bank|' + y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0') + '|' + Math.abs(a).toFixed(2) + '|' + String(desc == null ? '' : desc).replace(/\s+/g, ' ').trim();
+}
+
+let rptProjPick = null;   // { i, tplId, lineId, milestoneId }
+
+function rptProjTemplates() {
+  return (typeof accountTemplates !== 'undefined' && Array.isArray(accountTemplates) ? accountTemplates : []).filter(function(t){ return t && t.id && tplIsProject(t); });
+}
+
+function rptProjLinked(ex) {
+  const key = pleBankKeyPage(ex.date, ex.amount, ex.desc);
+  const all = (typeof data !== 'undefined' && data && data.projectLedgers) || {};
+  if (!key) return null;
+  for (const tplId of Object.keys(all)) {
+    const L = all[tplId];
+    const e = L && Array.isArray(L.expenses) ? L.expenses.find(function(x){ return x && x.bankKey === key; }) : null;
+    if (e) {
+      const t = rptProjTemplates().find(function(x){ return x.id === tplId; });
+      const line = e.lineId ? (L.lines || []).find(function(l){ return l.id === e.lineId; }) : null;
+      return { tplId: tplId, label: t ? t.label : '', line: line ? line.label : '' };
+    }
+  }
+  return null;
+}
+
+function rptProjCell(ex, i) {
+  if (!rptProjTemplates().length) return '';
+  const lk = rptProjLinked(ex);
+  if (lk) return '<span class="rpt-proj-linked" style="font-size:0.78rem;color:var(--accent);">📁 ' + rptEsc(lk.label) + (lk.line ? ' · ' + rptEsc(lk.line) : '') + '</span>';
+  return '<button class="btn btn-secondary btn-sm" onclick="rptProjOpen(' + i + ')" title="שיוך ההוצאה לפרויקט">📁 לפרויקט</button>';
+}
+
+function rptProjPickHtml() {
+  const p = rptProjPick;
+  if (!p) return '';
+  const tpls = rptProjTemplates();
+  const L = ((typeof data !== 'undefined' && data && data.projectLedgers) || {})[p.tplId] || {};
+  const lines = Array.isArray(L.lines) ? L.lines : [];
+  const line = lines.find(function(l){ return l.id === p.lineId; });
+  const opt = function(val, label, sel){ return '<option value="' + rptEsc(val) + '"' + (sel ? ' selected' : '') + '>' + rptEsc(label) + '</option>'; };
+  let h = '<div class="rpt-proj-pick" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:0.8rem;padding:6px;border:1px dashed var(--border);border-radius:8px;">' +
+    '<label>פרויקט <select onchange="rptProjSet(\'tplId\',this.value)">' + tpls.map(function(t){ return opt(t.id, t.label, t.id === p.tplId); }).join('') + '</select></label>' +
+    '<label>סעיף <select onchange="rptProjSet(\'lineId\',this.value)">' + opt('', 'ללא סעיף', !p.lineId) + lines.map(function(l){ return opt(l.id, l.label, l.id === p.lineId); }).join('') + '</select></label>';
+  if (line && (line.milestones || []).length) h += '<label>אבן דרך <select onchange="rptProjSet(\'milestoneId\',this.value)">' + opt('', '—', !p.milestoneId) + line.milestones.map(function(m){ return opt(m.id, m.label, m.id === p.milestoneId); }).join('') + '</select></label>';
+  if (!lines.length) h += '<span style="color:var(--text2);">אין עדיין סעיפי תקציב — אפשר להגדיר ב-📊 מצב פרויקט.</span>';
+  return h + '<button class="btn btn-green btn-sm" onclick="rptProjCommit()">✅ שייך</button><button class="btn btn-secondary btn-sm" onclick="rptProjOpen(-1)">ביטול</button></div>';
+}
+
+function rptProjOpen(i) {
+  const tpls = rptProjTemplates();
+  rptProjPick = (i >= 0 && tpls.length) ? { i: i, tplId: tpls[0].id, lineId: '', milestoneId: '' } : null;
+  rptRenderExpenses();
+}
+
+function rptProjSet(k, v) {
+  if (!rptProjPick) return;
+  rptProjPick[k] = v;
+  if (k === 'tplId') { rptProjPick.lineId = ''; rptProjPick.milestoneId = ''; }
+  if (k === 'lineId') rptProjPick.milestoneId = '';
+  rptRenderExpenses();
+}
+
+async function rptProjCommit() {
+  const p = rptProjPick, ex = p && rptExpenses[p.i];
+  if (!ex) return;
+  try {
+    const res = await fetch(API + '/project-ledger/' + encodeURIComponent(p.tplId), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'add', expense: { source: 'bank', date: ex.date, amount: ex.amount, desc: ex.desc, note: ex.note || '', lineId: p.lineId, milestoneId: p.milestoneId } }) });
+    const d = await res.json();
+    if (!d.ok) { toast(d.error || 'שגיאה', 'error'); return; }
+    data.projectLedgers = Object.assign({}, data.projectLedgers || {}); data.projectLedgers[p.tplId] = d.ledger;
+    rptProjPick = null;
+    toast('📁 ההוצאה שויכה לפרויקט', 'success');
+    rptRenderExpenses();
+  } catch(e) { toast('שגיאת רשת', 'error'); }
 }
 
 function projEditBody() {
@@ -11955,6 +12244,7 @@ async function projOnClick(ev) {
   const btn = ev.target && ev.target.closest ? ev.target.closest('[data-proj-op]') : null;
   if (!btn || !projCtx) return;
   const op = btn.dataset.projOp;
+  if (op.indexOf('led-') === 0) { await projLedOp(op, btn); return; }   // v2.14.109 — ledger
   if (op === 'edit') { projCtx.edit = parseInt(btn.dataset.i, 10); projCtx.plan = null; projCtx.input = null; projCtx.planFor = null; projRender(); return; }
   if (op === 'cancel') { projCtx.edit = null; projCtx.plan = null; projCtx.input = null; projCtx.planFor = null; projRender(); return; }
   if (op === 'undo') { await projUndoMigration(); return; }   // v2.14.87 (P1ב)

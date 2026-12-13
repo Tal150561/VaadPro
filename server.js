@@ -2331,6 +2331,7 @@ app.post('/api/data', authMiddleware, (req, res) => {
   if (req.body && 'monthCloseView' in req.body) delete req.body.monthCloseView;         // v2.14.100 — display-only, built by GET /api/data
   if (req.body && 'lastBankFileAt' in req.body) delete req.body.lastBankFileAt;         // v2.14.104 — server-owned (stamped by bank-file commits)
   if (req.body && 'lastBankFile' in req.body) delete req.body.lastBankFile;             // v2.14.104 — display-only, built by GET /api/data
+  if (req.body && 'projectLedgers' in req.body) delete req.body.projectLedgers;         // v2.14.109 — server-owned (POST /api/project-ledger only)
   // v2.14.88 (P2) — the project part of combined transfers (manual import / manual mark).
   // Never persisted; checked and written inside the sentLog sync below (same save).
   // (kept on `req`, not in a local: the sync block below is also run standalone by the tests)
@@ -11667,7 +11668,258 @@ function projectStatusView(d, tplId) {
     summary: { members: rows.length, total: r2(sumTotal), paid: r2(sumPaid), remaining: r2(sumRemaining),
       pct: sumTotal > 0 ? Math.round(sumPaid / sumTotal * 1000) / 10 : 0, counts,
       unscheduled: rows.filter(r => !r.scheduled).length,
-      allDone: rows.length > 0 && counts.done === rows.length } };
+      allDone: rows.length > 0 && counts.done === rows.length },
+    // v2.14.109 — budget / milestones / expenses (income = the summary above, never recomputed)
+    ledger: projectLedgerView(d, tpl.id, r2(sumPaid), r2(sumTotal), mkNow) };
+}
+
+// ══ v2.14.109 (E1/E2) — project ledger: budget + milestones + expenses ══════════
+// Tal 13.12: the collected money is MIXED in the ועד bank account → the project "cash" is
+// an ACCOUNTING balance (collected from members − paid to suppliers), never a bank balance.
+// Stored per project definition in d.projectLedgers[tplId] = {lines, expenses, updatedAt}.
+// Server-owned: written ONLY by POST /api/project-ledger/:tplId (POST /api/data drops it).
+// Never read by any money function (recordPayment / closes / splits / debt / bank import).
+const PLE_MAX = { lines: 30, milestones: 12, expenses: 1000, text: 60, note: 200, ref: 40, amount: 10000000 };
+const PLE_METHODS = ['העברה', 'צ׳ק', 'מזומן', 'כרטיס אשראי', 'הוראת קבע', 'אחר'];
+
+function pleNum(x) {
+  const n = typeof x === 'number' ? x : parseFloat(String(x == null ? '' : x).replace(/[,₪\s]/g, ''));
+  return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
+function pleText(s, max) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// 'YYYY-MM-DD' | 'd.m.yyyy' | 'd/m/yyyy' | 'd-m-yy' → 'YYYY-MM-DD' (a real calendar day), else null.
+function pleDate(s) {
+  const str = String(s == null ? '' : s).trim();
+  let y, m, dd, mt;
+  if ((mt = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +mt[1]; m = +mt[2]; dd = +mt[3]; }
+  else if ((mt = str.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/))) { dd = +mt[1]; m = +mt[2]; y = +mt[3]; if (y < 100) y += 2000; }
+  else return null;
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || dd < 1) return null;
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (dd > dim) return null;
+  return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+}
+
+// The identity of a bank-file debit row (expense report). app.html has a byte-equal twin
+// (pleBankKeyPage) — a render test compares both on the same samples.
+function pleBankKey(date, amount, desc) {
+  const dt = pleDate(date), a = pleNum(amount);
+  if (!dt || !isFinite(a)) return '';
+  return 'bank|' + dt + '|' + Math.abs(a).toFixed(2) + '|' + String(desc == null ? '' : desc).replace(/\s+/g, ' ').trim();
+}
+
+function pleId(prefix) {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function pleLedgerOf(d, tplId) {
+  const all = (d && d.projectLedgers && typeof d.projectLedgers === 'object') ? d.projectLedgers : {};
+  const L = all[tplId];
+  return {
+    lines: L && Array.isArray(L.lines) ? L.lines : [],
+    expenses: L && Array.isArray(L.expenses) ? L.expenses : [],
+    updatedAt: L && L.updatedAt ? L.updatedAt : null
+  };
+}
+
+// The budget editor's lines → clean lines. A line / milestone that has expenses cannot be
+// removed (move or delete the expenses first). Ids of existing lines are kept.
+function pleSanitizeLines(input, ledger) {
+  const errors = [], warnings = [];
+  const prevIds = new Set((ledger.lines || []).map(l => l.id));
+  const prevMs = new Set();
+  (ledger.lines || []).forEach(l => (l.milestones || []).forEach(m => prevMs.add(l.id + '|' + m.id)));
+  if (!Array.isArray(input)) return { ok: false, errors: ['רשימת סעיפים לא תקינה'] };
+  if (input.length > PLE_MAX.lines) return { ok: false, errors: ['עד ' + PLE_MAX.lines + ' סעיפים'] };
+  const lines = [];
+  input.forEach((raw, i) => {
+    const r = raw || {};
+    const n = i + 1;
+    const label = pleText(r.label, PLE_MAX.text);
+    const id = (typeof r.id === 'string' && prevIds.has(r.id)) ? r.id : pleId('pl_');
+    if (!label) errors.push('סעיף ' + n + ': חסר שם');
+    const contract = (r.contract === '' || r.contract == null) ? 0 : pleNum(r.contract);
+    if (!isFinite(contract) || contract < 0 || contract > PLE_MAX.amount) errors.push('סעיף ' + n + ': סכום חוזה לא תקין');
+    const msIn = Array.isArray(r.milestones) ? r.milestones : [];
+    if (msIn.length > PLE_MAX.milestones) errors.push('סעיף ' + n + ': עד ' + PLE_MAX.milestones + ' אבני דרך');
+    const ms = [];
+    msIn.slice(0, PLE_MAX.milestones).forEach((rm, j) => {
+      const m = rm || {};
+      const mLabel = pleText(m.label, PLE_MAX.text) || ('אבן דרך ' + (j + 1));
+      const amt = pleNum(m.amount);
+      const month = String(m.month || '').trim();
+      if (!isFinite(amt) || amt <= 0 || amt > PLE_MAX.amount) errors.push('סעיף ' + n + ', ' + mLabel + ': סכום לא תקין');
+      if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) errors.push('סעיף ' + n + ', ' + mLabel + ': חודש לא תקין');
+      const mid = (typeof m.id === 'string' && prevMs.has(id + '|' + m.id)) ? m.id : pleId('pm_');
+      ms.push({ id: mid, label: mLabel, amount: isFinite(amt) ? amt : 0, month: month || null });
+    });
+    const msSum = Math.round(ms.reduce((s, m) => s + m.amount, 0) * 100) / 100;
+    if (contract > 0 && msSum > contract) warnings.push(label + ': אבני הדרך (₪' + msSum + ') גבוהות מהחוזה (₪' + contract + ')');
+    lines.push({ id, label, supplier: pleText(r.supplier, PLE_MAX.text), contract: isFinite(contract) ? contract : 0, milestones: ms });
+  });
+  // removed line / milestone with expenses → refuse
+  const keepIds = new Set(lines.map(l => l.id));
+  const keepMs = new Set();
+  lines.forEach(l => l.milestones.forEach(m => keepMs.add(l.id + '|' + m.id)));
+  (ledger.expenses || []).forEach(e => {
+    if (e.lineId && !keepIds.has(e.lineId)) {
+      const old = (ledger.lines || []).find(l => l.id === e.lineId);
+      errors.push('אי אפשר למחוק את הסעיף "' + (old ? old.label : '') + '" — יש לו הוצאות. העבירו או מחקו אותן קודם.');
+    } else if (e.lineId && e.milestoneId && !keepMs.has(e.lineId + '|' + e.milestoneId)) {
+      errors.push('אי אפשר למחוק אבן דרך שיש לה הוצאות — העבירו או מחקו אותן קודם.');
+    }
+  });
+  return { ok: errors.length === 0, lines, errors: Array.from(new Set(errors)), warnings };
+}
+
+// One expense from the page → a clean record, or an error. `prev` = the stored record (update).
+function pleSanitizeExpense(raw, ledger, prev) {
+  const e = raw || {};
+  const date = pleDate(e.date);
+  if (!date) return { ok: false, error: 'תאריך לא תקין' };
+  const amount = pleNum(e.amount);
+  if (!isFinite(amount) || amount <= 0 || amount > PLE_MAX.amount) return { ok: false, error: 'סכום לא תקין (חייב להיות גדול מ-0)' };
+  let lineId = typeof e.lineId === 'string' ? e.lineId : '';
+  let milestoneId = typeof e.milestoneId === 'string' ? e.milestoneId : '';
+  let line = null;
+  if (lineId) {
+    line = (ledger.lines || []).find(l => l.id === lineId);
+    if (!line) return { ok: false, error: 'הסעיף לא נמצא — רעננו את המסך' };
+  }
+  if (milestoneId) {
+    if (!line) return { ok: false, error: 'אבן דרך בלי סעיף' };
+    if (!(line.milestones || []).some(m => m.id === milestoneId)) return { ok: false, error: 'אבן הדרך לא שייכת לסעיף' };
+  }
+  const method = PLE_METHODS.includes(e.method) ? e.method : '';
+  const source = prev ? prev.source : (e.source === 'bank' ? 'bank' : 'manual');
+  const out = {
+    id: prev ? prev.id : pleId('pe_'),
+    date, amount, lineId: lineId || null, milestoneId: milestoneId || null,
+    supplier: pleText(e.supplier, PLE_MAX.text) || (line && line.supplier) || '',
+    method, ref: pleText(e.ref, PLE_MAX.ref), note: pleText(e.note, PLE_MAX.note), source,
+    at: prev ? prev.at : new Date().toISOString()
+  };
+  if (source === 'bank') {
+    const key = prev ? prev.bankKey : pleBankKey(e.date, e.amount, e.desc);
+    if (!key) return { ok: false, error: 'שורת הבנק לא תקינה' };
+    out.bankKey = key;
+    out.desc = prev ? (prev.desc || '') : pleText(e.desc, PLE_MAX.note);
+    if (prev && Math.abs(amount - prev.amount) > 0.005) return { ok: false, error: 'סכום של הוצאה מקובץ הבנק לא משתנה (אפשר למחוק ולשייך מחדש)' };
+  }
+  return { ok: true, exp: out };
+}
+
+// Which project (if any) already holds this bank row. Over ALL projects of the building.
+function pleBankKeyOwner(d, key) {
+  if (!key) return null;
+  const all = (d && d.projectLedgers && typeof d.projectLedgers === 'object') ? d.projectLedgers : {};
+  for (const tplId of Object.keys(all)) {
+    const L = all[tplId];
+    if (L && Array.isArray(L.expenses) && L.expenses.some(e => e && e.bankKey === key)) return tplId;
+  }
+  return null;
+}
+
+// The ledger part of "📊 מצב פרויקט". collected / target come from the members' view
+// (projectStatusView summary) — this function never computes member money itself.
+function projectLedgerView(d, tplId, collected, target, mkNow) {
+  const r2 = n => Math.round(n * 100) / 100;
+  const L = pleLedgerOf(d, tplId);
+  const exps = L.expenses.filter(e => e && isFinite(e.amount));
+  const byLine = {}, byMs = {};
+  let unassigned = 0;
+  exps.forEach(e => {
+    if (e.lineId) byLine[e.lineId] = (byLine[e.lineId] || 0) + e.amount; else unassigned += e.amount;
+    if (e.lineId && e.milestoneId) byMs[e.lineId + '|' + e.milestoneId] = (byMs[e.lineId + '|' + e.milestoneId] || 0) + e.amount;
+  });
+  const warnings = [];
+  let budget = 0, dueNow = 0;
+  const upcoming = [];
+  const lines = L.lines.map(l => {
+    const paid = r2(byLine[l.id] || 0);
+    budget += l.contract || 0;
+    const milestones = (l.milestones || []).map(m => {
+      const mp = r2(byMs[l.id + '|' + m.id] || 0);
+      const status = mp >= m.amount - 0.005 ? 'paid' : (mp > 0 ? 'partial' : 'open');
+      const open = r2(Math.max(0, m.amount - mp));
+      const due = status !== 'paid' && !!m.month && !!mkNow && m.month <= mkNow;
+      if (due) dueNow += open;
+      else if (status !== 'paid' && m.month) upcoming.push({ month: m.month, amount: open, label: l.label + ' · ' + m.label });
+      return { id: m.id, label: m.label, amount: m.amount, month: m.month || null, paid: mp, open, status, due,
+        statusLabel: { paid: 'שולם', partial: 'שולם חלקית', open: 'טרם שולם' }[status] };
+    });
+    const left = r2((l.contract || 0) - paid);
+    if (l.contract > 0 && paid > l.contract + 0.005) warnings.push('חריגה בסעיף "' + l.label + '": שולם ₪' + paid + ' מול חוזה ₪' + l.contract);
+    return { id: l.id, label: l.label, supplier: l.supplier || '', contract: l.contract || 0, paid, left, milestones };
+  });
+  const spent = r2(exps.reduce((s, e) => s + e.amount, 0));
+  budget = r2(budget); dueNow = r2(dueNow);
+  const cash = r2((collected || 0) - spent);
+  const toPay = r2(lines.reduce((s, l) => s + Math.max(0, l.left), 0));
+  if (budget > 0 && target > 0 && budget > target + 0.005) warnings.push('התקציב (₪' + budget + ') גבוה מיעד הגבייה (₪' + r2(target) + ') — חסרים ₪' + r2(budget - target));
+  if (dueNow > 0) warnings.push('אבני דרך שהגיע מועדן ולא שולמו: ₪' + dueNow + (dueNow > cash ? ' — יותר מהיתרה בקופת הפרויקט (₪' + cash + ')' : ''));
+  if (cash < 0) warnings.push('שולם לספקים יותר ממה שנגבה מהדיירים — הפער (₪' + r2(-cash) + ') יצא מקופת הוועד');
+  upcoming.sort((a, b) => a.month < b.month ? -1 : a.month > b.month ? 1 : 0);
+  const next = upcoming.length ? upcoming[0] : null;
+  const lineOf = id => L.lines.find(l => l.id === id);
+  const expenses = exps.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || '').localeCompare(a.at || '')).map(e => {
+    const l = e.lineId ? lineOf(e.lineId) : null;
+    const m = l && e.milestoneId ? (l.milestones || []).find(x => x.id === e.milestoneId) : null;
+    return Object.assign({}, e, { lineLabel: l ? l.label : '', milestoneLabel: m ? m.label : '' });
+  });
+  return {
+    collected: r2(collected || 0), target: r2(target || 0), spent, cash, budget, toPay, dueNow, unassigned: r2(unassigned),
+    next: next ? { month: next.month, amount: next.amount, label: next.label, short: next.amount > cash } : null,
+    lines, expenses, warnings, methods: PLE_METHODS.slice(), updatedAt: L.updatedAt,
+    empty: L.lines.length === 0 && exps.length === 0
+  };
+}
+
+// POST /api/project-ledger/:tplId — {op:'lines', lines} | {op:'add', expense} | {op:'update', id, expense} | {op:'delete', id}.
+// Returns {ok, ledger (the stored object), error?, warnings?}. Never touches anything but d.projectLedgers.
+function applyProjectLedgerOp(d, tplId, body) {
+  const b = body || {};
+  const tpl = (d.accountTemplates || []).find(t => t && t.id === tplId);
+  if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות' };
+  if (!isProjectTpl(tpl)) return { ok: false, error: 'זה לא חשבון פרויקט' };
+  const L = pleLedgerOf(d, tplId);
+  const next = { lines: L.lines.slice(), expenses: L.expenses.slice() };
+  let warnings = [];
+  if (b.op === 'lines') {
+    const s = pleSanitizeLines(b.lines, L);
+    if (!s.ok) return { ok: false, error: s.errors.join(' · '), errors: s.errors };
+    next.lines = s.lines; warnings = s.warnings;
+  } else if (b.op === 'add') {
+    if (next.expenses.length >= PLE_MAX.expenses) return { ok: false, error: 'הגעתם למספר ההוצאות המרבי בפרויקט' };
+    const s = pleSanitizeExpense(b.expense, L, null);
+    if (!s.ok) return s;
+    if (s.exp.source === 'bank') {
+      const owner = pleBankKeyOwner(d, s.exp.bankKey);
+      if (owner) {
+        const ot = (d.accountTemplates || []).find(t => t && t.id === owner);
+        return { ok: false, error: 'השורה הזו כבר משויכת לפרויקט "' + (ot ? crAccountKey(ot.label) : owner) + '"' };
+      }
+    }
+    next.expenses.push(s.exp);
+  } else if (b.op === 'update' || b.op === 'delete') {
+    const i = next.expenses.findIndex(e => e && e.id === b.id);
+    if (i < 0) return { ok: false, error: 'ההוצאה לא נמצאה — רעננו את המסך' };
+    if (b.op === 'delete') next.expenses.splice(i, 1);
+    else {
+      const s = pleSanitizeExpense(b.expense, L, next.expenses[i]);
+      if (!s.ok) return s;
+      next.expenses[i] = s.exp;
+    }
+  } else return { ok: false, error: 'פעולה לא מוכרת' };
+  next.updatedAt = new Date().toISOString();
+  const all = Object.assign({}, (d.projectLedgers && typeof d.projectLedgers === 'object') ? d.projectLedgers : {});
+  all[tplId] = next;
+  d.projectLedgers = all;
+  return { ok: true, ledger: next, warnings };
 }
 
 // Hidden after "הושלם" (ק6): portal, payments tab, messages (nothing owed). Kept in reports.
@@ -12756,6 +13008,15 @@ app.post('/api/account-templates/:id/project-migrate-undo', authMiddleware, (req
 app.get('/api/project-status', authMiddleware, (req, res) => {
   const d = loadTenantData(req.user.tenantId);
   res.json(projectStatusView(d, String((req.query && req.query.tpl) || '')));
+});
+
+// v2.14.109 — project ledger (budget + milestones + expenses). Writes ONLY projectLedgers.
+app.post('/api/project-ledger/:tplId', authMiddleware, (req, res) => {
+  const d = loadTenantData(req.user.tenantId);
+  const r = applyProjectLedgerOp(d, String(req.params.tplId || ''), req.body || {});
+  if (!r.ok) return res.json(r);
+  saveTenantData(req.user.tenantId, { projectLedgers: d.projectLedgers });
+  res.json({ ok: true, ledger: r.ledger, warnings: r.warnings || [], view: projectStatusView(d, String(req.params.tplId || '')) });
 });
 
 app.post('/api/tenant-accounts/:tenantId/:accountId/project', authMiddleware, (req, res) => {

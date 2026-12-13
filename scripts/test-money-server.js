@@ -6688,6 +6688,97 @@ const v2_14_86_async = async () => {
     t.eq('a linked account without a schedule → counted as unscheduled', S.projectStatusView(d2, 'P').summary.unscheduled, 1);
   }
 
+  t.section('v2.14.109 (E1/E2) — project ledger: dates, bank key, budget lines, expenses');
+  {
+    t.eq('pleDate: YYYY-MM-DD / d.m.yyyy / d/m/yy', [S.pleDate('2026-11-05'), S.pleDate('5.11.2026'), S.pleDate('05/11/26'), S.pleDate('5-1-2027')], ['2026-11-05', '2026-11-05', '2026-11-05', '2027-01-05']);
+    t.eq('pleDate: not a real day / junk → null', [S.pleDate('31.02.2026'), S.pleDate('2026-13-01'), S.pleDate(''), S.pleDate('אתמול'), S.pleDate(null)], [null, null, null, null, null]);
+    t.eq('bank key: date normalized, amount abs + 2 decimals, spaces folded', S.pleBankKey('15.11.2026', '-1,200', '  הום   סנטר '), 'bank|2026-11-15|1200.00|הום סנטר');
+    t.eq('bank key: same row in another date format → same key', S.pleBankKey('2026-11-15', 1200, 'הום סנטר'), S.pleBankKey('15/11/26', '1200.00', 'הום סנטר'));
+    t.eq('bank key: bad date / amount → empty', [S.pleBankKey('x', 1, 'a'), S.pleBankKey('1.1.2026', 'abc', 'a')], ['', '']);
+    const E = { lines: [], expenses: [] };
+    let s = S.pleSanitizeLines([{ label: '', contract: 5 }, { label: 'קבלן', contract: -1 }, { label: 'חשמל', contract: 100, milestones: [{ label: 'א', amount: 0 }, { label: 'ב', amount: 50, month: '2026-13' }] }], E);
+    t.eq('lines: missing name / negative contract / milestone 0 / bad month → errors', [s.ok, s.errors.length], [false, 4]);
+    s = S.pleSanitizeLines([{ label: ' קבלן ', supplier: 'י. שיפוצים', contract: '20,000', milestones: [{ label: '', amount: 15000, month: '2026-11' }, { label: 'סיום', amount: 8000 }] }], E);
+    t.eq('lines: clean; milestone without a name gets one; month optional', [s.ok, s.lines[0].label, s.lines[0].contract, s.lines[0].milestones.map(m => [m.label, m.amount, m.month])],
+      [true, 'קבלן', 20000, [['אבן דרך 1', 15000, '2026-11'], ['סיום', 8000, null]]]);
+    t.eq('lines: milestones above the contract → warning (saved)', s.warnings, ['קבלן: אבני הדרך (₪23000) גבוהות מהחוזה (₪20000)']);
+    const s2 = S.pleSanitizeLines([Object.assign({}, s.lines[0], { label: 'קבלן ראשי' }), { id: 'forged', label: 'חדש' }], { lines: s.lines, expenses: [] });
+    t.eq('lines: re-save keeps the ids of existing lines + milestones; a foreign id is replaced', [s2.lines[0].id === s.lines[0].id, s2.lines[0].milestones[0].id === s.lines[0].milestones[0].id, s2.lines[1].id !== 'forged'], [true, true, true]);
+    t.eq('lines: more than 30 → refused', S.pleSanitizeLines(Array.from({ length: 31 }, (_, i) => ({ label: 'x' + i })), E).ok, false);
+    const LG = { lines: s.lines, expenses: [] }, l0 = s.lines[0];
+    t.eq('expense: bad date / 0 / unknown line / milestone of nothing', [S.pleSanitizeExpense({ date: 'x', amount: 1 }, LG).error, S.pleSanitizeExpense({ date: '1.1.2026', amount: 0 }, LG).ok,
+      S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, lineId: 'nope' }, LG).ok, S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, milestoneId: l0.milestones[0].id }, LG).ok], ['תאריך לא תקין', false, false, false]);
+    const ex = S.pleSanitizeExpense({ date: '15.11.2026', amount: '15,000', lineId: l0.id, milestoneId: l0.milestones[0].id, method: 'צ׳ק', ref: '1234', method2: 'x' }, LG).exp;
+    t.eq('expense: clean record; supplier defaults to the line supplier; manual', [ex.date, ex.amount, ex.supplier, ex.method, ex.ref, ex.source, 'bankKey' in ex], ['2026-11-15', 15000, 'י. שיפוצים', 'צ׳ק', '1234', 'manual', false]);
+    t.eq('expense: unknown method → empty', S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, method: 'ביטקוין' }, LG).exp.method, '');
+    const bx = S.pleSanitizeExpense({ date: '01.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank' }, LG).exp;
+    t.eq('bank expense: key + desc kept', [bx.source, bx.bankKey, bx.desc], ['bank', 'bank|2026-12-01|1200.00|הום סנטר', 'הום סנטר']);
+    t.eq('bank expense update: amount cannot change; note can', [S.pleSanitizeExpense({ date: '01.12.2026', amount: 1300 }, LG, bx).ok, S.pleSanitizeExpense({ date: '01.12.2026', amount: 1200, note: 'דבק' }, LG, bx).exp],
+      [false, Object.assign({}, bx, { note: 'דבק', supplier: '' })]);
+  }
+
+  t.section('v2.14.109 (E1/E2) — applyProjectLedgerOp: writes ONLY d.projectLedgers; guards');
+  {
+    const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, MK)] })] });
+    d.accountTemplates.push({ id: 'P2', label: 'מעלית', type: 'fixed', frequency: 'monthly', amount: 0, project: { defaultInstallments: 2 } });
+    const before = J(d);
+    t.eq('not a project / unknown → refused, nothing written', [S.applyProjectLedgerOp(d, 'T1', { op: 'lines', lines: [] }).ok, S.applyProjectLedgerOp(d, 'zz', { op: 'add' }).ok, 'projectLedgers' in d], [false, false, false]);
+    t.eq('unknown op → refused', S.applyProjectLedgerOp(d, 'P', { op: 'hack' }).error, 'פעולה לא מוכרת');
+    let r = S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 20000, milestones: [{ label: 'מקדמה', amount: 8000, month: M(-1) }, { label: 'סיום', amount: 12000, month: M(1) }] }, { label: 'חומרים', contract: 4500 }] });
+    t.eq('lines saved', [r.ok, d.projectLedgers.P.lines.length], [true, 2]);
+    const L = d.projectLedgers.P.lines;
+    r = S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '10.11.2026', amount: 8000, lineId: L[0].id, milestoneId: L[0].milestones[0].id } });
+    r = S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '01.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank', lineId: L[1].id } });
+    t.eq('two expenses', d.projectLedgers.P.expenses.length, 2);
+    t.eq('the same bank row again (other format) → refused with the project name', S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '2026-12-01', amount: '1,200', desc: 'הום  סנטר', source: 'bank' } }).error, 'השורה הזו כבר משויכת לפרויקט "שיפוץ"');
+    t.eq('…also into ANOTHER project → refused', S.applyProjectLedgerOp(d, 'P2', { op: 'add', expense: { date: '1.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank' } }).ok, false);
+    t.eq('a manual expense with the same date/amount is NOT a duplicate', S.applyProjectLedgerOp(d, 'P2', { op: 'add', expense: { date: '1.12.2026', amount: 1200 } }).ok, true);
+    t.eq('removing a line / milestone that has expenses → refused, nothing changed', [S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [L[0]] }).ok,
+      S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [Object.assign({}, L[0], { milestones: [L[0].milestones[1]] }), L[1]] }).ok, d.projectLedgers.P.lines.length], [false, false, 2]);
+    const e1 = d.projectLedgers.P.expenses[0];
+    r = S.applyProjectLedgerOp(d, 'P', { op: 'update', id: e1.id, expense: { date: '11.11.2026', amount: 7500, lineId: L[0].id, milestoneId: L[0].milestones[0].id, note: 'תוקן' } });
+    t.eq('update: same id + at; new values', [r.ok, d.projectLedgers.P.expenses[0].id, d.projectLedgers.P.expenses[0].at, d.projectLedgers.P.expenses[0].amount, d.projectLedgers.P.expenses[0].note], [true, e1.id, e1.at, 7500, 'תוקן']);
+    t.eq('update / delete an unknown id → refused', [S.applyProjectLedgerOp(d, 'P', { op: 'update', id: 'x', expense: {} }).ok, S.applyProjectLedgerOp(d, 'P', { op: 'delete', id: 'x' }).ok], [false, false]);
+    r = S.applyProjectLedgerOp(d, 'P', { op: 'delete', id: d.projectLedgers.P.expenses[1].id });
+    t.eq('delete → the bank row can be linked again', [r.ok, S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '1.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank' } }).ok], [true, true]);
+    const after = J(d); delete after.projectLedgers;
+    t.eq('tenants / sentLog / paymentHistory / closedMonths / config untouched by every op', JSON.stringify(after), JSON.stringify(before));
+    const fnSrc = n => { const m = src.match(new RegExp('^(?:async )?function ' + n + '\\s*\\([\\s\\S]*?^\\}', 'm')); return m ? m[0] : ''; };
+    const money = ['recordPayment', 'closeMonthUnpaid', 'closeMonthUnpaidForBuilding', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit', 'splitCurrentMonthDebt', 'analyzeBankRowsServer', 'projectMemberView', 'planAccountBankImport'];
+    t.eq('no money function reads the ledger', money.filter(n => /projectLedgers|projectLedgerView|ple[A-Z]/.test(fnSrc(n))), []);
+    t.eq('POST /api/data drops projectLedgers (server-owned)', /if \(req\.body && 'projectLedgers' in req\.body\) delete req\.body\.projectLedgers;/.test(src.slice(src.indexOf("app.post('/api/data'"), src.indexOf("app.post('/api/data'") + 1500)), true);
+  }
+
+  t.section('v2.14.109 (E1) — projectLedgerView: income from the members view, budget / milestones / warnings');
+  {
+    const d = base({ tenants: [] });
+    S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', supplier: 'י', contract: 20000, milestones: [{ label: 'מקדמה', amount: 8000, month: M(-1) }, { label: 'אמצע', amount: 6000, month: MK }, { label: 'סיום', amount: 6000, month: M(2) }] },
+      { label: 'חומרים', contract: 1000 }] });
+    const L = d.projectLedgers.P.lines;
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 8000, lineId: L[0].id, milestoneId: L[0].milestones[0].id } });
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '2.1.2026', amount: 2000, lineId: L[0].id, milestoneId: L[0].milestones[1].id } });
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '3.1.2026', amount: 1500, lineId: L[1].id } });
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '4.1.2026', amount: 300 } });
+    let v = S.projectLedgerView(d, 'P', 20192, 39000, MK);
+    t.eq('totals: collected / spent / cash / budget / toPay / unassigned', [v.collected, v.spent, v.cash, v.budget, v.toPay, v.unassigned], [20192, 11800, 8392, 21000, 10000, 300]);
+    t.eq('milestones: paid / partial (due now) / open (later)', v.lines[0].milestones.map(m => [m.status, m.due, m.open]), [['paid', false, 0], ['partial', true, 4000], ['open', false, 6000]]);
+    t.eq('dueNow = the open part of milestones up to the active month', v.dueNow, 4000);
+    t.eq('next = the nearest later milestone; short when above the cash', [v.next.month, v.next.amount, v.next.label, v.next.short], [M(2), 6000, 'קבלן · סיום', false]);
+    t.eq('warnings: due milestone, overspent line', v.warnings, ['חריגה בסעיף "חומרים": שולם ₪1500 מול חוזה ₪1000', 'אבני דרך שהגיע מועדן ולא שולמו: ₪4000']);
+    t.eq('expenses newest first, with the line / milestone names', v.expenses.map(e => [e.date, e.lineLabel, e.milestoneLabel]), [['2026-01-04', '', ''], ['2026-01-03', 'חומרים', ''], ['2026-01-02', 'קבלן', 'אמצע'], ['2026-01-01', 'קבלן', 'מקדמה']]);
+    v = S.projectLedgerView(d, 'P', 3000, 15000, MK);
+    t.eq('low collection: budget above target, due above cash, negative cash', v.warnings.slice(1), ['התקציב (₪21000) גבוה מיעד הגבייה (₪15000) — חסרים ₪6000',
+      'אבני דרך שהגיע מועדן ולא שולמו: ₪4000 — יותר מהיתרה בקופת הפרויקט (₪-8800)', 'שולם לספקים יותר ממה שנגבה מהדיירים — הפער (₪8800) יצא מקופת הוועד']);
+    t.eq('next is "short" when above the cash', v.next.short, true);
+    const e = S.projectLedgerView(base({ tenants: [] }), 'P', 0, 0, MK);
+    t.eq('no ledger yet → empty view, no warnings', [e.empty, e.lines, e.expenses, e.warnings, e.next, e.cash], [true, [], [], [], null, 0]);
+    const d2 = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, MK)] }), mem(2, { extraAccounts: [projAcc(2250, 3, MK, { id: 'pb' })] })] });
+    pay(d2, 1, 'pa', MK, 750, 750);
+    S.applyProjectLedgerOp(d2, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 500 } });
+    const sv = S.projectStatusView(d2, 'P');
+    t.eq('projectStatusView.ledger: collected = summary.paid, target = summary.total (never recomputed)', [sv.ledger.collected, sv.ledger.target, sv.summary.paid, sv.summary.total, sv.ledger.cash], [750, 4500, 750, 4500, 250]);
+  }
+
   t.section('v2.14.86 (P1) — ✏️ change one member\'s schedule (past never changes)');
   {
     const mk = () => base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, M(-2))] })] });
@@ -6789,6 +6880,24 @@ const v2_14_86_async = async () => {
     const cc = await run(CHANGE, d, { params: { tenantId: '1', accountId: accId }, body: { installments: 5, dryRun: false } });
     t.eq('change commit → saved, 450 × 5', [cc.out.changed, cc.saves, S.extraAmountForMonth(d, d.tenants[0].extraAccounts[0], MK)], [true, [['tenants']], 450]);
     t.eq('sentLog / paymentHistory untouched by all project routes', JSON.stringify([d.sentLog, d.paymentHistory]), JSON.stringify([before.sentLog, before.paymentHistory]));
+  }
+
+  t.section('v2.14.109 (E1) — REAL POST /api/project-ledger/:tplId');
+  {
+    const LED = "app.post('/api/project-ledger/:tplId', authMiddleware, (req, res) => {";
+    const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, MK)] })] });
+    const before = J(d);
+    const bad = await run(LED, d, { params: { tplId: 'P' }, body: { op: 'add', expense: { date: 'x', amount: 5 } } });
+    t.eq('refused → nothing saved', [bad.out.ok, bad.out.error, bad.saves.length], [false, 'תאריך לא תקין', 0]);
+    const np = await run(LED, d, { params: { tplId: 'T1' }, body: { op: 'lines', lines: [] } });
+    t.eq('not a project → refused', [np.out.ok, np.saves.length], [false, 0]);
+    const ok = await run(LED, d, { params: { tplId: 'P' }, body: { op: 'lines', lines: [{ label: 'קבלן', contract: 1000, milestones: [{ label: 'א', amount: 2000 }] }] } });
+    t.eq('saved: ONLY projectLedgers; reply = stored ledger + warnings + fresh status view with the ledger',
+      [ok.out.ok, ok.saves, ok.out.ledger.lines[0].label, ok.out.warnings.length, ok.out.view.ok, ok.out.view.ledger.budget], [true, [['projectLedgers']], 'קבלן', 1, true, 1000]);
+    const ad = await run(LED, d, { params: { tplId: 'P' }, body: { op: 'add', expense: { date: '1.11.2026', amount: 400, lineId: d.projectLedgers.P.lines[0].id } } });
+    t.eq('add → view.ledger spent 400', [ad.out.ok, ad.out.view.ledger.spent, ad.saves], [true, 400, [['projectLedgers']]]);
+    const after = J(d); delete after.projectLedgers;
+    t.eq('everything else untouched', JSON.stringify(after), JSON.stringify(before));
   }
 
   t.section('v2.14.86 (P1, ק9–ק11) — REAL POST /api/account-templates: project sanitized + type lock');
