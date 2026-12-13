@@ -11597,6 +11597,25 @@ function projectPlanText(d, acc, mkNow, sp, end) {
   return out.join(' · ');
 }
 
+// v2.14.111 — the same pieces as projectPlanText, as numbers: {prior, months:{mk: amount}, credit}.
+// Feeds the 📅 תזרים tab. Same loop (credit consumed month by month); a test keeps both equal.
+function projectPlanMonths(d, acc, mkNow, sp, end) {
+  const r2 = n => Math.round(n * 100) / 100;
+  const months = {};
+  if (sp.owedCurrent > 0) months[mkNow] = r2(sp.owedCurrent);
+  let credit = r2(sp.creditLeft || 0);
+  if (end && end !== '9999-12') {
+    for (let m = crMonthAdd(mkNow, 1); m <= end; m = crMonthAdd(m, 1)) {
+      let a = r2(extraAmountForMonth(d, acc, m));
+      if (!(a > 0)) continue;
+      const use = Math.min(credit, a);
+      a = r2(a - use); credit = r2(credit - use);
+      if (a > 0) months[m] = a;
+    }
+  }
+  return { prior: sp.owedPrior > 0 ? r2(sp.owedPrior) : 0, months, credit };
+}
+
 // ק6 — one member's project state (server-side; the page / portal CONSUME it).
 // remaining = what is still owed now (split: debt − credit) + the installments still to come.
 function projectMemberView(d, t, acc, mkNow, emNow) {
@@ -11635,6 +11654,7 @@ function projectMemberView(d, t, acc, mkNow, emNow) {
     paidBefore: parseFloat(p.paidBefore) > 0 ? Math.round(parseFloat(p.paidBefore) * 100) / 100 : 0,   // v2.14.87 (P1ב) — display
     scheduleText: startMonth ? projectScheduleText(d, acc, mkNow > startMonth ? mkNow : startMonth) : '',
     planText: startMonth ? projectPlanText(d, acc, mkNow, sp, end) : '',   // v2.14.108 — from the actual balance
+    planMonths: projectPlanMonths(d, acc, mkNow, sp, end),   // v2.14.111 — the same pieces as numbers (📅 תזרים)
     progressText: total > 0 ? 'שולם ₪' + paid + ' מתוך ₪' + total + (status === 'active' ? ' · נותרו ' + left + ' תשלומים' : ' · ' + label) : ''
   };
 }
@@ -11670,7 +11690,8 @@ function projectStatusView(d, tplId) {
       unscheduled: rows.filter(r => !r.scheduled).length,
       allDone: rows.length > 0 && counts.done === rows.length },
     // v2.14.109 — budget / milestones / expenses (income = the summary above, never recomputed)
-    ledger: projectLedgerView(d, tpl.id, r2(sumPaid), r2(sumTotal), mkNow) };
+    // v2.14.111 — + cashflow (📅 תזרים) from the rows' planMonths
+    ledger: (() => { const L = projectLedgerView(d, tpl.id, r2(sumPaid), r2(sumTotal), mkNow); L.cashflow = projectCashflowView(rows, L, mkNow); return L; })() };
 }
 
 // ══ v2.14.109 (E1/E2) — project ledger: budget + milestones + expenses ══════════
@@ -11722,7 +11743,9 @@ function pleLedgerOf(d, tplId) {
   return {
     lines: L && Array.isArray(L.lines) ? L.lines : [],
     expenses: L && Array.isArray(L.expenses) ? L.expenses : [],
-    updatedAt: L && L.updatedAt ? L.updatedAt : null
+    updatedAt: L && L.updatedAt ? L.updatedAt : null,
+    closed: L && L.closed && typeof L.closed === 'object' ? L.closed : null,   // v2.14.111
+    reopened: L && L.reopened ? L.reopened : null
   };
 }
 
@@ -11874,9 +11897,77 @@ function projectLedgerView(d, tplId, collected, target, mkNow) {
   return {
     collected: r2(collected || 0), target: r2(target || 0), spent, cash, budget, toPay, dueNow, unassigned: r2(unassigned),
     next: next ? { month: next.month, amount: next.amount, label: next.label, short: next.amount > cash } : null,
-    lines, expenses, warnings, methods: PLE_METHODS.slice(), updatedAt: L.updatedAt,
+    lines, expenses, warnings: L.closed ? [] : warnings, methods: PLE_METHODS.slice(), updatedAt: L.updatedAt,
+    closed: L.closed || null,   // v2.14.111 — {at, decision, label, note, figures}; warnings hidden once closed
     empty: L.lines.length === 0 && exps.length === 0
   };
+}
+
+// ══ v2.14.111 — 📅 תזרים: expected collection (members' remaining plan) vs supplier milestones ══
+// rows = projectStatusView rows (each with planMonths); L = projectLedgerView. Display only.
+// Opening balance = L.cash (accounting). Arrears are counted in the active month (marked).
+// Milestones past their month and unpaid → the active month. Milestones without a month and
+// contract money not covered by any milestone → one "ללא מועד" row after the table.
+function projectCashflowView(rows, L, mkNow) {
+  const r2 = n => Math.round(n * 100) / 100;
+  const inc = {}, out = {}, outItems = {};
+  let prior = 0, lastMonth = mkNow;
+  (rows || []).forEach(r => {
+    const pm = r.planMonths || { prior: 0, months: {} };
+    prior += pm.prior || 0;
+    Object.keys(pm.months || {}).forEach(m => { inc[m] = (inc[m] || 0) + pm.months[m]; if (m > lastMonth) lastMonth = m; });
+  });
+  let undatedOut = 0;
+  const undatedItems = [];
+  ((L && L.lines) || []).forEach(l => {
+    let msOpen = 0;
+    l.milestones.forEach(m => {
+      msOpen += m.open;
+      if (!(m.open > 0)) return;
+      if (!m.month) { undatedOut += m.open; undatedItems.push(l.label + ' · ' + m.label); return; }
+      const mk = m.month < mkNow ? mkNow : m.month;
+      out[mk] = (out[mk] || 0) + m.open;
+      (outItems[mk] = outItems[mk] || []).push(l.label + ' · ' + m.label + (m.month < mkNow ? ' (מועד עבר)' : ''));
+      if (mk > lastMonth) lastMonth = mk;
+    });
+    const rest = r2(Math.max(0, l.left) - msOpen);
+    if (rest > 0) { undatedOut += rest; undatedItems.push(l.label + ' · יתרת חוזה בלי אבן דרך'); }
+  });
+  const months = [];
+  let bal = r2((L && L.cash) || 0), firstShort = null;
+  const opening = bal;
+  for (let m = mkNow; m <= lastMonth && months.length < 60; m = crMonthAdd(m, 1)) {
+    const i = r2((inc[m] || 0) + (m === mkNow ? prior : 0));
+    const o = r2(out[m] || 0);
+    bal = r2(bal + i - o);
+    if (bal < 0 && !firstShort) firstShort = { month: m, amount: r2(-bal) };
+    months.push({ month: m, in: i, out: o, balance: bal, prior: m === mkNow ? r2(prior) : 0, items: outItems[m] || [], short: bal < 0 });
+  }
+  const totalIn = r2(months.reduce((s, x) => s + x.in, 0)), totalOut = r2(months.reduce((s, x) => s + x.out, 0));
+  const endBal = r2(bal - undatedOut);
+  return { opening, months, totalIn, totalOut, prior: r2(prior), undated: { amount: r2(undatedOut), items: undatedItems },
+    end: bal, endAfterUndated: endBal, firstShort,
+    shortAfterUndated: !firstShort && endBal < 0 ? r2(-endBal) : 0 };
+}
+
+// ══ v2.14.111 — 🏁 project close: a recorded decision (no money moves) ══
+const PLE_CLOSE = {
+  surplus: [['credit_members', 'זיכוי לדיירים — יתרת זכות'], ['refund', 'החזר כספי לדיירים'], ['to_vaad', 'העברה לקופת הוועד']],
+  deficit: [['collect_more', 'גבייה נוספת מהדיירים'], ['from_vaad', 'מימון מקופת הוועד']],
+  balanced: [['balanced', 'מאוזן — אין יתרה']]
+};
+
+// The close preview from the live status view: figures, which decisions fit the balance, and
+// what is still open (members owing, suppliers to pay) — shown, never blocking.
+function planProjectClose(view) {
+  const L = view.ledger, s = view.summary;
+  const kind = L.cash > 0.005 ? 'surplus' : (L.cash < -0.005 ? 'deficit' : 'balanced');
+  const open = [];
+  if (s.remaining > 0) open.push('דיירים עוד חייבים לפרויקט ₪' + s.remaining + ' (הגבייה ממשיכה גם אחרי הסגירה)');
+  if (L.toPay > 0) open.push('נותר לשלם לספקים לפי החוזים ₪' + L.toPay);
+  return { ok: true, kind, options: PLE_CLOSE[kind].map(o => ({ id: o[0], label: o[1] })),
+    figures: { collected: L.collected, spent: L.spent, cash: L.cash, budget: L.budget, target: L.target, remaining: s.remaining, toPay: L.toPay },
+    open };
 }
 
 // POST /api/project-ledger/:tplId — {op:'lines', lines} | {op:'add', expense} | {op:'update', id, expense} | {op:'delete', id}.
@@ -11887,9 +11978,22 @@ function applyProjectLedgerOp(d, tplId, body) {
   if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות' };
   if (!isProjectTpl(tpl)) return { ok: false, error: 'זה לא חשבון פרויקט' };
   const L = pleLedgerOf(d, tplId);
-  const next = { lines: L.lines.slice(), expenses: L.expenses.slice() };
+  const next = { lines: L.lines.slice(), expenses: L.expenses.slice(), closed: L.closed };
   let warnings = [];
-  if (b.op === 'lines') {
+  // v2.14.111 — a closed project is read-only until "פתיחה מחדש"
+  if (L.closed && b.op !== 'reopen') return { ok: false, error: 'הפרויקט סגור — לחצו "פתיחה מחדש" כדי לשנות' };
+  if (b.op === 'close') {
+    const view = projectStatusView(d, tplId);
+    const plan = planProjectClose(view);
+    if (b.dryRun !== false) return Object.assign({ dryRun: true }, plan);
+    const opt = plan.options.find(o => o.id === b.decision);
+    if (!opt) return { ok: false, error: 'בחרו החלטה שמתאימה ליתרה (' + plan.options.map(o => o.label).join(' / ') + ')' };
+    next.closed = { at: new Date().toISOString(), decision: opt.id, label: opt.label, kind: plan.kind, note: pleText(b.note, PLE_MAX.note), figures: plan.figures };
+  } else if (b.op === 'reopen') {
+    if (!L.closed) return { ok: false, error: 'הפרויקט לא סגור' };
+    next.closed = null;
+    next.reopened = { at: new Date().toISOString(), was: L.closed };
+  } else if (b.op === 'lines') {
     const s = pleSanitizeLines(b.lines, L);
     if (!s.ok) return { ok: false, error: s.errors.join(' · '), errors: s.errors };
     next.lines = s.lines; warnings = s.warnings;
@@ -11915,6 +12019,8 @@ function applyProjectLedgerOp(d, tplId, body) {
       next.expenses[i] = s.exp;
     }
   } else return { ok: false, error: 'פעולה לא מוכרת' };
+  if (!next.closed) delete next.closed;
+  if (!next.reopened && L.reopened) next.reopened = L.reopened;   // keep the last reopen trace
   next.updatedAt = new Date().toISOString();
   const all = Object.assign({}, (d.projectLedgers && typeof d.projectLedgers === 'object') ? d.projectLedgers : {});
   all[tplId] = next;
@@ -13014,7 +13120,7 @@ app.get('/api/project-status', authMiddleware, (req, res) => {
 app.post('/api/project-ledger/:tplId', authMiddleware, (req, res) => {
   const d = loadTenantData(req.user.tenantId);
   const r = applyProjectLedgerOp(d, String(req.params.tplId || ''), req.body || {});
-  if (!r.ok) return res.json(r);
+  if (!r.ok || r.dryRun) return res.json(r);   // v2.14.111 — close preview saves nothing
   saveTenantData(req.user.tenantId, { projectLedgers: d.projectLedgers });
   res.json({ ok: true, ledger: r.ledger, warnings: r.warnings || [], view: projectStatusView(d, String(req.params.tplId || '')) });
 });

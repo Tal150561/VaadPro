@@ -6779,6 +6779,79 @@ const v2_14_86_async = async () => {
     t.eq('projectStatusView.ledger: collected = summary.paid, target = summary.total (never recomputed)', [sv.ledger.collected, sv.ledger.target, sv.summary.paid, sv.summary.total, sv.ledger.cash], [750, 4500, 750, 4500, 250]);
   }
 
+  t.section('v2.14.111 — planMonths = the "פריסת תשלומים" pieces as numbers');
+  {
+    const sumM = pm => Object.values(pm.months).reduce((s, x) => s + x, 0) + pm.prior;
+    let d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    let v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('nothing paid → this month + next', v.planMonths, { prior: 0, months: { [MK]: 750, [M(1)]: 750 }, credit: 0 });
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK, { openingDebt: -900 })] })] });
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('credit 900 → next month 600 only (as planText "₪600")', [v.planMonths.months, sumM(v.planMonths) === v.remaining], [{ [M(1)]: 600 }, true]);
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK, { openingDebt: -1600 })] })] });
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('credit beyond the plan → no months, credit 100', [v.planMonths.months, v.planMonths.credit], [{}, 100]);
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    pay(d, 1, 'pa', MK, 750, 750); closeExtraAccountsUnpaid(d, d.tenants[0], MK);
+    closeExtraAccountsUnpaid(d, d.tenants[0], M(1)); setMonth(d, M(2));
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], M(2), heb(M(2)));
+    t.eq('after the end, 750 unpaid → prior 750 (= "פיגור ₪750")', [v.planMonths.prior, v.planMonths.months, sumM(v.planMonths) === v.remaining], [750, {}, true]);
+    d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] });
+    pay(d, 1, 'pa', MK, 500, 750);
+    v = S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    t.eq('partial → 250 now + 750 next; Σ = remaining', [v.planMonths.months, sumM(v.planMonths) === v.remaining], [{ [MK]: 250, [M(1)]: 750 }, true]);
+  }
+
+  t.section('v2.14.111 — 📅 projectCashflowView: income by month vs milestones, running balance');
+  {
+    const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, MK)] }), mem(2, { extraAccounts: [projAcc(2250, 3, MK, { id: 'pb' })] })] });
+    pay(d, 1, 'pa', MK, 750, 750);
+    S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 10000, milestones: [{ label: 'מקדמה', amount: 1000, month: M(-1) }, { label: 'אמצע', amount: 2000, month: MK },
+      { label: 'סיום', amount: 5000, month: M(1) }, { label: 'בדק', amount: 500 }] }] });
+    const cf = S.projectStatusView(d, 'P').ledger.cashflow;
+    t.eq('opening = the accounting cash (750 collected, 0 spent)', cf.opening, 750);
+    t.eq('months from the active month to the last installment', cf.months.map(m => m.month), [MK, M(1), M(2)]);
+    t.eq('in = Σ members\' planMonths; out = open milestones (past due → active month)', cf.months.map(m => [m.in, m.out]), [[750, 3000], [1500, 5000], [1500, 0]]);
+    t.eq('running balance + short flags', cf.months.map(m => [m.balance, m.short]), [[-1500, true], [-5000, true], [-3500, true]]);
+    t.eq('first short month', cf.firstShort, { month: MK, amount: 1500 });
+    t.eq('past-due milestone is labelled; items per month', cf.months[0].items, ['קבלן · מקדמה (מועד עבר)', 'קבלן · אמצע']);
+    t.eq('undated: the milestone without a month + contract not covered by milestones', cf.undated, { amount: 2000, items: ['קבלן · בדק', 'קבלן · יתרת חוזה בלי אבן דרך'] });
+    t.eq('totals + end balances', [cf.totalIn, cf.totalOut, cf.end, cf.endAfterUndated], [3750, 8000, -3500, -5500]);
+    const cf2 = S.projectCashflowView([{ planMonths: { prior: 300, months: { [M(1)]: 100 } } }], { cash: 50, lines: [{ label: 'א', left: 200, milestones: [{ label: 'x', open: 200, month: M(1) }] }] }, MK);
+    t.eq('arrears counted in the active month (marked), positive path', [cf2.months.map(m => [m.in, m.prior, m.balance]), cf2.firstShort, cf2.shortAfterUndated], [[[300, 300, 350], [100, 0, 250]], null, 0]);
+    const cf3 = S.projectCashflowView([], { cash: 100, lines: [{ label: 'א', left: 300, milestones: [] }] }, MK);
+    t.eq('no schedule, contract without milestones → only the active month; short only after the undated row', [cf3.months.length, cf3.firstShort, cf3.shortAfterUndated], [1, null, 200]);
+  }
+
+  t.section('v2.14.111 — 🏁 close: preview, decision by balance, read-only, reopen');
+  {
+    const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, MK)] })] });
+    pay(d, 1, 'pa', MK, 750, 750);
+    S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 1000 }] });
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 500, lineId: d.projectLedgers.P.lines[0].id } });
+    const before = J(d);
+    const pv = S.applyProjectLedgerOp(d, 'P', { op: 'close' });
+    t.eq('close preview (default): surplus 250, the 3 surplus decisions, open items, nothing written', [pv.dryRun, pv.kind, pv.figures.cash, pv.options.map(o => o.id), pv.open.length, JSON.stringify(d) === JSON.stringify(before)],
+      [true, 'surplus', 250, ['credit_members', 'refund', 'to_vaad'], 2, true]);
+    t.eq('open items text', pv.open, ['דיירים עוד חייבים לפרויקט ₪1500 (הגבייה ממשיכה גם אחרי הסגירה)', 'נותר לשלם לספקים לפי החוזים ₪500']);
+    t.eq('a decision that does not fit the balance → refused', S.applyProjectLedgerOp(d, 'P', { op: 'close', dryRun: false, decision: 'from_vaad' }).ok, false);
+    const c = S.applyProjectLedgerOp(d, 'P', { op: 'close', dryRun: false, decision: 'to_vaad', note: 'החלטת אסיפה 20.12' });
+    const cl = d.projectLedgers.P.closed;
+    t.eq('closed: decision + label + kind + note + figures snapshot', [c.ok, cl.decision, cl.label, cl.kind, cl.note, cl.figures.cash, !!cl.at], [true, 'to_vaad', 'העברה לקופת הוועד', 'surplus', 'החלטת אסיפה 20.12', 250, true]);
+    const ro = 'הפרויקט סגור — לחצו "פתיחה מחדש" כדי לשנות';
+    t.eq('closed → add / lines / delete / close again refused', ['add', 'lines', 'delete', 'close'].map(op => S.applyProjectLedgerOp(d, 'P', { op, lines: [], expense: { date: '1.1.2026', amount: 1 }, id: 'x' }).error), [ro, ro, ro, ro]);
+    const sv = S.projectStatusView(d, 'P');
+    t.eq('status view: ledger.closed shown, warnings hidden', [sv.ledger.closed.decision, sv.ledger.warnings], ['to_vaad', []]);
+    t.eq('reopen → open again, trace kept, edits work', [S.applyProjectLedgerOp(d, 'P', { op: 'reopen' }).ok, d.projectLedgers.P.closed, d.projectLedgers.P.reopened.was.decision,
+      S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '2.1.2026', amount: 10 } }).ok, !!d.projectLedgers.P.reopened], [true, undefined, 'to_vaad', true, true]);
+    t.eq('reopen when not closed → refused', S.applyProjectLedgerOp(d, 'P', { op: 'reopen' }).ok, false);
+    const z = base({ tenants: [] });
+    t.eq('balanced → "מאוזן" only; deficit → collect_more / from_vaad', [S.applyProjectLedgerOp(z, 'P', { op: 'close' }).options.map(o => o.id),
+      (S.applyProjectLedgerOp(z, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 5 } }), S.applyProjectLedgerOp(z, 'P', { op: 'close' }).options.map(o => o.id))], [['balanced'], ['collect_more', 'from_vaad']]);
+    const after = J(d); delete after.projectLedgers; const bf = J(before); delete bf.projectLedgers;
+    t.eq('close / reopen never touch tenants / sentLog / history', JSON.stringify(after), JSON.stringify(bf));
+  }
+
   t.section('v2.14.86 (P1) — ✏️ change one member\'s schedule (past never changes)');
   {
     const mk = () => base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, M(-2))] })] });
@@ -6898,6 +6971,16 @@ const v2_14_86_async = async () => {
     t.eq('add → view.ledger spent 400', [ad.out.ok, ad.out.view.ledger.spent, ad.saves], [true, 400, [['projectLedgers']]]);
     const after = J(d); delete after.projectLedgers;
     t.eq('everything else untouched', JSON.stringify(after), JSON.stringify(before));
+  }
+
+  t.section('v2.14.111 — REAL route: close preview saves nothing; close commit saves only projectLedgers');
+  {
+    const LED = "app.post('/api/project-ledger/:tplId', authMiddleware, (req, res) => {";
+    const d = base({ tenants: [] });
+    const pv = await run(LED, d, { params: { tplId: 'P' }, body: { op: 'close' } });
+    t.eq('preview → dryRun, no save', [pv.out.dryRun, pv.out.kind, pv.saves.length], [true, 'balanced', 0]);
+    const cc = await run(LED, d, { params: { tplId: 'P' }, body: { op: 'close', dryRun: false, decision: 'balanced' } });
+    t.eq('commit → saved projectLedgers only; view shows closed', [cc.out.ok, cc.saves, cc.out.view.ledger.closed.decision], [true, [['projectLedgers']], 'balanced']);
   }
 
   t.section('v2.14.86 (P1, ק9–ק11) — REAL POST /api/account-templates: project sanitized + type lock');

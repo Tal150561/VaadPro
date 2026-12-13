@@ -5684,10 +5684,12 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '15.11.2026', amount: 8000, lineId: LL[0].id, milestoneId: LL[0].milestones[0].id, method: 'העברה', ref: '77' } });
   S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '01.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank', note: '<x>' } });
   const view = { ok: true, ledger: S.projectLedgerView(d, 'P', 20192, 39000, MKL), rows: [] };
-  const V = runInSandbox('var projCtx = { led: {} };\n' + extractFunctions(appL, ['esc', 'projLedFmt', 'projLedMonth', 'projLedDate', 'projLedgerHtml', 'projLedBudgetHtml', 'projLedExpensesHtml', 'projTabsHtml', 'projLedExpenseForm', 'projLedLinesEditor'])
-    + '\nconst PROJ_TABS = ' + JSON.stringify([['members', '👥 גבייה מדיירים'], ['budget', '📋 תקציב ואבני דרך'], ['expenses', '🧾 הוצאות']]) + ';\nmodule.exports={projLedgerHtml,setLed:function(s){projCtx.led=s;},all:function(v){return projLedgerHtml(v)+projLedBudgetHtml(v)+projLedExpensesHtml(v);},head:projLedgerHtml,tabs:projTabsHtml};', {});
+  const V = runInSandbox('var projCtx = { led: {} };\n' + extractFunctions(appL, ['esc', 'projLedFmt', 'projLedMonth', 'projLedDate', 'projLedgerHtml', 'projLedBudgetHtml', 'projLedExpensesHtml', 'projTabsHtml', 'projLedExpenseForm', 'projLedLinesEditor', 'projLedCloseHtml', 'projLedCashflowHtml'])
+    + '\nconst PROJ_CLOSE_KIND = { surplus: "עודף", deficit: "גירעון", balanced: "מאוזן" };\nconst PROJ_TABS = ' + JSON.stringify([['members', '👥 גבייה מדיירים'], ['budget', '📋 תקציב ואבני דרך'], ['expenses', '🧾 הוצאות'], ['cashflow', '📅 תזרים']]) + ';\nmodule.exports={projLedgerHtml,setLed:function(s){projCtx.led=s;},all:function(v){return projLedgerHtml(v)+projLedBudgetHtml(v)+projLedExpensesHtml(v);},head:projLedgerHtml,tabs:projTabsHtml};', {});
   // v2.14.110 — the screen is in tabs: head (cards) + budget tab + expenses tab; `all` = the three parts
-  t.eq('v2.14.110 PROJ_TABS in the page = the test copy', /const PROJ_TABS = \[\['members', '👥 גבייה מדיירים'\], \['budget', '📋 תקציב ואבני דרך'\], \['expenses', '🧾 הוצאות'\]\];/.test(appL), true);
+  // v2.14.111 — changed ON PURPOSE: 4th tab 📅 תזרים
+  t.eq('v2.14.110 PROJ_TABS in the page = the test copy', /const PROJ_TABS = \[\['members', '👥 גבייה מדיירים'\], \['budget', '📋 תקציב ואבני דרך'\], \['expenses', '🧾 הוצאות'\], \['cashflow', '📅 תזרים'\]\];/.test(appL), true);
+  t.eq('v2.14.111 PROJ_CLOSE_KIND in the page = the test copy', appL.includes("const PROJ_CLOSE_KIND = { surplus: 'עודף', deficit: 'גירעון', balanced: 'מאוזן' };"), true);
   let h = V.all(view);
   const fmt = n => '₪' + n.toLocaleString('he-IL');
   t.eq('cards: collected / spent / cash / to pay (server numbers)', [h.includes('נגבה מהדיירים'), h.includes(fmt(20192)), h.includes(fmt(9200)), h.includes(fmt(10992)), h.includes(fmt(13800))], [true, true, true, true, true]);
@@ -5701,7 +5703,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   const hd = V.head(view);
   t.eq('v2.14.110 head = cards + warnings only (no budget / expenses tables)', [hd.includes('ple-cards'), hd.includes('ple-warn'), hd.includes('ple-lines'), hd.includes('ple-exp')], [true, true, false, false]);
   const tb = V.tabs(Object.assign({}, view, { rows: [1, 2, 3] }), 'budget');
-  t.eq('v2.14.110 tabs: 3 buttons with counts, the open one marked', [(tb.match(/data-proj-op="tab"/g) || []).length, tb.includes('👥 גבייה מדיירים <span style="font-size:0.75rem;color:var(--text2);">(3)</span>'),
+  t.eq('v2.14.110 tabs: 4 buttons (v2.14.111 + תזרים, no count) with counts, the open one marked', [(tb.match(/data-proj-op="tab"/g) || []).length - 1 + (tb.includes('📅 תזרים</button>') ? 0 : 9), tb.includes('👥 גבייה מדיירים <span style="font-size:0.75rem;color:var(--text2);">(3)</span>'),
     tb.includes('📋 תקציב ואבני דרך <span style="font-size:0.75rem;color:var(--text2);">(2)</span>'), tb.includes('🧾 הוצאות <span style="font-size:0.75rem;color:var(--text2);">(2)</span>'), (tb.match(/aria-selected="true"/g) || []).length, /aria-selected="true" class="proj-tab on" data-proj-op="tab" data-tab="budget"/.test(tb)],
     [3, true, true, true, 1, true]);
   const empty = V.all({ ledger: S.projectLedgerView({ accountTemplates: [] }, 'P', 0, 0, MKL) });
@@ -5780,7 +5782,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   const scE = { API: '/api', accountTemplates: tplsE, data: dataE, rptExpenses: [{ date: '01.12.2026', desc: 'הום סנטר', amount: 1200, checked: true }, { date: '02.12.2026', desc: 'חשמל <b>', amount: 300, note: 'n' }],
     document: { getElementById: id => id === 'rptExpensesBody' ? tbody : id === 'rptProjTh' ? th : null }, rptUpdateCounts() {}, rptUpdatePreview() {}, toast: (m, k) => toastsE.push([m, k]),
     fetch: (u, o) => { postsE.push([u, JSON.parse(o.body)]); return Promise.resolve({ json: () => Promise.resolve({ ok: true, ledger: { lines: [], expenses: [{ bankKey: 'bank|2026-12-02|300.00|חשמל <b>' }] } }) }); } };
-  const E = new Function(Object.keys(scE).join(','), 'var rptProjPick = null;\n' + extractFunctions(appL, ['tplIsProject', 'rptEsc', 'pleBankKeyPage', 'rptProjTemplates', 'rptProjLinked', 'rptProjCell', 'rptProjPickHtml', 'rptProjOpen', 'rptProjSet', 'rptProjCommit', 'rptRenderExpenses'])
+  const E = new Function(Object.keys(scE).join(','), 'var rptProjPick = null;\n' + extractFunctions(appL, ['tplIsProject', 'rptEsc', 'pleBankKeyPage', 'rptProjTemplates', 'rptProjOpenTemplates', 'rptProjLinked', 'rptProjCell', 'rptProjPickHtml', 'rptProjOpen', 'rptProjSet', 'rptProjCommit', 'rptRenderExpenses'])
     + '\n; return { rptRenderExpenses, rptProjOpen, rptProjSet, rptProjCommit, pick: () => rptProjPick, setT: v => { accountTemplates = v; } };').apply(null, Object.keys(scE).map(k => scE[k]));
   E.rptRenderExpenses();
   t.eq('linked row → "📁 שיפוץ לובי · חומרים"; other row → 📁 לפרויקט; column shown', [tbody.innerHTML.includes('📁 שיפוץ לובי · חומרים'), (tbody.innerHTML.match(/rptProjOpen\(1\)/g) || []).length, th.style.display], [true, 1, '']);
@@ -5797,7 +5799,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('a building without a project: no column, no 📁', [th.style.display, tbody.innerHTML.includes('📁')], ['none', false]);
   })()]);
   t.eq('rptAnalyze resets the pick (row indexes change)', /rptProjPick = null;/.test(extractFunctions(appL, ['rptAnalyze'])), true);
-  t.eq('v2.14.110 guide: the 3 tabs', gdL.includes('<strong>שלושה טאבים</strong>'), true);
+  t.eq('v2.14.110 guide: the tabs (v2.14.111: four)', gdL.includes('<strong>ארבעה טאבים</strong>'), true);
   t.eq('guide: vpg-project-ledger + vpg-rpt-project', [gdL.includes('id="vpg-project-ledger"'), gdL.includes('חשבונאית'), gdL.includes('אבני דרך'), gdL.includes('id="vpg-rpt-project"'), gdL.includes('לא תשויך פעמיים')], [true, true, true, true, true]);
 }
 
@@ -5821,6 +5823,106 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('old server (no ledger): no tabs, members as before', body.innerHTML, '<HEAD><MIG><div style="color:var(--text2);">עדיין אין דיירים בפרויקט — "👥 החל על דיירים" בהגדרות.</div>');
   t.eq('summary line on top stays', sum.innerHTML, '<SUM>');
   t.eq('opening the screen starts on members', /led: \{\}, tab: 'members' \}/.test(extractFunctions(appT, ['openProjectStatus'])), true);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.111 — 📅 תזרים tab + 🏁 close (REAL server views, EXECUTED actions)
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.111 — 📅 תזרים renders the REAL server cashflow');
+  const S = require('./test-lib').loadServer();
+  const appC = readSource('public/app.html'), gdC = readSource('public/vaadpro-guide.js');
+  const MKC = '2026-12';
+  const V = runInSandbox('var projCtx = { led: {} };\nconst PROJ_CLOSE_KIND = { surplus: "עודף", deficit: "גירעון", balanced: "מאוזן" };\n' + extractFunctions(appC, ['esc', 'projLedFmt', 'projLedMonth', 'projLedDate', 'projLedCashflowHtml', 'projLedCloseHtml', 'projLedgerHtml', 'projLedBudgetHtml', 'projLedExpensesHtml', 'projLedExpenseForm', 'projLedLinesEditor'])
+    + '\nmodule.exports={cf:projLedCashflowHtml,close:projLedCloseHtml,head:projLedgerHtml,budget:projLedBudgetHtml,exp:projLedExpensesHtml,setLed:function(s){projCtx.led=s;}};', {});
+  const fmt = n => '₪' + n.toLocaleString('he-IL');
+  const L1 = { cash: 1000, lines: [{ label: 'קבלן <b>', left: 9000, milestones: [{ label: 'מקדמה', open: 3000, month: '2026-11' }, { label: 'סיום', open: 5000, month: '2027-01' }, { label: 'בדק', open: 1000, month: null }] }] };
+  const C1 = S.projectCashflowView([{ planMonths: { prior: 500, months: { '2026-12': 2000, '2027-01': 2000 } } }], L1, MKC);
+  let h = V.cf({ ledger: { cashflow: C1 } });
+  t.eq('one row per month, short month highlighted', [(h.match(/class="cf-row"/g) || []).length, (h.match(/rgba\(248,81,73,\.08\)/g) || []).length], [2, 1]);
+  t.eq('first-short warning with month + amount (server numbers)', h.includes('⚠️ ב-01/2027 חסרים ' + fmt(2500)), true);
+  t.eq('opening balance + arrears note + items (escaped, past due marked)', [h.includes('<strong>' + fmt(1000) + '</strong>'), h.includes('כולל פיגור ' + fmt(500)), h.includes('קבלן &lt;b&gt; · מקדמה (מועד עבר)')], [true, true, true]);
+  t.eq('undated row with the end balance after it', [h.includes('⏳ עוד לשלם לספקים בלי מועד: <strong>' + fmt(1000) + '</strong>'), h.includes('קבלן &lt;b&gt; · בדק')], [true, true]);
+  const C2 = S.projectCashflowView([{ planMonths: { prior: 0, months: { '2026-12': 100 } } }], { cash: 500, lines: [{ label: 'א', left: 300, milestones: [{ label: 'x', open: 300, month: '2026-12' }] }] }, MKC);
+  t.eq('no shortage → ✅ line, no red', [V.cf({ ledger: { cashflow: C2 } }).includes('✅ לפי הצפי היתרה לא יורדת מתחת לאפס'), V.cf({ ledger: { cashflow: C2 } }).includes('cf-short')], [true, false]);
+  const C3 = S.projectCashflowView([], { cash: 100, lines: [{ label: 'א', left: 300, milestones: [] }] }, MKC);
+  t.eq('short only after the undated payments → the amber line', V.cf({ ledger: { cashflow: C3 } }).includes('חסרים ' + fmt(200) + '.'), true);
+  t.eq('no cashflow in the payload → nothing', V.cf({ ledger: {} }), '');
+
+  t.section('v2.14.111 — 🏁 close panel / closed banner / read-only tabs');
+  const Lopen = { closed: null }, closedRec = { at: '2026-12-20T10:00:00.000Z', decision: 'to_vaad', label: 'העברה לקופת הוועד', kind: 'surplus', note: 'אסיפה <i>', figures: { collected: 39000, spent: 37500, cash: 1500 } };
+  t.eq('open project → "🏁 סגירת פרויקט" button only', [V.close(Lopen, {}).includes('data-proj-op="led-close"'), V.close(Lopen, {}).includes('ple-close')], [true, false]);
+  t.eq('close mode without the plan yet → loading', V.close(Lopen, { mode: 'close' }).includes('⏳ טוען'), true);
+  const plan = { kind: 'surplus', figures: { target: 39000, collected: 39000, budget: 36000, spent: 37500, cash: 1500 }, open: ['נותר לשלם לספקים לפי החוזים ₪500'],
+    options: [{ id: 'credit_members', label: 'זיכוי לדיירים — יתרת זכות' }, { id: 'refund', label: 'החזר כספי לדיירים' }, { id: 'to_vaad', label: 'העברה לקופת הוועד' }] };
+  h = V.close(Lopen, { mode: 'close', plan, decision: 'refund', note: 'x"y' });
+  t.eq('panel: final report, surplus amount, open items, 3 radios (chosen checked), note escaped, ✅', [h.includes('עודף ' + fmt(1500)), h.includes('⚠️ נותר לשלם לספקים'), (h.match(/name="pleCloseDec"/g) || []).length,
+    /value="refund" checked/.test(h), h.includes('value="x&quot;y"'), h.includes('data-proj-op="led-close-ok"'), h.includes('לא מזכה, לא מחזירה ולא מעבירה כסף')], [true, true, 3, true, true, true, true]);
+  h = V.close({ closed: closedRec }, {});
+  t.eq('closed banner: date, kind + amount, decision, note escaped, reopen', [h.includes('ב-20.12.2026'), h.includes('עודף ' + fmt(1500)), h.includes('<strong>העברה לקופת הוועד</strong>'), h.includes('אסיפה &lt;i&gt;'), h.includes('data-proj-op="led-reopen"'), h.includes('led-close"')], [true, true, true, true, true, false]);
+  const d = { config: {}, tenants: [], accountTemplates: [{ id: 'P', label: 'שיפוץ', project: { defaultInstallments: 3 } }] };
+  S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 100 }] });
+  S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '1.12.2026', amount: 50 } });
+  S.applyProjectLedgerOp(d, 'P', { op: 'close', dryRun: false, decision: 'collect_more' });
+  const vc = { ledger: S.projectLedgerView(d, 'P', 0, 0, MKC) };
+  V.setLed({});
+  const bud = V.budget(vc), ex = V.exp(vc);
+  t.eq('closed (REAL view): no ✏️ תקציב / ➕ / ✏️ / 🗑; 🔒 shown; head = banner', [bud.includes('led-lines'), ex.includes('led-add'), ex.includes('led-edit'), ex.includes('led-del'), bud.includes('🔒 הפרויקט סגור') && ex.includes('🔒 הפרויקט סגור'), V.head(vc).includes('ple-closed')],
+    [false, false, false, false, true, true]);
+
+  t.section('v2.14.111 — close / reopen actions (EXECUTED) → the right POST');
+  const posts = [], toasts = []; let confirmOk = true;
+  const replies = [];
+  const sc = { API: '/api', toast: (m, k) => toasts.push([m, k]), confirm: () => confirmOk, data: {},
+    fetch: (u, o) => { posts.push(JSON.parse(o.body)); return Promise.resolve({ json: () => Promise.resolve(replies.shift()) }); } };
+  const A = new Function(Object.keys(sc).join(','), 'var projCtx = null; function projRender(){}\n' + extractFunctions(appC, ['esc', 'projLedFmt', 'projLedDate', 'projLedToday', 'projLedOnInput', 'projLedOp', 'projLedPost', 'projLedClosePreview'])
+    + '\n; return { set: c => { projCtx = c; }, get: () => projCtx, projLedOp, projLedOnInput };').apply(null, Object.keys(sc).map(k => sc[k]));
+  const btn = op => ({ dataset: { projOp: op } });
+  global.__crRuns = (global.__crRuns || []).concat([(async () => {
+    A.set({ tplId: 'P', view: { ledger: { lines: [], expenses: [] } }, led: {} });
+    replies.push(Object.assign({ ok: true, dryRun: true }, plan));
+    await A.projLedOp('led-close', btn('led-close'));
+    t.eq('🏁 → preview request {op:close} (no dryRun:false), plan stored', [posts[0], A.get().led.mode, A.get().led.plan.kind], [{ op: 'close' }, 'close', 'surplus']);
+    await A.projLedOp('led-close-ok', btn('led-close-ok'));
+    t.eq('✅ without a decision → toast, no request', [posts.length, toasts[0]], [1, ['בחרו החלטה', 'error']]);
+    A.projLedOnInput({ type: 'change', target: { dataset: { ledC: 'decision' }, type: 'radio', checked: true, value: 'to_vaad' } });
+    A.projLedOnInput({ type: 'input', target: { dataset: { ledC: 'note' }, type: 'text', value: 'אסיפה 20.12' } });
+    A.projLedOnInput({ type: 'change', target: { dataset: { ledC: 'decision' }, type: 'radio', checked: false, value: 'refund' } });
+    t.eq('radio / note → state (an unchecked radio is ignored)', [A.get().led.decision, A.get().led.note], ['to_vaad', 'אסיפה 20.12']);
+    confirmOk = false;
+    await A.projLedOp('led-close-ok', btn('led-close-ok'));
+    t.eq('confirm cancelled → no request', posts.length, 1);
+    confirmOk = true;
+    replies.push({ ok: true, ledger: { closed: { decision: 'to_vaad' } }, warnings: [], view: { ok: true, ledger: { closed: {} } } });
+    await A.projLedOp('led-close-ok', btn('led-close-ok'));
+    t.eq('✅ → {op:close, dryRun:false, decision, note}; panel closed', [posts[1], A.get().led], [{ op: 'close', dryRun: false, decision: 'to_vaad', note: 'אסיפה 20.12' }, {}]);
+    replies.push({ ok: true, dryRun: true, kind: 'balanced', options: [{ id: 'balanced', label: 'מאוזן — אין יתרה' }], figures: {}, open: [] });
+    await A.projLedOp('led-close', btn('led-close'));
+    t.eq('one possible decision → pre-selected', A.get().led.decision, 'balanced');
+    replies.push({ ok: true, ledger: {}, warnings: [], view: { ok: true, ledger: {} } });
+    await A.projLedOp('led-reopen', btn('led-reopen'));
+    t.eq('↩️ + confirm → {op:reopen}', posts[posts.length - 1], { op: 'reopen' });
+    replies.push({ ok: false, error: 'הפרויקט סגור — לחצו "פתיחה מחדש" כדי לשנות' });
+    await A.projLedOp('led-close', btn('led-close'));
+    t.eq('preview refused (already closed) → panel closed + error toast', [A.get().led, toasts[toasts.length - 1][1]], [{}, 'error']);
+  })()]);
+
+  t.section('v2.14.111 — expense report: a closed project takes no new rows');
+  const tbody = { innerHTML: '' }, th = { style: {} };
+  const dataE = { projectLedgers: { P: { closed: { decision: 'x' }, lines: [], expenses: [] } } };
+  const scE = { API: '/api', accountTemplates: [{ id: 'P', label: 'שיפוץ', project: {} }, { id: 'Q', label: 'מעלית', project: {} }], data: dataE, rptExpenses: [{ date: '01.12.2026', desc: 'x', amount: 5 }],
+    document: { getElementById: id => id === 'rptExpensesBody' ? tbody : id === 'rptProjTh' ? th : null }, rptUpdateCounts() {}, rptUpdatePreview() {}, toast() {}, fetch() {} };
+  const E = new Function(Object.keys(scE).join(','), 'var rptProjPick = null;\n' + extractFunctions(appC, ['tplIsProject', 'rptEsc', 'pleBankKeyPage', 'rptProjTemplates', 'rptProjOpenTemplates', 'rptProjLinked', 'rptProjCell', 'rptProjPickHtml', 'rptProjOpen', 'rptProjSet', 'rptRenderExpenses'])
+    + '\n; return { rptRenderExpenses, rptProjOpen, setT: v => { accountTemplates = v; } };').apply(null, Object.keys(scE).map(k => scE[k]));
+  E.rptProjOpen(0);
+  t.eq('picker lists only the OPEN project (מעלית), not the closed one', [tbody.innerHTML.includes('>מעלית<'), tbody.innerHTML.includes('>שיפוץ<')], [true, false]);
+  E.setT([{ id: 'P', label: 'שיפוץ', project: {} }]);
+  E.rptProjOpen(-1);
+  t.eq('only a closed project → "🔒 הפרויקט סגור", no 📁 button', [tbody.innerHTML.includes('🔒 הפרויקט סגור'), tbody.innerHTML.includes('rptProjOpen(0)')], [true, false]);
+
+  t.eq('projRender: the cashflow tab draws projLedCashflowHtml', /else if \(tab === 'cashflow'\) body = projLedCashflowHtml\(projCtx\.view\);/.test(extractFunctions(appC, ['projRender'])), true);
+  t.eq('onInput: close fields first (radio only when checked)', /if \(el\.dataset\.ledC && st\.mode === 'close'\) \{ if \(el\.type !== 'radio' \|\| el\.checked\) st\[el\.dataset\.ledC\] = el\.value; return; \}/.test(extractFunctions(appC, ['projLedOnInput'])), true);
+  t.eq('guide: 📅 תזרים + 🏁 close (records only, reopen)', [gdC.includes('<strong>📅 תזרים</strong> (הטאב הרביעי)'), gdC.includes('חסרים ₪X'), gdC.includes('<strong>🏁 סגירת פרויקט</strong>'), gdC.includes('הסגירה לא מזכה, לא מחזירה ולא מעבירה כסף'), gdC.includes('↩️ פתיחה מחדש')], [true, true, true, true, true]);
 }
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

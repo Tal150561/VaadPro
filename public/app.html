@@ -2053,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.110';
+const HTML_VERSION = '2.14.111';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -11950,6 +11950,7 @@ function projRender() {
   let body;
   if (tab === 'budget') body = projLedBudgetHtml(projCtx.view);
   else if (tab === 'expenses') body = projLedExpensesHtml(projCtx.view);
+  else if (tab === 'cashflow') body = projLedCashflowHtml(projCtx.view);   // v2.14.111
   else body = projMigrationHtml(projCtx.view) + (projCtx.view.rows.length   // v2.14.87 (P1ב)
     ? projRowsHtml(projCtx.view, projCtx.edit, projCtx.plan, projCtx.input)
     : '<div style="color:var(--text2);">עדיין אין דיירים בפרויקט — \"👥 החל על דיירים\" בהגדרות.</div>');
@@ -11986,6 +11987,7 @@ function projLedgerHtml(v) {
   if (L.next) h += '<div class="ple-next" style="font-size:0.8rem;margin-top:6px;">📅 התשלום הבא לספק: <strong>' + esc(L.next.label) + '</strong> · ' + projLedFmt(L.next.amount) + ' · ' + projLedMonth(L.next.month) +
     (L.next.short ? ' <span style="color:var(--danger);">— יותר מהיתרה כרגע</span>' : '') + '</div>';
   (L.warnings || []).forEach(function(w){ h += '<div class="ple-warn" style="font-size:0.8rem;color:var(--danger);margin-top:4px;">⚠️ ' + esc(w) + '</div>'; });
+  h += projLedCloseHtml(L, st);   // v2.14.111 — 🏁
 
   return h + '</div>';
 }
@@ -11997,7 +11999,7 @@ function projLedBudgetHtml(v) {
   const st = (projCtx && projCtx.led) || {};
   let h = '<div class="ple-tab-budget">';
   h += '<div style="display:flex;gap:8px;align-items:center;margin-top:4px;"><span style="flex:1;"></span>' +
-    '<button class="btn btn-secondary btn-sm" data-proj-op="led-lines">✏️ עריכת תקציב</button></div>';
+    (L.closed ? '<span style="font-size:0.78rem;color:var(--text2);">🔒 הפרויקט סגור</span>' : '<button class="btn btn-secondary btn-sm" data-proj-op="led-lines">✏️ עריכת תקציב</button>') + '</div>';
   if (st.mode === 'lines') h += projLedLinesEditor(st.draft || []);
   else if (!L.lines.length) h += '<div style="font-size:0.8rem;color:var(--text2);margin-top:4px;">עדיין אין סעיפי תקציב. לחצו \"✏️ עריכת תקציב\" והוסיפו: קבלן, חומרים, חשמלאי… עם סכום החוזה ואבני הדרך לתשלום.</div>';
   else {
@@ -12024,7 +12026,7 @@ function projLedExpensesHtml(v) {
   const st = (projCtx && projCtx.led) || {};
   let h = '<div class="ple-tab-exp">';
   h += '<div style="display:flex;gap:8px;align-items:center;margin-top:4px;"><span style="flex:1;"></span>' +
-    '<button class="btn btn-green btn-sm" data-proj-op="led-add">➕ הוצאה</button></div>' +
+    (L.closed ? '<span style="font-size:0.78rem;color:var(--text2);">🔒 הפרויקט סגור</span>' : '<button class="btn btn-green btn-sm" data-proj-op="led-add">➕ הוצאה</button>') + '</div>' +
     '<div style="font-size:0.74rem;color:var(--text2);">אפשר גם לשייך שורת חיוב מקובץ הבנק: 📊 דוחות ומגמות › דוחות הוצאות › 📁 לפרויקט.</div>';
   if (st.mode === 'expense' && !st.editId) h += projLedExpenseForm(L, st.form || {});
   if (!L.expenses.length) h += '<div style="font-size:0.8rem;color:var(--text2);margin-top:4px;">עדיין לא נרשמו הוצאות.</div>';
@@ -12035,8 +12037,8 @@ function projLedExpensesHtml(v) {
         '<td>' + (e.lineLabel ? esc(e.lineLabel) + (e.milestoneLabel ? ' · ' + esc(e.milestoneLabel) : '') : '<span style="color:var(--text2);">ללא סעיף</span>') + '</td>' +
         '<td>' + projLedFmt(e.amount) + '</td><td>' + esc([e.method, e.ref].filter(Boolean).join(' ')) + '</td>' +
         '<td>' + (e.source === 'bank' ? '<span title="שויך מקובץ הבנק: ' + esc(e.desc || '') + '">🏦</span> ' : '') + esc(e.note) + '</td>' +
-        '<td style="white-space:nowrap;"><button class="btn btn-secondary btn-sm" data-proj-op="led-edit" data-id="' + esc(e.id) + '" title="עריכה">✏️</button> ' +
-        '<button class="btn btn-secondary btn-sm" data-proj-op="led-del" data-id="' + esc(e.id) + '" title="מחיקה">🗑</button></td></tr>';
+        '<td style="white-space:nowrap;">' + (L.closed ? '' : '<button class="btn btn-secondary btn-sm" data-proj-op="led-edit" data-id="' + esc(e.id) + '" title="עריכה">✏️</button> ' +
+        '<button class="btn btn-secondary btn-sm" data-proj-op="led-del" data-id="' + esc(e.id) + '" title="מחיקה">🗑</button>') + '</td></tr>';
       if (st.mode === 'expense' && st.editId === e.id) h += '<tr><td colspan="7">' + projLedExpenseForm(L, st.form || {}) + '</td></tr>';
     });
     h += '</table>';
@@ -12045,16 +12047,83 @@ function projLedExpensesHtml(v) {
 }
 
 // v2.14.110 — the 3 tabs of 📊 מצב פרויקט (Tal 13.12). Cards + warnings stay above them.
-const PROJ_TABS = [['members', '👥 גבייה מדיירים'], ['budget', '📋 תקציב ואבני דרך'], ['expenses', '🧾 הוצאות']];
+const PROJ_TABS = [['members', '👥 גבייה מדיירים'], ['budget', '📋 תקציב ואבני דרך'], ['expenses', '🧾 הוצאות'], ['cashflow', '📅 תזרים']];   // v2.14.111 + תזרים
 function projTabsHtml(v, tab) {
   const L = v && v.ledger;
-  const count = { members: (v && v.rows ? v.rows.length : 0), budget: L ? L.lines.length : 0, expenses: L ? L.expenses.length : 0 };
+  const count = { members: (v && v.rows ? v.rows.length : 0), budget: L ? L.lines.length : 0, expenses: L ? L.expenses.length : 0, cashflow: null };
   return '<div class="proj-tabs" role="tablist" style="display:flex;gap:4px;margin:14px 0 8px;border-bottom:1px solid var(--border);flex-wrap:wrap;">' +
     PROJ_TABS.map(function(t){
       const on = t[0] === tab;
       return '<button type="button" role="tab" aria-selected="' + on + '" class="proj-tab' + (on ? ' on' : '') + '" data-proj-op="tab" data-tab="' + t[0] + '" style="background:none;border:none;border-bottom:' + (on ? '2px solid var(--accent)' : '2px solid transparent') +
-        ';padding:6px 10px;cursor:pointer;font-family:inherit;font-size:0.86rem;color:' + (on ? 'var(--text)' : 'var(--text2)') + ';' + (on ? 'font-weight:700;' : '') + '">' + t[1] + ' <span style="font-size:0.75rem;color:var(--text2);">(' + count[t[0]] + ')</span></button>';
+        ';padding:6px 10px;cursor:pointer;font-family:inherit;font-size:0.86rem;color:' + (on ? 'var(--text)' : 'var(--text2)') + ';' + (on ? 'font-weight:700;' : '') + '">' + t[1] + (count[t[0]] === null ? '' : ' <span style="font-size:0.75rem;color:var(--text2);">(' + count[t[0]] + ')</span>') + '</button>';
     }).join('') + '</div>';
+}
+
+// v2.14.111 — tab "📅 תזרים": server cashflow (ledger.cashflow); the page only shows it.
+function projLedCashflowHtml(v) {
+  const L = v && v.ledger, C = L && L.cashflow;
+  if (!C) return '';
+  let h = '<div class="ple-tab-cf">' +
+    '<div style="font-size:0.78rem;color:var(--text2);margin:4px 0 6px;">צפי לפי לוחות התשלומים של הדיירים (מה שנותר לשלם) מול אבני הדרך לספקים. מתחילים מהיתרה היום: <strong>' + projLedFmt(C.opening) + '</strong>. הצפי מניח שכל הדיירים משלמים בזמן.</div>';
+  if (C.firstShort) h += '<div class="cf-short" style="font-size:0.84rem;color:var(--danger);margin:4px 0;">⚠️ ב-' + projLedMonth(C.firstShort.month) + ' חסרים ' + projLedFmt(C.firstShort.amount) +
+    ' — אפשר לדחות אבן דרך, להקדים גבייה, או לתכנן מימון זמני מקופת הוועד.</div>';
+  else if (C.shortAfterUndated) h += '<div class="cf-short" style="font-size:0.84rem;color:var(--warn);margin:4px 0;">⚠️ בלי התשלומים שעוד אין להם מועד היתרה מספיקה, אבל איתם חסרים ' + projLedFmt(C.shortAfterUndated) + '.</div>';
+  else if (C.months.length) h += '<div class="cf-ok" style="font-size:0.84rem;color:var(--accent);margin:4px 0;">✅ לפי הצפי היתרה לא יורדת מתחת לאפס.</div>';
+  h += '<table class="cf-table" style="width:100%;font-size:0.8rem;margin-top:6px;"><tr><th style="text-align:right;">חודש</th><th>צפי גבייה</th><th style="text-align:right;">תשלום לספקים</th><th>יתרה צפויה</th></tr>';
+  C.months.forEach(function(m){
+    h += '<tr class="cf-row"' + (m.short ? ' style="background:rgba(248,81,73,.08);"' : '') + '><td>' + projLedMonth(m.month) + '</td>' +
+      '<td>' + (m.in ? projLedFmt(m.in) : '—') + (m.prior ? '<div style="font-size:0.72rem;color:var(--text2);">כולל פיגור ' + projLedFmt(m.prior) + '</div>' : '') + '</td>' +
+      '<td>' + (m.out ? projLedFmt(m.out) + '<div style="font-size:0.72rem;color:var(--text2);">' + m.items.map(esc).join(' · ') + '</div>' : '—') + '</td>' +
+      '<td style="font-weight:700;' + (m.short ? 'color:var(--danger);' : '') + '">' + projLedFmt(m.balance) + '</td></tr>';
+  });
+  h += '</table>';
+  if (C.undated.amount > 0) h += '<div class="cf-undated" style="font-size:0.8rem;margin-top:6px;">⏳ עוד לשלם לספקים בלי מועד: <strong>' + projLedFmt(C.undated.amount) + '</strong> (' + C.undated.items.map(esc).join(' · ') + ') — יתרה בסוף אחריהם: <strong' +
+    (C.endAfterUndated < 0 ? ' style="color:var(--danger);"' : '') + '>' + projLedFmt(C.endAfterUndated) + '</strong>. קבעו חודש לאבני הדרך כדי שייכנסו לטבלה.</div>';
+  return h + '</div>';
+}
+
+// v2.14.111 — 🏁 close: banner when closed; button / panel when open.
+const PROJ_CLOSE_KIND = { surplus: 'עודף', deficit: 'גירעון', balanced: 'מאוזן' };
+function projLedCloseHtml(L, st) {
+  if (L.closed) {
+    const c = L.closed, f = c.figures || {};
+    return '<div class="ple-closed" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--accent);font-size:0.82rem;">' +
+      '🏁 <strong>הפרויקט נסגר</strong> ב-' + projLedDate(String(c.at || '').slice(0, 10)) + ' · ' + esc(PROJ_CLOSE_KIND[c.kind] || '') + ' ' + projLedFmt(Math.abs(f.cash || 0)) + ' · החלטה: <strong>' + esc(c.label) + '</strong>' +
+      (c.note ? ' · ' + esc(c.note) : '') +
+      '<div style="font-size:0.74rem;color:var(--text2);margin-top:2px;">בסגירה: נגבה ' + projLedFmt(f.collected) + ' · שולם לספקים ' + projLedFmt(f.spent) + '. התקציב וההוצאות נעולים. ביצוע ההחלטה (זיכוי, החזר או העברה) נעשה בנפרד — הסגירה רק רושמת אותה. הגבייה מהדיירים לא נעצרת.</div>' +
+      '<button class="btn btn-secondary btn-sm" data-proj-op="led-reopen" style="margin-top:6px;">↩️ פתיחה מחדש</button></div>';
+  }
+  if (st.mode !== 'close') return '<div style="margin-top:8px;"><button class="btn btn-secondary btn-sm" data-proj-op="led-close">🏁 סגירת פרויקט</button></div>';
+  const p = st.plan;
+  if (!p) return '<div style="margin-top:8px;color:var(--text2);">⏳ טוען…</div>';
+  const f = p.figures;
+  let h = '<div class="ple-close" style="margin-top:8px;padding:10px;border:1px dashed var(--border);border-radius:8px;font-size:0.82rem;text-align:right;">' +
+    '<strong>🏁 סגירת פרויקט — דוח סופי</strong>' +
+    '<div style="margin-top:4px;">יעד ' + projLedFmt(f.target) + ' · נגבה ' + projLedFmt(f.collected) + ' · תקציב ' + projLedFmt(f.budget) + ' · שולם לספקים ' + projLedFmt(f.spent) + '</div>' +
+    '<div style="margin-top:2px;">יתרה: <strong style="color:' + (p.kind === 'deficit' ? 'var(--danger)' : 'var(--accent)') + ';">' + esc(PROJ_CLOSE_KIND[p.kind]) + ' ' + projLedFmt(Math.abs(f.cash)) + '</strong></div>';
+  (p.open || []).forEach(function(o){ h += '<div style="color:var(--warn);margin-top:2px;">⚠️ ' + esc(o) + '</div>'; });
+  h += '<div style="margin-top:6px;">החלטה:</div>';
+  p.options.forEach(function(o){
+    h += '<label style="display:flex;gap:6px;align-items:center;justify-content:flex-start;margin:3px 0;cursor:pointer;"><input type="radio" name="pleCloseDec" data-led-c="decision" value="' + esc(o.id) + '"' + (st.decision === o.id ? ' checked' : '') + ' style="width:auto;margin:0;"> ' + esc(o.label) + '</label>';
+  });
+  return h + '<label style="display:block;margin-top:6px;">הערה (למשל: החלטת אסיפה מתאריך)<br><input type="text" data-led-c="note" value="' + esc(st.note || '') + '" style="width:100%;"></label>' +
+    '<div style="display:flex;gap:8px;margin-top:8px;"><button class="btn btn-green btn-sm" data-proj-op="led-close-ok">✅ סגור פרויקט</button><button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>' +
+    '<div style="font-size:0.74rem;color:var(--text2);margin-top:4px;">הסגירה רושמת את ההחלטה ונועלת את התקציב וההוצאות. היא לא מזכה, לא מחזירה ולא מעבירה כסף, ולא משנה את הגבייה מהדיירים. אפשר לפתוח מחדש.</div></div>';
+}
+
+async function projLedClosePreview() {
+  if (!projCtx) return;
+  projCtx.led = { mode: 'close', plan: null, decision: '', note: '' };
+  projRender();
+  try {
+    const res = await fetch(API + '/project-ledger/' + encodeURIComponent(projCtx.tplId), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'close' }) });
+    const d = await res.json();
+    if (!projCtx) return;
+    if (!d.ok) { projCtx.led = {}; projRender(); toast(d.error || 'שגיאה', 'error'); return; }
+    projCtx.led.plan = d;
+    if (d.options.length === 1) projCtx.led.decision = d.options[0].id;
+    projRender();
+  } catch(e) { projCtx.led = {}; projRender(); toast('שגיאת רשת', 'error'); }
 }
 
 function projLedExpenseForm(L, f) {
@@ -12113,6 +12182,7 @@ function projLedOnInput(ev) {
   const el = ev && ev.target;
   if (!el || !el.dataset || !projCtx || !projCtx.led) return;
   const st = projCtx.led;
+  if (el.dataset.ledC && st.mode === 'close') { if (el.type !== 'radio' || el.checked) st[el.dataset.ledC] = el.value; return; }   // v2.14.111
   if (el.dataset.ledF && st.form) {
     st.form[el.dataset.ledF] = el.value;
     if (el.dataset.ledF === 'lineId' && ev.type === 'change') { st.form.milestoneId = ''; projRender(); }
@@ -12132,6 +12202,21 @@ async function projLedOp(op, btn) {
   const st = projCtx.led || (projCtx.led = {});
   const li = btn.dataset.li !== undefined ? parseInt(btn.dataset.li, 10) : -1;
   if (op === 'led-cancel') { projCtx.led = {}; projRender(); return; }
+  // v2.14.111 — 🏁 close / reopen
+  if (op === 'led-close') { await projLedClosePreview(); return; }
+  if (op === 'led-close-ok') {
+    if (!st.plan) return;
+    const opt = st.plan.options.find(function(o){ return o.id === st.decision; });
+    if (!opt) { toast('בחרו החלטה', 'error'); return; }
+    if (!confirm('לסגור את הפרויקט עם ההחלטה "' + opt.label + '"? התקציב וההוצאות יינעלו (אפשר לפתוח מחדש).')) return;
+    await projLedPost({ op: 'close', dryRun: false, decision: st.decision, note: st.note || '' }, '🏁 הפרויקט נסגר');
+    return;
+  }
+  if (op === 'led-reopen') {
+    if (!confirm('לפתוח את הפרויקט מחדש? ההחלטה שנרשמה תימחק מהמסך (נשמרת ברקע), והתקציב וההוצאות ייפתחו לעריכה.')) return;
+    await projLedPost({ op: 'reopen' }, '↩️ הפרויקט נפתח מחדש');
+    return;
+  }
   if (op === 'led-add') { projCtx.led = { mode: 'expense', editId: null, form: { date: projLedToday(), amount: '', lineId: '', milestoneId: '', supplier: '', method: '', ref: '', note: '' } }; projRender(); return; }
   if (op === 'led-edit') {
     const e = L.expenses.find(function(x){ return x.id === btn.dataset.id; });
@@ -12200,6 +12285,11 @@ let rptProjPick = null;   // { i, tplId, lineId, milestoneId }
 function rptProjTemplates() {
   return (typeof accountTemplates !== 'undefined' && Array.isArray(accountTemplates) ? accountTemplates : []).filter(function(t){ return t && t.id && tplIsProject(t); });
 }
+// v2.14.111 — a closed project takes no new expenses (the server refuses too)
+function rptProjOpenTemplates() {
+  const all = (typeof data !== 'undefined' && data && data.projectLedgers) || {};
+  return rptProjTemplates().filter(function(t){ return !(all[t.id] && all[t.id].closed); });
+}
 
 function rptProjLinked(ex) {
   const key = pleBankKeyPage(ex.date, ex.amount, ex.desc);
@@ -12221,13 +12311,14 @@ function rptProjCell(ex, i) {
   if (!rptProjTemplates().length) return '';
   const lk = rptProjLinked(ex);
   if (lk) return '<span class="rpt-proj-linked" style="font-size:0.78rem;color:var(--accent);">📁 ' + rptEsc(lk.label) + (lk.line ? ' · ' + rptEsc(lk.line) : '') + '</span>';
+  if (!rptProjOpenTemplates().length) return '<span style="font-size:0.75rem;color:var(--text2);">🔒 הפרויקט סגור</span>';   // v2.14.111
   return '<button class="btn btn-secondary btn-sm" onclick="rptProjOpen(' + i + ')" title="שיוך ההוצאה לפרויקט">📁 לפרויקט</button>';
 }
 
 function rptProjPickHtml() {
   const p = rptProjPick;
   if (!p) return '';
-  const tpls = rptProjTemplates();
+  const tpls = rptProjOpenTemplates();   // v2.14.111 — open projects only
   const L = ((typeof data !== 'undefined' && data && data.projectLedgers) || {})[p.tplId] || {};
   const lines = Array.isArray(L.lines) ? L.lines : [];
   const line = lines.find(function(l){ return l.id === p.lineId; });
@@ -12241,7 +12332,7 @@ function rptProjPickHtml() {
 }
 
 function rptProjOpen(i) {
-  const tpls = rptProjTemplates();
+  const tpls = rptProjOpenTemplates();   // v2.14.111
   rptProjPick = (i >= 0 && tpls.length) ? { i: i, tplId: tpls[0].id, lineId: '', milestoneId: '' } : null;
   rptRenderExpenses();
 }
