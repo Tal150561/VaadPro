@@ -2053,7 +2053,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.111';
+const HTML_VERSION = '2.14.112';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -12059,24 +12059,32 @@ function projTabsHtml(v, tab) {
     }).join('') + '</div>';
 }
 
-// v2.14.111 — tab "📅 תזרים": server cashflow (ledger.cashflow); the page only shows it.
+// v2.14.111 — tab "📅 תזרים"; v2.14.112 — from the project's first month, actual + expected,
+// adds up to the top line (נגבה + צפוי = יעד). Server cashflow (ledger.cashflow); display only.
 function projLedCashflowHtml(v) {
   const L = v && v.ledger, C = L && L.cashflow;
   if (!C) return '';
+  const T = C.totals, dash = '<span style="color:var(--text2);">—</span>';
   let h = '<div class="ple-tab-cf">' +
-    '<div style="font-size:0.78rem;color:var(--text2);margin:4px 0 6px;">צפי לפי לוחות התשלומים של הדיירים (מה שנותר לשלם) מול אבני הדרך לספקים. מתחילים מהיתרה היום: <strong>' + projLedFmt(C.opening) + '</strong>. הצפי מניח שכל הדיירים משלמים בזמן.</div>';
+    '<div class="cf-recon" style="font-size:0.84rem;margin:4px 0;">נגבה <strong>' + projLedFmt(T.paid) + '</strong> + צפוי <strong>' + projLedFmt(T.expected) + '</strong> = <strong>' + projLedFmt(T.income) + '</strong>' +
+    (L.target ? ' · יעד ' + projLedFmt(L.target) : '') + ' · יתרה היום <strong>' + projLedFmt(C.balanceNow) + '</strong></div>' +
+    '<div style="font-size:0.76rem;color:var(--text2);margin-bottom:6px;">מתחילת הפרויקט: חודשים שעברו — מה שנגבה ושולם בפועל (נגבה לפי החודש שהתשלום שייך אליו, כמו בדוח הגבייה). מהחודש הפעיל — גם מה שנותר לגבות לפי לוחות התשלומים ואבני הדרך לספקים. הצפי מניח שכל הדיירים משלמים בזמן.</div>';
+  if (C.adjust) h += '<div style="font-size:0.76rem;color:var(--text2);">כולל ' + projLedFmt(C.adjust) + ' בחודש הראשון — תשלומים מלפני תחילת הלוח (למשל העברה מחוב פתיחה).</div>';
   if (C.firstShort) h += '<div class="cf-short" style="font-size:0.84rem;color:var(--danger);margin:4px 0;">⚠️ ב-' + projLedMonth(C.firstShort.month) + ' חסרים ' + projLedFmt(C.firstShort.amount) +
     ' — אפשר לדחות אבן דרך, להקדים גבייה, או לתכנן מימון זמני מקופת הוועד.</div>';
   else if (C.shortAfterUndated) h += '<div class="cf-short" style="font-size:0.84rem;color:var(--warn);margin:4px 0;">⚠️ בלי התשלומים שעוד אין להם מועד היתרה מספיקה, אבל איתם חסרים ' + projLedFmt(C.shortAfterUndated) + '.</div>';
   else if (C.months.length) h += '<div class="cf-ok" style="font-size:0.84rem;color:var(--accent);margin:4px 0;">✅ לפי הצפי היתרה לא יורדת מתחת לאפס.</div>';
-  h += '<table class="cf-table" style="width:100%;font-size:0.8rem;margin-top:6px;"><tr><th style="text-align:right;">חודש</th><th>צפי גבייה</th><th style="text-align:right;">תשלום לספקים</th><th>יתרה צפויה</th></tr>';
+  h += '<table class="cf-table" style="width:100%;font-size:0.8rem;margin-top:6px;"><tr><th style="text-align:right;">חודש</th><th>נגבה בפועל</th><th>צפי גבייה</th><th>שולם לספקים</th><th style="text-align:right;">לתשלום לספקים</th><th>יתרה</th></tr>';
   C.months.forEach(function(m){
-    h += '<tr class="cf-row"' + (m.short ? ' style="background:rgba(248,81,73,.08);"' : '') + '><td>' + projLedMonth(m.month) + '</td>' +
-      '<td>' + (m.in ? projLedFmt(m.in) : '—') + (m.prior ? '<div style="font-size:0.72rem;color:var(--text2);">כולל פיגור ' + projLedFmt(m.prior) + '</div>' : '') + '</td>' +
-      '<td>' + (m.out ? projLedFmt(m.out) + '<div style="font-size:0.72rem;color:var(--text2);">' + m.items.map(esc).join(' · ') + '</div>' : '—') + '</td>' +
+    const tag = m.current ? ' <span style="font-size:0.7rem;color:var(--accent);">החודש</span>' : '';
+    h += '<tr class="cf-row"' + (m.short ? ' style="background:rgba(248,81,73,.08);"' : (m.past ? ' style="color:var(--text2);"' : '')) + '><td>' + projLedMonth(m.month) + tag + '</td>' +
+      '<td>' + (m.paid ? projLedFmt(m.paid) : dash) + '</td>' +
+      '<td>' + (m.expected ? projLedFmt(m.expected) + (m.prior ? '<div style="font-size:0.72rem;color:var(--text2);">כולל פיגור ' + projLedFmt(m.prior) + '</div>' : '') : dash) + '</td>' +
+      '<td>' + (m.spent ? projLedFmt(m.spent) : dash) + '</td>' +
+      '<td>' + (m.due ? projLedFmt(m.due) + '<div style="font-size:0.72rem;color:var(--text2);">' + m.items.map(esc).join(' · ') + '</div>' : dash) + '</td>' +
       '<td style="font-weight:700;' + (m.short ? 'color:var(--danger);' : '') + '">' + projLedFmt(m.balance) + '</td></tr>';
   });
-  h += '</table>';
+  h += '<tr class="cf-total" style="font-weight:700;border-top:2px solid var(--border);"><td>סה״כ</td><td>' + projLedFmt(T.paid) + '</td><td>' + projLedFmt(T.expected) + '</td><td>' + projLedFmt(T.spent) + '</td><td>' + projLedFmt(T.due) + '</td><td>' + projLedFmt(C.end) + '</td></tr></table>';
   if (C.undated.amount > 0) h += '<div class="cf-undated" style="font-size:0.8rem;margin-top:6px;">⏳ עוד לשלם לספקים בלי מועד: <strong>' + projLedFmt(C.undated.amount) + '</strong> (' + C.undated.items.map(esc).join(' · ') + ') — יתרה בסוף אחריהם: <strong' +
     (C.endAfterUndated < 0 ? ' style="color:var(--danger);"' : '') + '>' + projLedFmt(C.endAfterUndated) + '</strong>. קבעו חודש לאבני הדרך כדי שייכנסו לטבלה.</div>';
   return h + '</div>';

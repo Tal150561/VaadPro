@@ -131,7 +131,7 @@ const SERVER_FNS = [
   'pleNum', 'pleText', 'pleDate', 'pleBankKey', 'pleId', 'pleLedgerOf', 'pleSanitizeLines', 'pleSanitizeExpense',
   'pleBankKeyOwner', 'projectLedgerView', 'applyProjectLedgerOp',
   // v2.14.111 — 📅 תזרים + 🏁 close
-  'projectPlanMonths', 'projectCashflowView', 'planProjectClose',
+  'projectPlanMonths', 'projectPaidMonths', 'projectCashflowView', 'planProjectClose',
   'projectKeywordList', 'noteHasProjectWord', 'noteMentionsVaad', 'projectAllocAccount', 'planProjectAllocation',
   'validateProjectAllocations', 'writeProjectAllocations', 'payerUnitText', 'payerProgressText', 'getLabels'
 ];

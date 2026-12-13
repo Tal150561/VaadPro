@@ -11675,7 +11675,8 @@ function projectStatusView(d, tplId) {
     if (!acc || acc.active === false) continue;
     const v = projectMemberView(d, t, acc, mkNow, emNow);
     if (!v) continue;
-    rows.push(Object.assign({ tid: String(t.id), accId: acc.id, name: t.name || String(t.id), unit: t.aptNumber || t.propertyLabel || '' }, v));
+    rows.push(Object.assign({ tid: String(t.id), accId: acc.id, name: t.name || String(t.id), unit: t.aptNumber || t.propertyLabel || '' }, v,
+      { paidMonths: projectPaidMonths(d, t, acc, v.startMonth, mkNow) }));   // v2.14.112 — actual collection per month (📅 תזרים)
     counts[v.status]++;
     sumTotal += v.total; sumPaid += v.paid; sumRemaining += Math.max(0, v.remaining);
   }
@@ -11690,8 +11691,8 @@ function projectStatusView(d, tplId) {
       unscheduled: rows.filter(r => !r.scheduled).length,
       allDone: rows.length > 0 && counts.done === rows.length },
     // v2.14.109 — budget / milestones / expenses (income = the summary above, never recomputed)
-    // v2.14.111 — + cashflow (📅 תזרים) from the rows' planMonths
-    ledger: (() => { const L = projectLedgerView(d, tpl.id, r2(sumPaid), r2(sumTotal), mkNow); L.cashflow = projectCashflowView(rows, L, mkNow); return L; })() };
+    // v2.14.111 — + cashflow (📅 תזרים) · v2.14.112 — from the first month: rows' paidMonths + planMonths
+    ledger: (() => { const L = projectLedgerView(d, tpl.id, r2(sumPaid), r2(sumTotal), mkNow); L.cashflow = projectCashflowView(rows, L, mkNow, r2(sumPaid)); return L; })() };
 }
 
 // ══ v2.14.109 (E1/E2) — project ledger: budget + milestones + expenses ══════════
@@ -11903,20 +11904,40 @@ function projectLedgerView(d, tplId, collected, target, mkNow) {
   };
 }
 
-// ══ v2.14.111 — 📅 תזרים: expected collection (members' remaining plan) vs supplier milestones ══
-// rows = projectStatusView rows (each with planMonths); L = projectLedgerView. Display only.
-// Opening balance = L.cash (accounting). Arrears are counted in the active month (marked).
-// Milestones past their month and unpaid → the active month. Milestones without a month and
-// contract money not covered by any milestone → one "ללא מועד" row after the table.
-function projectCashflowView(rows, L, mkNow) {
+// ══ v2.14.112 — 📅 תזרים, connected to the collection (Tal 13.12: "לא מציג תמונה אמיתית") ══
+// From the project's FIRST month (not the active month): each month shows what was ACTUALLY
+// collected (the collection report's own per-month cell, crExtraMonth) and, from the active
+// month on, what is still expected (planMonths). Expenses: actual (by expense date) + open
+// milestones (past due → active month). Running balance from 0 at the start.
+// Σ collected (+ any reconciling amount, e.g. paid before a migration) = summary.paid, so the
+// table adds up to the top line: נגבה + צפוי = יעד.
+function projectPaidMonths(d, t, acc, startMonth, mkNow) {
+  const out = {};
+  const c = { mkNow, sentLogFloor: crMonthAdd(mkNow, -11), closed: new Set(d.closedMonths || []), closedExtra: new Set(d.closedMonthsExtra || []) };
+  const from = /^\d{4}-\d{2}$/.test(String(startMonth || '')) && startMonth < mkNow ? startMonth : mkNow;
+  for (let m = from; m <= mkNow; m = crMonthAdd(m, 1)) {
+    const cell = crExtraMonth(d, t, acc, m, c);
+    if (cell && cell.paid > 0) out[m] = cell.paid;
+  }
+  return out;
+}
+
+// rows = projectStatusView rows (planMonths, paidMonths, startMonth); L = projectLedgerView;
+// collected = summary.paid (the top line).
+function projectCashflowView(rows, L, mkNow, collected) {
   const r2 = n => Math.round(n * 100) / 100;
-  const inc = {}, out = {}, outItems = {};
-  let prior = 0, lastMonth = mkNow;
+  const paid = {}, exp = {}, spent = {}, due = {}, dueItems = {};
+  let prior = 0, first = mkNow, last = mkNow;
+  const seen = m => { if (m < first) first = m; if (m > last) last = m; };
   (rows || []).forEach(r => {
-    const pm = r.planMonths || { prior: 0, months: {} };
-    prior += pm.prior || 0;
-    Object.keys(pm.months || {}).forEach(m => { inc[m] = (inc[m] || 0) + pm.months[m]; if (m > lastMonth) lastMonth = m; });
+    if (r.startMonth) seen(r.startMonth < mkNow ? r.startMonth : mkNow);
+    const pm = r.paidMonths || {};
+    Object.keys(pm).forEach(m => { paid[m] = (paid[m] || 0) + pm[m]; seen(m); });
+    const pl = r.planMonths || { prior: 0, months: {} };
+    prior += pl.prior || 0;
+    Object.keys(pl.months || {}).forEach(m => { exp[m] = (exp[m] || 0) + pl.months[m]; seen(m); });
   });
+  ((L && L.expenses) || []).forEach(e => { const m = String(e.date || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) { spent[m] = (spent[m] || 0) + e.amount; } });
   let undatedOut = 0;
   const undatedItems = [];
   ((L && L.lines) || []).forEach(l => {
@@ -11926,28 +11947,38 @@ function projectCashflowView(rows, L, mkNow) {
       if (!(m.open > 0)) return;
       if (!m.month) { undatedOut += m.open; undatedItems.push(l.label + ' · ' + m.label); return; }
       const mk = m.month < mkNow ? mkNow : m.month;
-      out[mk] = (out[mk] || 0) + m.open;
-      (outItems[mk] = outItems[mk] || []).push(l.label + ' · ' + m.label + (m.month < mkNow ? ' (מועד עבר)' : ''));
-      if (mk > lastMonth) lastMonth = mk;
+      due[mk] = (due[mk] || 0) + m.open;
+      (dueItems[mk] = dueItems[mk] || []).push(l.label + ' · ' + m.label + (m.month < mkNow ? ' (מועד עבר)' : ''));
+      seen(mk);
     });
     const rest = r2(Math.max(0, l.left) - msOpen);
     if (rest > 0) { undatedOut += rest; undatedItems.push(l.label + ' · יתרת חוזה בלי אבן דרך'); }
   });
+  // expenses dated before the first month count in the first month
+  Object.keys(spent).forEach(m => { if (m < first) { spent[first] = (spent[first] || 0) + spent[m]; delete spent[m]; } else seen(m); });
+  const sumPaid = r2(Object.keys(paid).reduce((s, m) => s + paid[m], 0));
+  const adjust = r2((collected || 0) - sumPaid);   // e.g. paid before a migration / opening credit
   const months = [];
-  let bal = r2((L && L.cash) || 0), firstShort = null;
-  const opening = bal;
-  for (let m = mkNow; m <= lastMonth && months.length < 60; m = crMonthAdd(m, 1)) {
-    const i = r2((inc[m] || 0) + (m === mkNow ? prior : 0));
-    const o = r2(out[m] || 0);
-    bal = r2(bal + i - o);
-    if (bal < 0 && !firstShort) firstShort = { month: m, amount: r2(-bal) };
-    months.push({ month: m, in: i, out: o, balance: bal, prior: m === mkNow ? r2(prior) : 0, items: outItems[m] || [], short: bal < 0 });
+  let bal = 0, firstShort = null, balanceNow = 0;
+  for (let m = first; m <= last && months.length < 72; m = crMonthAdd(m, 1)) {
+    const p = r2((paid[m] || 0) + (m === first ? adjust : 0));
+    const x = m >= mkNow ? r2((exp[m] || 0) + (m === mkNow ? prior : 0)) : 0;
+    const s = r2(spent[m] || 0), o = r2(due[m] || 0);
+    if (m === mkNow) balanceNow = r2(bal + p - s);
+    bal = r2(bal + p + x - s - o);
+    const short = bal < 0;
+    if (short && m >= mkNow && !firstShort) firstShort = { month: m, amount: r2(-bal) };
+    months.push({ month: m, past: m < mkNow, current: m === mkNow, paid: p, expected: x, prior: m === mkNow ? r2(prior) : 0,
+      spent: s, due: o, items: dueItems[m] || [], balance: bal, short });
   }
-  const totalIn = r2(months.reduce((s, x) => s + x.in, 0)), totalOut = r2(months.reduce((s, x) => s + x.out, 0));
-  const endBal = r2(bal - undatedOut);
-  return { opening, months, totalIn, totalOut, prior: r2(prior), undated: { amount: r2(undatedOut), items: undatedItems },
-    end: bal, endAfterUndated: endBal, firstShort,
-    shortAfterUndated: !firstShort && endBal < 0 ? r2(-endBal) : 0 };
+  const tot = k => r2(months.reduce((s, x) => s + x[k], 0));
+  const totals = { paid: tot('paid'), expected: tot('expected'), spent: tot('spent'), due: tot('due') };
+  totals.income = r2(totals.paid + totals.expected);
+  totals.out = r2(totals.spent + totals.due);
+  return { first, months, totals, adjust, prior: r2(prior), balanceNow,
+    undated: { amount: r2(undatedOut), items: undatedItems },
+    end: bal, endAfterUndated: r2(bal - undatedOut), firstShort,
+    shortAfterUndated: !firstShort && r2(bal - undatedOut) < 0 ? r2(undatedOut - bal) : 0 };
 }
 
 // ══ v2.14.111 — 🏁 project close: a recorded decision (no money moves) ══

@@ -6802,25 +6802,41 @@ const v2_14_86_async = async () => {
     t.eq('partial → 250 now + 750 next; Σ = remaining', [v.planMonths.months, sumM(v.planMonths) === v.remaining], [{ [MK]: 250, [M(1)]: 750 }, true]);
   }
 
-  t.section('v2.14.111 — 📅 projectCashflowView: income by month vs milestones, running balance');
+  t.section('v2.14.112 — 📅 projectCashflowView: from the first month, actual + expected, adds up to the top line');
   {
-    const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, MK)] }), mem(2, { extraAccounts: [projAcc(2250, 3, MK, { id: 'pb' })] })] });
+    // REPLACES the v2.14.111 section ON PURPOSE (Tal 13.12: the table started at the active month and ignored what was collected)
+    const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, M(-1))] }), mem(2, { extraAccounts: [projAcc(2250, 3, M(-1), { id: 'pb' })] })] });
+    setMonth(d, M(-1));
+    pay(d, 1, 'pa', M(-1), 750, 750);
+    closeExtraAccountsUnpaid(d, d.tenants[0], M(-1)); closeExtraAccountsUnpaid(d, d.tenants[1], M(-1));
+    d.closedMonthsExtra.push(M(-1)); setMonth(d, MK);
     pay(d, 1, 'pa', MK, 750, 750);
     S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 10000, milestones: [{ label: 'מקדמה', amount: 1000, month: M(-1) }, { label: 'אמצע', amount: 2000, month: MK },
       { label: 'סיום', amount: 5000, month: M(1) }, { label: 'בדק', amount: 500 }] }] });
-    const cf = S.projectStatusView(d, 'P').ledger.cashflow;
-    t.eq('opening = the accounting cash (750 collected, 0 spent)', cf.opening, 750);
-    t.eq('months from the active month to the last installment', cf.months.map(m => m.month), [MK, M(1), M(2)]);
-    t.eq('in = Σ members\' planMonths; out = open milestones (past due → active month)', cf.months.map(m => [m.in, m.out]), [[750, 3000], [1500, 5000], [1500, 0]]);
-    t.eq('running balance + short flags', cf.months.map(m => [m.balance, m.short]), [[-1500, true], [-5000, true], [-3500, true]]);
-    t.eq('first short month', cf.firstShort, { month: MK, amount: 1500 });
-    t.eq('past-due milestone is labelled; items per month', cf.months[0].items, ['קבלן · מקדמה (מועד עבר)', 'קבלן · אמצע']);
-    t.eq('undated: the milestone without a month + contract not covered by milestones', cf.undated, { amount: 2000, items: ['קבלן · בדק', 'קבלן · יתרת חוזה בלי אבן דרך'] });
-    t.eq('totals + end balances', [cf.totalIn, cf.totalOut, cf.end, cf.endAfterUndated], [3750, 8000, -3500, -5500]);
-    const cf2 = S.projectCashflowView([{ planMonths: { prior: 300, months: { [M(1)]: 100 } } }], { cash: 50, lines: [{ label: 'א', left: 200, milestones: [{ label: 'x', open: 200, month: M(1) }] }] }, MK);
-    t.eq('arrears counted in the active month (marked), positive path', [cf2.months.map(m => [m.in, m.prior, m.balance]), cf2.firstShort, cf2.shortAfterUndated], [[[300, 300, 350], [100, 0, 250]], null, 0]);
-    const cf3 = S.projectCashflowView([], { cash: 100, lines: [{ label: 'א', left: 300, milestones: [] }] }, MK);
-    t.eq('no schedule, contract without milestones → only the active month; short only after the undated row', [cf3.months.length, cf3.firstShort, cf3.shortAfterUndated], [1, null, 200]);
+    const ln = d.projectLedgers.P.lines[0];
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: M(-1) + '-15', amount: 1000, lineId: ln.id, milestoneId: ln.milestones[0].id } });
+    const v = S.projectStatusView(d, 'P'), cf = v.ledger.cashflow;
+    t.eq('rows carry paidMonths = the collection report cell per month', v.rows.map(r => r.paidMonths), [{ [M(-1)]: 750, [MK]: 750 }, {}]);
+    t.eq('starts at the project\'s first month (not the active month)', cf.months.map(m => [m.month, m.past, m.current]), [[M(-1), true, false], [MK, false, true], [M(1), false, false]]);
+    t.eq('paid (actual) / expected (from the active month, arrears in it) / spent (by expense date) / due (open milestones)', cf.months.map(m => [m.paid, m.expected, m.prior, m.spent, m.due]),
+      [[750, 0, 0, 1000, 0], [750, 1500, 750, 0, 2000], [0, 1500, 0, 0, 5000]]);
+    t.eq('running balance from 0; past month short only highlighted; firstShort = first FUTURE short', [cf.months.map(m => [m.balance, m.short]), cf.firstShort], [[[-250, true], [0, false], [-3500, true]], { month: M(1), amount: 3500 }]);
+    t.eq('balanceNow = collected − spent so far = the card', [cf.balanceNow, v.ledger.cash], [500, 500]);
+    t.eq('totals: נגבה + צפוי = יעד; נגבה = summary.paid; צפוי = summary.remaining', [cf.totals.paid, cf.totals.expected, cf.totals.income, v.summary.paid, v.summary.remaining, v.summary.total], [1500, 3000, 4500, 1500, 3000, 4500]);
+    t.eq('totals out + undated + end', [cf.totals.spent, cf.totals.due, cf.undated, cf.end, cf.endAfterUndated, cf.adjust],
+      [1000, 7000, { amount: 2000, items: ['קבלן · בדק', 'קבלן · יתרת חוזה בלי אבן דרך'] }, -3500, -5500, 0]);
+    const c2 = S.projectCashflowView([{ startMonth: MK, paidMonths: {}, planMonths: { prior: 0, months: { [MK]: 100 } } }],
+      { lines: [], expenses: [{ date: S.crMonthAdd(MK, -3) + '-01', amount: 50 }] }, MK, 300);
+    t.eq('collected not in any month (e.g. before a migration) → "adjust" in the first month; an expense before the first month → first month', [c2.adjust, c2.months.map(m => [m.month, m.paid, m.spent, m.balance])], [300, [[MK, 300, 50, 350]]]);
+    const c3 = S.projectCashflowView([], { lines: [{ label: 'א', left: 300, milestones: [] }], expenses: [] }, MK, 100);
+    t.eq('no schedule, contract without milestones → only the active month; short only after the undated row', [c3.months.length, c3.firstShort, c3.shortAfterUndated], [1, null, 200]);
+    const c4 = S.projectCashflowView([{ startMonth: M(-2), paidMonths: {}, planMonths: { prior: 0, months: { [MK]: 10 } } }], { lines: [], expenses: [] }, MK, 0);
+    t.eq('a start month with no payment still opens the table', c4.months.map(m => m.month), [M(-2), M(-1), MK]);
+    const dO = base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, M(-1))] })] });
+    setMonth(dO, M(-1)); pay(dO, 1, 'pa', M(-1), 1000, 750); closeExtraAccountsUnpaid(dO, dO.tenants[0], M(-1)); dO.closedMonthsExtra.push(M(-1)); setMonth(dO, MK);
+    const vO = S.projectStatusView(dO, 'P');
+    t.eq('overpay in a month counts in full (1000 of 750) and Σ paid = the top line', [vO.rows[0].paidMonths, vO.ledger.cashflow.totals.paid, vO.summary.paid, vO.ledger.cashflow.adjust], [{ [M(-1)]: 1000 }, 1000, 1000, 0]);
+    t.eq('…and נגבה + צפוי still = יעד', vO.ledger.cashflow.totals.income, vO.summary.total);
   }
 
   t.section('v2.14.111 — 🏁 close: preview, decision by balance, read-only, reopen');

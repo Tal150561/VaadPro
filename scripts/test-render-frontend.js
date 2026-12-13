@@ -5836,16 +5836,22 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   const V = runInSandbox('var projCtx = { led: {} };\nconst PROJ_CLOSE_KIND = { surplus: "עודף", deficit: "גירעון", balanced: "מאוזן" };\n' + extractFunctions(appC, ['esc', 'projLedFmt', 'projLedMonth', 'projLedDate', 'projLedCashflowHtml', 'projLedCloseHtml', 'projLedgerHtml', 'projLedBudgetHtml', 'projLedExpensesHtml', 'projLedExpenseForm', 'projLedLinesEditor'])
     + '\nmodule.exports={cf:projLedCashflowHtml,close:projLedCloseHtml,head:projLedgerHtml,budget:projLedBudgetHtml,exp:projLedExpensesHtml,setLed:function(s){projCtx.led=s;}};', {});
   const fmt = n => '₪' + n.toLocaleString('he-IL');
-  const L1 = { cash: 1000, lines: [{ label: 'קבלן <b>', left: 9000, milestones: [{ label: 'מקדמה', open: 3000, month: '2026-11' }, { label: 'סיום', open: 5000, month: '2027-01' }, { label: 'בדק', open: 1000, month: null }] }] };
-  const C1 = S.projectCashflowView([{ planMonths: { prior: 500, months: { '2026-12': 2000, '2027-01': 2000 } } }], L1, MKC);
-  let h = V.cf({ ledger: { cashflow: C1 } });
-  t.eq('one row per month, short month highlighted', [(h.match(/class="cf-row"/g) || []).length, (h.match(/rgba\(248,81,73,\.08\)/g) || []).length], [2, 1]);
-  t.eq('first-short warning with month + amount (server numbers)', h.includes('⚠️ ב-01/2027 חסרים ' + fmt(2500)), true);
-  t.eq('opening balance + arrears note + items (escaped, past due marked)', [h.includes('<strong>' + fmt(1000) + '</strong>'), h.includes('כולל פיגור ' + fmt(500)), h.includes('קבלן &lt;b&gt; · מקדמה (מועד עבר)')], [true, true, true]);
+  // v2.14.112 — REPLACES the v2.14.111 assertions ON PURPOSE: from the first month, actual + expected, totals
+  const rowsR = [{ startMonth: '2026-11', paidMonths: { '2026-11': 9000, '2026-12': 3000 }, planMonths: { prior: 500, months: { '2026-12': 2000, '2027-01': 4500 } } }];
+  const L1 = { target: 19000, lines: [{ label: 'קבלן <b>', left: 17000, milestones: [{ label: 'מקדמה', open: 3000, month: '2026-11' }, { label: 'סיום', open: 13000, month: '2027-01' }, { label: 'בדק', open: 1000, month: null }] }],
+    expenses: [{ date: '2026-11-20', amount: 8000 }] };
+  const C1 = S.projectCashflowView(rowsR, L1, MKC, 12000);
+  let h = V.cf({ ledger: Object.assign({}, L1, { cashflow: C1 }) });
+  t.eq('v2.14.112 reconciliation line: נגבה + צפוי = סה"כ · יעד · יתרה היום', h.includes('נגבה <strong>' + fmt(12000) + '</strong> + צפוי <strong>' + fmt(7000) + '</strong> = <strong>' + fmt(19000) + '</strong> · יעד ' + fmt(19000) + ' · יתרה היום <strong>' + fmt(4000) + '</strong>'), true);
+  t.eq('one row per month from the first month + a totals row; past month greyed, active month tagged', [(h.match(/class="cf-row"/g) || []).length, h.includes('class="cf-total"'), h.includes('style="color:var(--text2);"><td>11/2026'), h.includes('12/2026 <span style="font-size:0.7rem;color:var(--accent);">החודש</span>')], [3, true, true, true]);
+  t.eq('first-short warning (future month) with the server amount', h.includes('⚠️ ב-01/2027 חסרים ' + fmt(5000)), true);
+  t.eq('arrears note + items escaped + past due marked + actual spent', [h.includes('כולל פיגור ' + fmt(500)), h.includes('קבלן &lt;b&gt; · מקדמה (מועד עבר)'), h.includes('<td>' + fmt(8000) + '</td>')], [true, true, true]);
+  t.eq('totals row = server totals', h.includes('<td>סה״כ</td><td>' + fmt(12000) + '</td><td>' + fmt(7000) + '</td><td>' + fmt(8000) + '</td><td>' + fmt(16000) + '</td><td>' + fmt(-5000) + '</td>'), true);
   t.eq('undated row with the end balance after it', [h.includes('⏳ עוד לשלם לספקים בלי מועד: <strong>' + fmt(1000) + '</strong>'), h.includes('קבלן &lt;b&gt; · בדק')], [true, true]);
-  const C2 = S.projectCashflowView([{ planMonths: { prior: 0, months: { '2026-12': 100 } } }], { cash: 500, lines: [{ label: 'א', left: 300, milestones: [{ label: 'x', open: 300, month: '2026-12' }] }] }, MKC);
-  t.eq('no shortage → ✅ line, no red', [V.cf({ ledger: { cashflow: C2 } }).includes('✅ לפי הצפי היתרה לא יורדת מתחת לאפס'), V.cf({ ledger: { cashflow: C2 } }).includes('cf-short')], [true, false]);
-  const C3 = S.projectCashflowView([], { cash: 100, lines: [{ label: 'א', left: 300, milestones: [] }] }, MKC);
+  const C2 = S.projectCashflowView([{ startMonth: MKC, paidMonths: {}, planMonths: { prior: 0, months: { [MKC]: 100 } } }], { lines: [{ label: 'א', left: 300, milestones: [{ label: 'x', open: 300, month: MKC }] }], expenses: [] }, MKC, 500);
+  const h2 = V.cf({ ledger: { cashflow: C2 } });
+  t.eq('no shortage → ✅ line; collected outside any month → the "כולל" note', [h2.includes('✅ לפי הצפי היתרה לא יורדת מתחת לאפס'), h2.includes('cf-short'), h2.includes('כולל ' + fmt(500) + ' בחודש הראשון')], [true, false, true]);
+  const C3 = S.projectCashflowView([], { lines: [{ label: 'א', left: 300, milestones: [] }], expenses: [] }, MKC, 100);
   t.eq('short only after the undated payments → the amber line', V.cf({ ledger: { cashflow: C3 } }).includes('חסרים ' + fmt(200) + '.'), true);
   t.eq('no cashflow in the payload → nothing', V.cf({ ledger: {} }), '');
 
@@ -5922,6 +5928,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
 
   t.eq('projRender: the cashflow tab draws projLedCashflowHtml', /else if \(tab === 'cashflow'\) body = projLedCashflowHtml\(projCtx\.view\);/.test(extractFunctions(appC, ['projRender'])), true);
   t.eq('onInput: close fields first (radio only when checked)', /if \(el\.dataset\.ledC && st\.mode === 'close'\) \{ if \(el\.type !== 'radio' \|\| el\.checked\) st\[el\.dataset\.ledC\] = el\.value; return; \}/.test(extractFunctions(appC, ['projLedOnInput'])), true);
+  t.eq('v2.14.112 guide: from the start, actual + expected, נגבה + צפוי', [gdC.includes('<strong>מתחילת הפרויקט</strong>'), gdC.includes('<strong>שנגבה בפועל</strong>'), gdC.includes('<strong>נגבה + צפוי = סה"כ</strong>')], [true, true, true]);
   t.eq('guide: 📅 תזרים + 🏁 close (records only, reopen)', [gdC.includes('<strong>📅 תזרים</strong> (הטאב הרביעי)'), gdC.includes('חסרים ₪X'), gdC.includes('<strong>🏁 סגירת פרויקט</strong>'), gdC.includes('הסגירה לא מזכה, לא מחזירה ולא מעבירה כסף'), gdC.includes('↩️ פתיחה מחדש')], [true, true, true, true, true]);
 }
 
