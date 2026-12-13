@@ -5684,9 +5684,11 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '15.11.2026', amount: 8000, lineId: LL[0].id, milestoneId: LL[0].milestones[0].id, method: 'העברה', ref: '77' } });
   S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '01.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank', note: '<x>' } });
   const view = { ok: true, ledger: S.projectLedgerView(d, 'P', 20192, 39000, MKL), rows: [] };
-  const V = runInSandbox('var projCtx = { led: {} };\n' + extractFunctions(appL, ['esc', 'projLedFmt', 'projLedMonth', 'projLedDate', 'projLedgerHtml', 'projLedExpenseForm', 'projLedLinesEditor'])
-    + '\nmodule.exports={projLedgerHtml,setLed:function(s){projCtx.led=s;}};', {});
-  let h = V.projLedgerHtml(view);
+  const V = runInSandbox('var projCtx = { led: {} };\n' + extractFunctions(appL, ['esc', 'projLedFmt', 'projLedMonth', 'projLedDate', 'projLedgerHtml', 'projLedBudgetHtml', 'projLedExpensesHtml', 'projTabsHtml', 'projLedExpenseForm', 'projLedLinesEditor'])
+    + '\nconst PROJ_TABS = ' + JSON.stringify([['members', '👥 גבייה מדיירים'], ['budget', '📋 תקציב ואבני דרך'], ['expenses', '🧾 הוצאות']]) + ';\nmodule.exports={projLedgerHtml,setLed:function(s){projCtx.led=s;},all:function(v){return projLedgerHtml(v)+projLedBudgetHtml(v)+projLedExpensesHtml(v);},head:projLedgerHtml,tabs:projTabsHtml};', {});
+  // v2.14.110 — the screen is in tabs: head (cards) + budget tab + expenses tab; `all` = the three parts
+  t.eq('v2.14.110 PROJ_TABS in the page = the test copy', /const PROJ_TABS = \[\['members', '👥 גבייה מדיירים'\], \['budget', '📋 תקציב ואבני דרך'\], \['expenses', '🧾 הוצאות'\]\];/.test(appL), true);
+  let h = V.all(view);
   const fmt = n => '₪' + n.toLocaleString('he-IL');
   t.eq('cards: collected / spent / cash / to pay (server numbers)', [h.includes('נגבה מהדיירים'), h.includes(fmt(20192)), h.includes(fmt(9200)), h.includes(fmt(10992)), h.includes(fmt(13800))], [true, true, true, true, true]);
   t.eq('the "mixed in the ועד account" note', h.includes('היתרה כאן חשבונאית'), true);
@@ -5695,18 +5697,24 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('budget: lines + milestone rows with status; names escaped', [(h.match(/class="ple-line"/g) || []).length, (h.match(/class="ple-ms"/g) || []).length, h.includes('קבלן &lt;b&gt;'), h.includes('>שולם</td>'), h.includes('טרם שולם ⚠️ הגיע מועד')], [2, 3, true, true, true]);
   t.eq('expenses: 2 rows, ✏️ + 🗑 each, bank 🏦, note escaped, "ללא סעיף"', [(h.match(/class="ple-exp-row"/g) || []).length, (h.match(/data-proj-op="led-edit"/g) || []).length, (h.match(/data-proj-op="led-del"/g) || []).length,
     h.includes('🏦'), h.includes('&lt;x&gt;'), h.includes('ללא סעיף'), h.includes('העברה 77')], [2, 2, 2, true, true, true, true]);
-  t.eq('dates shown dd.mm.yyyy; members header after the ledger', [h.includes('15.11.2026'), h.endsWith('👥 גבייה מהדיירים</h3>')], [true, true]);
-  const empty = V.projLedgerHtml({ ledger: S.projectLedgerView({ accountTemplates: [] }, 'P', 0, 0, MKL) });
+  t.eq('dates shown dd.mm.yyyy', h.includes('15.11.2026'), true);
+  const hd = V.head(view);
+  t.eq('v2.14.110 head = cards + warnings only (no budget / expenses tables)', [hd.includes('ple-cards'), hd.includes('ple-warn'), hd.includes('ple-lines'), hd.includes('ple-exp')], [true, true, false, false]);
+  const tb = V.tabs(Object.assign({}, view, { rows: [1, 2, 3] }), 'budget');
+  t.eq('v2.14.110 tabs: 3 buttons with counts, the open one marked', [(tb.match(/data-proj-op="tab"/g) || []).length, tb.includes('👥 גבייה מדיירים <span style="font-size:0.75rem;color:var(--text2);">(3)</span>'),
+    tb.includes('📋 תקציב ואבני דרך <span style="font-size:0.75rem;color:var(--text2);">(2)</span>'), tb.includes('🧾 הוצאות <span style="font-size:0.75rem;color:var(--text2);">(2)</span>'), (tb.match(/aria-selected="true"/g) || []).length, /aria-selected="true" class="proj-tab on" data-proj-op="tab" data-tab="budget"/.test(tb)],
+    [3, true, true, true, 1, true]);
+  const empty = V.all({ ledger: S.projectLedgerView({ accountTemplates: [] }, 'P', 0, 0, MKL) });
   t.eq('empty ledger → hints, no tables', [empty.includes('עדיין אין סעיפי תקציב'), empty.includes('עדיין לא נרשמו הוצאות'), empty.includes('ple-lines')], [true, true, false]);
-  t.eq('no ledger in the payload (old server) → nothing', V.projLedgerHtml({ rows: [] }), '');
+  t.eq('no ledger in the payload (old server) → nothing', V.all({ rows: [] }), '');
   V.setLed({ mode: 'expense', editId: null, form: { date: '2026-12-13', lineId: LL[0].id, milestoneId: '' } });
-  h = V.projLedgerHtml(view);
+  h = V.all(view);
   t.eq('add form: line select + its 3 milestones (open amounts) + methods', [h.includes('class="ple-form"'), (h.match(/פתוח\)<\/option>/g) || []).length, h.includes('<option value="צ׳ק">'), h.includes('data-proj-op="led-save"')], [true, 3, true, true]);
   V.setLed({ mode: 'expense', editId: view.ledger.expenses[0].id, form: { date: '2026-12-01', amount: 1200, lineId: '', source: 'bank' } });
-  h = V.projLedgerHtml(view);
+  h = V.all(view);
   t.eq('edit form in its row; bank amount disabled; no milestone list without a line', [/<tr><td colspan="7"><div class="ple-form"/.test(h), /data-led-f="amount"[^>]* disabled/.test(h), /data-led-f="milestoneId" disabled/.test(h)], [true, true, true]);
   V.setLed({ mode: 'lines', draft: [{ label: 'קבלן', supplier: '', contract: 20000, milestones: [{ label: 'א', amount: 1, month: '2026-12' }] }] });
-  h = V.projLedgerHtml(view);
+  h = V.all(view);
   t.eq('budget editor: line + milestone inputs, add / delete / save buttons', [h.includes('data-led-li="0" data-led-k="label"'), h.includes('data-led-li="0" data-led-mi="0" data-led-k="month"'),
     ['led-line-add', 'led-ms-add', 'led-line-del', 'led-ms-del', 'led-lines-save'].every(o => h.includes('data-proj-op="' + o + '"')), h.includes('class="ple-lines"')], [true, true, true, false]);
 
@@ -5758,7 +5766,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('server warnings shown in the toast', (() => { return toasts[toasts.length - 1][0]; })(), '✅ התקציב נשמר');
     t.eq('openProjectStatus wires input + change; projOnClick routes led-* first', [/pb\.addEventListener\('input', projLedOnInput\); pb\.addEventListener\('change', projLedOnInput\);/.test(extractFunctions(appL, ['openProjectStatus'])),
       /if \(op\.indexOf\('led-'\) === 0\) \{ await projLedOp\(op, btn\); return; \}/.test(extractFunctions(appL, ['projOnClick']))], [true, true]);
-    t.eq('projRender draws the ledger before the members', /projLedgerHtml\(projCtx\.view\) \+ projMigrationHtml/.test(extractFunctions(appL, ['projRender'])), true);
+    t.eq('v2.14.110 projOnClick: a tab click switches the tab, closes an open form, re-draws', /if \(op === 'tab'\) \{ projCtx\.tab = btn\.dataset\.tab; projCtx\.led = \{\}; projRender\(\); return; \}/.test(extractFunctions(appL, ['projOnClick'])), true);
   })()]);
 
   t.section('v2.14.109 (E2) — expense report: 📁 link a bank row to a project');
@@ -5789,7 +5797,30 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('a building without a project: no column, no 📁', [th.style.display, tbody.innerHTML.includes('📁')], ['none', false]);
   })()]);
   t.eq('rptAnalyze resets the pick (row indexes change)', /rptProjPick = null;/.test(extractFunctions(appL, ['rptAnalyze'])), true);
+  t.eq('v2.14.110 guide: the 3 tabs', gdL.includes('<strong>שלושה טאבים</strong>'), true);
   t.eq('guide: vpg-project-ledger + vpg-rpt-project', [gdL.includes('id="vpg-project-ledger"'), gdL.includes('חשבונאית'), gdL.includes('אבני דרך'), gdL.includes('id="vpg-rpt-project"'), gdL.includes('לא תשויך פעמיים')], [true, true, true, true, true]);
+}
+
+
+{
+  t.section('v2.14.110 — 📊 מצב פרויקט in 3 tabs: projRender (EXECUTED)');
+  const appT = readSource('public/app.html');
+  const body = { innerHTML: '' }, sum = { innerHTML: '' };
+  const sc = { document: { getElementById: id => id === 'projBody' ? body : id === 'projSummary' ? sum : null },
+    projSummaryHtml: () => '<SUM>', projMigrationHtml: () => '<MIG>', projRowsHtml: () => '<ROWS>',
+    projLedgerHtml: () => '<HEAD>', projLedBudgetHtml: () => '<BUDGET>', projLedExpensesHtml: () => '<EXP>', projTabsHtml: (v, tab) => '<TABS:' + tab + '>' };
+  const F = new Function(Object.keys(sc).join(','), 'var projCtx = null;\n' + extractFunctions(appT, ['projRender']) + '\n; return { set: c => { projCtx = c; }, projRender };').apply(null, Object.keys(sc).map(k => sc[k]));
+  const v = { rows: [1], ledger: { lines: [], expenses: [] } };
+  F.set({ view: v, tab: undefined }); F.projRender();
+  t.eq('default tab = members: head, tabs, migration + rows', body.innerHTML, '<HEAD><TABS:members><MIG><ROWS>');
+  F.set({ view: v, tab: 'budget' }); F.projRender();
+  t.eq('budget tab: head, tabs, budget only', body.innerHTML, '<HEAD><TABS:budget><BUDGET>');
+  F.set({ view: v, tab: 'expenses' }); F.projRender();
+  t.eq('expenses tab: head, tabs, expenses only', body.innerHTML, '<HEAD><TABS:expenses><EXP>');
+  F.set({ view: { rows: [] }, tab: 'expenses' }); F.projRender();
+  t.eq('old server (no ledger): no tabs, members as before', body.innerHTML, '<HEAD><MIG><div style="color:var(--text2);">עדיין אין דיירים בפרויקט — "👥 החל על דיירים" בהגדרות.</div>');
+  t.eq('summary line on top stays', sum.innerHTML, '<SUM>');
+  t.eq('opening the screen starts on members', /led: \{\}, tab: 'members' \}/.test(extractFunctions(appT, ['openProjectStatus'])), true);
 }
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
