@@ -102,6 +102,9 @@
   tr:hover td{background:rgba(255,255,255,.02);}
   .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;font-size:0.74rem;font-weight:600;white-space:nowrap;}
   .badge-pending{background:rgba(227,179,65,.12);color:var(--warn);}
+  .tn-sub{font-size:0.72rem;color:var(--text2);font-weight:400;margin-top:2px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
+  .tn-sub.open{white-space:normal;}
+  .tn-chip{display:inline-block;padding:0 5px;margin-left:5px;border:1px solid var(--border);border-radius:4px;background:rgba(255,255,255,.05);font-family:monospace;font-size:0.7rem;direction:ltr;unicode-bidi:isolate;}
   .badge-sent{background:rgba(37,211,102,.1);color:var(--accent);}
   .badge-paid-manual{background:rgba(88,166,255,.12);color:var(--info);}
   .badge-paid-bank{background:rgba(163,113,247,.12);color:#a371f7;}
@@ -594,7 +597,7 @@ function vpLogout() {
       <div id="addTenantBody" style="display:none;">
       <div class="card-body">
         <div class="add-row">
-          <div><label>תווית נכס <span style="opacity:.5;">(אופציונלי — "דירה 4" / "נחלה 12")</span></label><input type="text" id="inPropertyLabel" placeholder="ריק = שם איש הקשר" onkeydown="if(event.key==='Enter')addTenant()"></div>
+          <div><label>תווית נכס <span style="opacity:.5;">(אופציונלי — "דירה 4" / "נחלה 12")</span></label><input type="text" id="inPropertyLabel" placeholder="מוצגת בשורה קטנה מתחת לשם" onkeydown="if(event.key==='Enter')addTenant()"></div>
           <div><label>שם מלא</label><input type="text" id="inName" placeholder="ישראל ישראלי" onkeydown="if(event.key==='Enter')addTenant()"></div>
           <div><label>טלפון</label><input type="tel" id="inPhone" placeholder="0501234567" onkeydown="if(event.key==='Enter')addTenant()"></div>
           <div><label>אימייל <span style="opacity:.5;">(אופציונלי)</span></label><input type="email" id="inEmail" placeholder="tenant@email.com" style="direction:ltr;" onkeydown="if(event.key==='Enter')addTenant()"></div>
@@ -2053,7 +2056,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.112';
+const HTML_VERSION = '2.14.113';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -2129,9 +2132,45 @@ function applyLabels() {
   if (wa) wa.style.display = _isKibbutz ? 'none' : '';
   if (wg) wg.style.display = _isKibbutz ? '' : 'none';
 }
-// displayName for a property record: propertyLabel (Stage 2) || name (bank-match key).
+// v2.14.113 (Tal 16.12) — the row's title is ALWAYS the name (the same name every other screen,
+// the bank match and the messages use). Until 2.14.112 a property label REPLACED the name here →
+// at נווה ים 110 members would have read "גוש 12816 חלקה N". The label is now a short grey line
+// under the name (tenantNameCellHtml). Display only.
 function tenantDisplayName(t2) {
-  return (t2 && t2.propertyLabel && String(t2.propertyLabel).trim()) ? String(t2.propertyLabel).trim() : (t2 ? t2.name : '');
+  return t2 ? String(t2.name == null ? '' : t2.name) : '';
+}
+// The part of the property label that adds something: drops a leading "גוש N חלקה M" (the
+// גוש/חלקה field already shows it as a chip), the separator after it, the parentheses around a
+// lone note ("(מגרש ריק)" → "מגרש ריק"), and a label equal to the name.
+function tenantLabelExtra(t2) {
+  if (!t2) return '';
+  let s = String(t2.propertyLabel == null ? '' : t2.propertyLabel).trim();
+  if (!s) return '';
+  s = s.replace(/^גוש\s*\d+\s*(?:חלקה|\/|,)\s*\d+/, '').replace(/^[\s–—\-:,·]+/, '').trim();
+  if (/^\([^()]*\)$/.test(s)) s = s.slice(1, -1).trim();
+  if (s && s === String(t2.name == null ? '' : t2.name).trim()) return '';
+  return s;
+}
+// Expanded label lines survive the 2.5s re-render (module level — never on `data`).
+let tnSubOpen = {};
+function tnSubToggle(el) {
+  const id = el.getAttribute('data-tid');
+  tnSubOpen[id] = !tnSubOpen[id];
+  el.classList.toggle('open', !!tnSubOpen[id]);
+}
+// Name cell of the tenants + payments tables: bold name; under it ONE line — the גוש/חלקה chip
+// and the label's extra part, cut with "…" (full label in the tooltip; a tap opens it).
+// No label and no גוש/חלקה → exactly the bold name.
+function tenantNameCellHtml(t2) {
+  const name = '<strong>' + esc(tenantDisplayName(t2)) + '</strong>';
+  const gush = String((t2 && t2.gushChelka) || '').trim();
+  const extra = tenantLabelExtra(t2);
+  if (!gush && !extra) return name;
+  const full = String((t2 && t2.propertyLabel) || '').trim() || gush;
+  const id = String(t2.id);
+  return name + '<div class="tn-sub' + (tnSubOpen[id] ? ' open' : '') + '" data-tid="' + esc(id) + '" title="' + esc(full) + '" onclick="tnSubToggle(this)">'
+    + (gush ? '<span class="tn-chip">' + esc(gush) + '</span>' : '')
+    + esc(extra) + '</div>';
 }
 
 let vpPlan = { plan:'trial', features:'all', maxTenants:20, currentTenants:0 };
@@ -5700,7 +5739,7 @@ function render() {
         : (String(l).startsWith('manual_paid') ? 'שילם ידני'
         : (String(l).startsWith('bank_import') ? 'שילם בנק' : 'נשלח'));
       const amountText = t.customAmount ? String(t.customAmount) : 'ברירת מחדל';
-      return [tenantDisplayName(t), t.keywords, t.phone, t.email, amountText,
+      return [tenantDisplayName(t), t.propertyLabel, t.gushChelka, t.keywords, t.phone, t.email, amountText,
               String(t.totalDebt||''), statusText]
         .some(function(f){ return String(f||'').toLowerCase().includes(tenantSearchQuery); });
     });
@@ -5715,7 +5754,7 @@ function render() {
       else if(isW) sb='<span class="badge badge-sent">📱 נשלח</span>';
       else sb='<span class="badge badge-pending">⏳ ממתין</span>';
       h+='<tr id="row-'+t.id+'">';
-      h+='<td><strong>'+tenantDisplayName(t)+'</strong></td>';
+      h+='<td>'+tenantNameCellHtml(t)+'</td>';
       h+='<td style="font-size:0.77rem;color:var(--text2);">'+(t.keywords||'<span style="opacity:.4;">—</span>')+'</td>';
       h+='<td style="direction:ltr;text-align:right;font-family:monospace;font-size:0.81rem;">'+t.phone+'</td>';
       h+='<td style="font-size:0.78rem;color:var(--text2);direction:ltr;">'+(t.email||'<span style="opacity:.35;">—</span>')+'</td>';
@@ -5876,7 +5915,7 @@ function render() {
       if (_mainLbl) debtCell = _mainLbl + debtCell;
             h+='<tr>';
       h+='<td><input type="checkbox" class="pay-select" data-id="'+t.id+'" data-name="'+t.name.replace(/"/g,'&quot;')+'" data-phone="'+t.phone+'"'+(histView?' disabled':'')+'></td>';
-      h+='<td><strong>'+tenantDisplayName(t)+'</strong></td>';
+      h+='<td>'+tenantNameCellHtml(t)+'</td>';
       h+='<td>'+debtCell+'</td>';
       h+='<td>'+sb+'</td>';
       h+='<td>'+toggle+'</td>';

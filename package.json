@@ -1,6 +1,6 @@
 {
   "name": "vaadpro",
-  "version": "2.14.112",
+  "version": "2.14.113",
   "description": "VaadPro — SaaS לניהול ועד בית",
   "main": "server.js",
   "scripts": {

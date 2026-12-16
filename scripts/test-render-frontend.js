@@ -5932,4 +5932,41 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guide: 📅 תזרים + 🏁 close (records only, reopen)', [gdC.includes('<strong>📅 תזרים</strong> (הטאב הרביעי)'), gdC.includes('חסרים ₪X'), gdC.includes('<strong>🏁 סגירת פרויקט</strong>'), gdC.includes('הסגירה לא מזכה, לא מחזירה ולא מעבירה כסף'), gdC.includes('↩️ פתיחה מחדש')], [true, true, true, true, true]);
 }
 
+{
+  const appC = app, gdC = readSource('public/vaadpro-guide.js');
+  t.section('v2.14.113 — name first, property label as a short line under it (EXECUTED)');
+  const N = new Function('let tnSubOpen = {};\n' + extractFunctions(appC, ['esc', 'tenantDisplayName', 'tenantLabelExtra', 'tnSubToggle', 'tenantNameCellHtml'])
+    + '\n; return { tenantDisplayName, tenantLabelExtra, tnSubToggle, tenantNameCellHtml, open: () => tnSubOpen };')();
+  // rows exactly as in נווה ים's payers file v2 (16.12)
+  const mem = { id: 1, name: 'יזרעאלי ציפי וגל', propertyLabel: 'גוש 12816 חלקה 37', gushChelka: '12816/37' };
+  const empty = { id: 2, name: 'עקיבא חלי וגיא', propertyLabel: 'גוש 12816 חלקה 42 (מגרש ריק)', gushChelka: '12816/42' };
+  const est = { id: 3, name: 'מגרש 12816/49 – עיזבון', propertyLabel: 'גוש 12816 חלקה 49 – עיזבון חזן יוסף ואילנה ז"ל – בית שני (קליניקה)', gushChelka: '12816/49' };
+  const est3 = { id: 4, name: 'מגרש 12816/49 – עיזבון', propertyLabel: 'עיזבון חזן יוסף ואילנה ז"ל – בית שני (קליניקה)', gushChelka: '12816/49' };
+  const plain = { id: 5, name: 'תומר ולילך- דירה 1' };
+  const vaad = { id: 6, name: 'רונית כהן', propertyLabel: 'דירה 4' };
+  t.eq('the title is ALWAYS the name (was: the label replaced it)', [mem, est, vaad].map(N.tenantDisplayName), ['יזרעאלי ציפי וגל', 'מגרש 12816/49 – עיזבון', 'רונית כהן']);
+  t.eq('label extra: "גוש N חלקה M" dropped, separator dropped, lone (note) unwrapped',
+    [mem, empty, est, est3, vaad].map(N.tenantLabelExtra), ['', 'מגרש ריק', 'עיזבון חזן יוסף ואילנה ז"ל – בית שני (קליניקה)', 'עיזבון חזן יוסף ואילנה ז"ל – בית שני (קליניקה)', 'דירה 4']);
+  t.eq('label equal to the name → nothing; slash / comma forms; null-safe',
+    [N.tenantLabelExtra({ name: 'דירה 4', propertyLabel: 'דירה 4' }), N.tenantLabelExtra({ propertyLabel: 'גוש 12816/37 - בית' }), N.tenantLabelExtra({ propertyLabel: 'גוש 12816, 37' }), N.tenantLabelExtra(null), N.tenantDisplayName(null)],
+    ['', 'בית', '', '', '']);
+  t.eq('no label + no גוש/חלקה → exactly the old bold name (a regular building looks the same)', N.tenantNameCellHtml(plain), '<strong>תומר ולילך- דירה 1</strong>');
+  const hm = N.tenantNameCellHtml(mem);
+  t.eq('member: name + chip only, no label text', [hm.startsWith('<strong>יזרעאלי ציפי וגל</strong><div class="tn-sub"'), hm.includes('<span class="tn-chip">12816/37</span></div>')], [true, true]);
+  const he = N.tenantNameCellHtml(est);
+  t.eq('estate: chip + the extra part, full label in the tooltip (escaped ")', [he.includes('<span class="tn-chip">12816/49</span>עיזבון חזן יוסף ואילנה ז&quot;ל – בית שני (קליניקה)</div>'), he.includes('title="גוש 12816 חלקה 49 – עיזבון חזן יוסף ואילנה ז&quot;ל – בית שני (קליניקה)"'), he.includes('onclick="tnSubToggle(this)"'), he.includes('data-tid="3"')], [true, true, true, true]);
+  t.eq('a vaad label without גוש/חלקה → line without a chip', N.tenantNameCellHtml(vaad), '<strong>רונית כהן</strong><div class="tn-sub" data-tid="6" title="דירה 4" onclick="tnSubToggle(this)">דירה 4</div>');
+  t.eq('name and label are escaped (was raw HTML)', N.tenantNameCellHtml({ id: 7, name: '<b>x', propertyLabel: '<i>y' }), '<strong>&lt;b&gt;x</strong><div class="tn-sub" data-tid="7" title="&lt;i&gt;y" onclick="tnSubToggle(this)">&lt;i&gt;y</div>');
+  const cls = []; const el = { getAttribute: () => '3', classList: { toggle: (c, on) => cls.push([c, on]) } };
+  N.tnSubToggle(el);
+  t.eq('tap opens the line; the state survives the next render', [cls[0], N.tenantNameCellHtml(est).includes('class="tn-sub open"'), N.tenantNameCellHtml(mem).includes('class="tn-sub open"')], [['open', true], true, false]);
+  N.tnSubToggle(el);
+  t.eq('second tap closes it', [cls[1], N.tenantNameCellHtml(est).includes('class="tn-sub open"')], [['open', false], false]);
+  t.eq('both tables use the name cell; no row title from the label any more', [(app.match(/h\+='<td>'\+tenantNameCellHtml\(t\)\+'<\/td>';/g) || []).length, /<strong>'\+tenantDisplayName\(t\)\+'<\/strong>/.test(app)], [2, false]);
+  const filt = (app.match(/const _visibleTenants = data\.tenants\.filter[\s\S]*?\}\);/) || [''])[0];
+  t.eq('search still finds by the label and by גוש/חלקה', [filt.includes('t.propertyLabel'), filt.includes('t.gushChelka')], [true, true]);
+  t.eq('CSS: one line with "…", opens on tap; tnSubOpen module-level', [/\.tn-sub\{[^}]*white-space:nowrap;overflow:hidden;text-overflow:ellipsis;/.test(app), /\.tn-sub\.open\{white-space:normal;\}/.test(app), /^let tnSubOpen = \{\};$/m.test(app)], [true, true, true]);
+  t.eq('guide: name always, label under it, chip, tooltip', [gdC.includes('id="vpg-tenant-label"'), gdC.includes('מוצגת <strong>בשורה קטנה מתחת לשם</strong> — לא במקומו'), gdC.includes('<code>12816/49</code>')], [true, true, true]);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
