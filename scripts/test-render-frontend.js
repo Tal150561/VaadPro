@@ -5969,4 +5969,11 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guide: name always, label under it, chip, tooltip', [gdC.includes('id="vpg-tenant-label"'), gdC.includes('מוצגת <strong>בשורה קטנה מתחת לשם</strong> — לא במקומו'), gdC.includes('<code>12816/49</code>')], [true, true, true]);
 }
 
+
+{
+  t.section('v2.14.114 — גבייה מדיירים: "נותרו" 0 → —');
+  const appN = readSource('public/app.html');
+  t.eq('the cell shows — when nothing is left', appN.includes("'</td><td>₪' + r.remaining + '</td><td>' + (r.left > 0 ? r.left : '—') + '</td>' +"), true);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

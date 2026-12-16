@@ -6868,6 +6868,28 @@ const v2_14_86_async = async () => {
     t.eq('close / reopen never touch tenants / sentLog / history', JSON.stringify(after), JSON.stringify(bf));
   }
 
+  t.section('v2.14.114 — "נותרו" counts the payments left AFTER credit (= פריסת תשלומים)');
+  {
+    // Tal 16.12: members 3 / 7 prepaid January → ₪0 · הושלם but "נותרו 1"
+    const mk1 = paid => { const d = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK)] })] }); if (paid) pay(d, 1, 'pa', MK, paid, 750); return d; };
+    const vw = d => S.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], MK, EM);
+    let v = vw(mk1(1500));
+    t.eq('prepaid the last month → remaining 0, הושלם, left 0, no plan', [v.remaining, v.status, v.left, v.planText], [0, 'done', 0, '']);
+    v = vw(mk1(1000));
+    t.eq('partial prepay (credit 250) → the last month still a payment: left 1', [v.remaining, v.left, v.planMonths.months], [500, 1, { [M(1)]: 500 }]);
+    v = vw(mk1(0));
+    t.eq('nothing paid → left 2 (this month + next)', v.left, 2);
+    v = vw(mk1(750));
+    t.eq('this month paid → left 1', v.left, 1);
+    const d0 = base({ tenants: [mem(1, { extraAccounts: [projAcc(1500, 2, MK, { openingDebt: -1500 })] })] });
+    t.eq('credit covering the whole plan → left 0', vw(d0).left, 0);
+    const dW = mk1(1000);
+    t.eq('{התקדמות}: "נותר תשלום אחרון" only when one payment is really left', S.payerProgressText(dW, dW.tenants[0], dW.tenants[0].extraAccounts, MK, EM).includes('נותר תשלום אחרון'), true);
+    const dN = mk1(0);
+    t.eq('{התקדמות}: two left → "נותרו 2 תשלומים"', S.payerProgressText(dN, dN.tenants[0], dN.tenants[0].extraAccounts, MK, EM).includes('נותרו 2 תשלומים'), true);
+    t.eq('left = number of planMonths months (one source)', /const planMonths = projectPlanMonths\(d, acc, mkNow, sp, end\);\n  const left = Object\.keys\(planMonths\.months\)\.length;/.test(src), true);
+  }
+
   t.section('v2.14.86 (P1) — ✏️ change one member\'s schedule (past never changes)');
   {
     const mk = () => base({ tenants: [mem(1, { extraAccounts: [projAcc(2250, 3, M(-2))] })] });

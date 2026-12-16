@@ -11625,14 +11625,18 @@ function projectMemberView(d, t, acc, mkNow, emNow) {
   const p = (acc && acc.project) || {};
   const total = r2(parseFloat(p.total) || 0);
   const end = projectEndMonth(acc.amountTariffs);
-  let future = 0, left = 0;
+  let future = 0;
   if (end && end !== '9999-12') {
     for (let m = crMonthAdd(mkNow, 1); m <= end; m = crMonthAdd(m, 1)) {
       const a = extraAmountForMonth(d, acc, m);
-      if (a > 0) { future += a; left++; }
+      if (a > 0) future += a;
     }
   }
-  if (sp.owedCurrent > 0) left++;
+  // v2.14.114 — "נותרו" = the payments still to make AFTER credit (the same pieces as
+  // "פריסת תשלומים"). Before: every billing month was counted, so a member who prepaid
+  // the last month showed "1" next to ₪0 / הושלם (Tal 16.12).
+  const planMonths = projectPlanMonths(d, acc, mkNow, sp, end);
+  const left = Object.keys(planMonths.months).length;
   const remaining = r2(sp.owedNow - sp.creditLeft + future);
   const paid = r2(total - remaining);
   let status;
@@ -11654,7 +11658,7 @@ function projectMemberView(d, t, acc, mkNow, emNow) {
     paidBefore: parseFloat(p.paidBefore) > 0 ? Math.round(parseFloat(p.paidBefore) * 100) / 100 : 0,   // v2.14.87 (P1ב) — display
     scheduleText: startMonth ? projectScheduleText(d, acc, mkNow > startMonth ? mkNow : startMonth) : '',
     planText: startMonth ? projectPlanText(d, acc, mkNow, sp, end) : '',   // v2.14.108 — from the actual balance
-    planMonths: projectPlanMonths(d, acc, mkNow, sp, end),   // v2.14.111 — the same pieces as numbers (📅 תזרים)
+    planMonths,   // v2.14.111 — the same pieces as numbers (📅 תזרים); v2.14.114 also feeds `left`
     progressText: total > 0 ? 'שולם ₪' + paid + ' מתוך ₪' + total + (status === 'active' ? ' · נותרו ' + left + ' תשלומים' : ' · ' + label) : ''
   };
 }
