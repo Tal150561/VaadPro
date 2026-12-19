@@ -339,7 +339,19 @@
 <script>
 // ── VaadPro Auth Layer (חלק 1 – מוקדם: הגנה + token interceptor) ────
 (function(){
-  const token = localStorage.getItem('vp_token');
+  // v2.14.115 — כניסת מנהל-על: האדמין פותח /app.html#imp=<JWT>. הטוקן נשמר ב-sessionStorage
+  // (הלשונית הזו בלבד) והכתובת מנוקה מיד. vp_token של הדפדפן לא משתנה.
+  try {
+    var m = /[#&]imp=([^&]+)/.exec(location.hash || '');
+    if (m) {
+      sessionStorage.setItem('vp_imp_token', decodeURIComponent(m[1]));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  } catch (e) {}
+  var impTok = null;
+  try { impTok = sessionStorage.getItem('vp_imp_token'); } catch (e) {}
+  window._vpImp = !!impTok;
+  const token = impTok || localStorage.getItem('vp_token');
   if (!token) { window.location.href = '/index.html'; return; }
 
   // עטוף את fetch עם ה-token — חייב לקרות לפני כל קריאה אחרת
@@ -355,6 +367,11 @@
         const banner = document.createElement('div');
         banner.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#e53935;color:#fff;text-align:center;padding:18px 20px;font-size:1.05rem;font-family:Heebo,sans-serif;z-index:99999;direction:rtl;';
         banner.innerHTML = '⏱️ פג תוקף החיבור — מעביר אותך לדף הכניסה... <button onclick="vpLogout()" style="margin-right:12px;background:#fff;color:#e53935;border:none;border-radius:4px;padding:4px 12px;cursor:pointer;font-family:Heebo,sans-serif;">כניסה מחדש</button>';
+        if (window._vpImp) {
+          banner.innerHTML = '⏱️ תוקף כניסת המנהל פג — פתחו את הבניין שוב מהאדמין (טאב לקוחות). <button onclick="vpLogout()" style="margin-right:12px;background:#fff;color:#e53935;border:none;border-radius:4px;padding:4px 12px;cursor:pointer;font-family:Heebo,sans-serif;">סגור</button>';
+          document.body.appendChild(banner);
+          return;
+        }
         document.body.appendChild(banner);
         setTimeout(vpLogout, 3000);
         return;
@@ -366,7 +383,45 @@
   };
 })();
 
+// v2.14.115 — the token of THIS tab: admin entry (sessionStorage) first, else the browser login.
+function vpToken() {
+  try { var t = sessionStorage.getItem('vp_imp_token'); if (t) return t; } catch (e) {}
+  return localStorage.getItem('vp_token') || '';
+}
+// v2.14.115 — the stripe shown in an admin-entry tab (pure DOM, no money, no fetch).
+function vpImpText(payload) {
+  var p = payload || {};
+  var until = '';
+  if (p.exp) {
+    var d = new Date(p.exp * 1000);
+    until = ' · בתוקף עד ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  return '👁️ כניסת מנהל-על — ' + (p.buildingName || p.email || '') + ' (' + (p.email || '') + ')' + until +
+    ' · כל פעולה כאן נשמרת אצל הלקוח';
+}
+function vpImpBanner(payload) {
+  if (document.getElementById('vpImpBar')) return;
+  var bar = document.createElement('div');
+  bar.id = 'vpImpBar';
+  bar.style.cssText = 'position:sticky;top:0;z-index:9999;background:#f59e0b;color:#1a1a1a;text-align:center;padding:7px 12px;font-size:13px;font-weight:700;font-family:Heebo,sans-serif;direction:rtl;';
+  var span = document.createElement('span');
+  span.textContent = vpImpText(payload);
+  var btn = document.createElement('button');
+  btn.textContent = 'יציאה';
+  btn.title = 'סוגר את הלשונית הזו. הכניסה שלך לבניין שלך לא מושפעת.';
+  btn.style.cssText = 'margin-right:12px;background:#1a1a1a;color:#fff;border:none;border-radius:5px;padding:3px 12px;cursor:pointer;font-family:Heebo,sans-serif;';
+  btn.onclick = vpLogout;
+  bar.appendChild(span); bar.appendChild(btn);
+  document.body.insertBefore(bar, document.body.firstChild);
+}
 function vpLogout() {
+  if (window._vpImp) {
+    // admin entry: forget only this tab's token — never the browser's own login
+    try { sessionStorage.removeItem('vp_imp_token'); } catch (e) {}
+    window.close();
+    window.location.href = '/admin.html';
+    return;
+  }
   localStorage.removeItem('vp_token');
   localStorage.removeItem('vp_building');
   window.location.href = '/index.html';
@@ -2056,7 +2111,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.114';
+const HTML_VERSION = '2.14.115';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -4451,7 +4506,7 @@ function toggleStep(id) {
 function shareGetDefaultMsg() {
   var nm = '\u05d7\u05d1\u05e8', bld = '\u05d4\u05d1\u05e0\u05d9\u05d9\u05df \u05e9\u05dc\u05d9';
   try {
-    var tok = localStorage.getItem('vp_token');
+    var tok = vpToken();
     if (tok) {
       var b64 = tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
       var pl = JSON.parse(decodeURIComponent(atob(b64).split('').map(function(ch){
@@ -4817,7 +4872,7 @@ async function sendEmailToTenants(unpaidOnly) {
 
   statusEl.textContent = 'שולח...';
   let sent = 0, failed = 0;
-  const token = localStorage.getItem('vp_token');
+  const token = vpToken();
 
   for (const t of targets) {
     const msg = body.replace(/{שם}/g, t.name).replace(/{בניין}/g, data.buildingName||'');
@@ -5216,7 +5271,7 @@ async function closePreviousMonth() {
   if (!confirm('לסגור את חודש ' + hebName + ' ' + yr + '?\n\n' +
     'הפעולה תצבור את החוב של כל מי שלא שילם עבור אותו חודש (חשבון ראשי + חשבונות נוספים).\n' +
     'זה קורה ממילא אוטומטית ב-1 לחודש. סגירה חוזרת של אותו חודש לא תצבור חוב פעמיים.')) return;
-  const token = localStorage.getItem('vp_token');
+  const token = vpToken();
   try {
     const r = await fetch(API + '/close-previous-month', {
       method: 'POST',
@@ -6157,7 +6212,7 @@ function renderBankPreview(rows, headers){
 // same browser collide. Returns '' if the token is missing/unparseable.
 function currentTenantId(){
   try {
-    var tok = localStorage.getItem('vp_token');
+    var tok = vpToken();
     if (tok) {
       var payload = JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
       return payload && payload.tenantId ? String(payload.tenantId) : '';
@@ -7932,7 +7987,7 @@ async function decidePendingAmbiguous(rowKey, tenantId){
   try {
     var res = await fetch('/api/apply-ambiguous-match', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + vpToken() },
       body: JSON.stringify({ rowKey: rowKey, tenantId: tenantId, decision: (tenantId==null?'ignore':'assign') })
     });
     var d = await res.json();
@@ -9348,7 +9403,7 @@ async function blSend() {
   }
 
   let sent = 0;
-  const token = localStorage.getItem('vp_token');
+  const token = vpToken();
   for (let i = 0; i < recipients.length; i++) {
     const t = recipients[i];
     status.textContent = 'שולח ל' + t.name + '...';
@@ -11340,7 +11395,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // ── הורדת Bridge ─────────────────────────────────────────────────
 async function downloadBridgeZip() {
   try {
-    const token = localStorage.getItem('vp_token');
+    const token = vpToken();
     const res = await fetch('/api/bridge/download', {
       headers: { 'Authorization': 'Bearer ' + token }
     });
@@ -14197,6 +14252,12 @@ async function aiImprove(textareaId, instructionId, statusId, context) {
   if (eEl) eEl.textContent = payload.email || '';
   if (hEl) hEl.textContent = payload.buildingName || 'VaadPro';
 
+  // v2.14.115 — admin entry: a permanent amber stripe so it is never mistaken for your own building
+  if (payload.imp) {
+    vpImpBanner(payload);
+    try { document.title = '👁️ ' + (payload.buildingName || '') + ' · VaadPro'; } catch (e) {}
+  }
+
   // בדוק תוקף מנוי מהשרת
   fetch('/api/auth/me').then(function(r){ return r.json(); }).then(function(d){
     if (!d || d.error) return;
@@ -14566,7 +14627,7 @@ let mtgDecisions = []; // החלטות בזמן עריכה
 
 async function mtgLoad() {
   try {
-    const res = await fetch(API + '/meetings', { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') } });
+    const res = await fetch(API + '/meetings', { headers: { 'Authorization': 'Bearer ' + vpToken() } });
     const d = await res.json();
     mtgData = d.meetings || [];
     mtgRender();
@@ -14705,7 +14766,7 @@ async function mtgSave() {
   try {
     const url  = mtgEditId ? API+'/meetings/'+mtgEditId : API+'/meetings';
     const method = mtgEditId ? 'PUT' : 'POST';
-    const r = await fetch(url, { method, headers: { 'Content-Type':'application/json', 'Authorization':'Bearer '+(localStorage.getItem('vp_token')||'') }, body: JSON.stringify(payload) });
+    const r = await fetch(url, { method, headers: { 'Content-Type':'application/json', 'Authorization':'Bearer '+vpToken() }, body: JSON.stringify(payload) });
     const d = await r.json();
     if (!d.ok) { toast('❌ '+( d.error||'שגיאה'), 'error'); return; }
     mtgCloseModal();
@@ -14717,7 +14778,7 @@ async function mtgSave() {
 
 async function mtgDelete(id) {
   if (!confirm('למחוק אסיפה זו?')) return;
-  await fetch(API+'/meetings/'+id, { method:'DELETE', headers:{ 'Authorization':'Bearer '+(localStorage.getItem('vp_token')||'') } });
+  await fetch(API+'/meetings/'+id, { method:'DELETE', headers:{ 'Authorization':'Bearer '+vpToken() } });
   await mtgLoad();
   toast('🗑️ אסיפה נמחקה', 'success');
 }
@@ -14743,7 +14804,7 @@ async function mtgDoSend() {
   try {
     const r = await fetch(API+'/meetings/'+id+'/send-summary', {
       method:'POST',
-      headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+(localStorage.getItem('vp_token')||'') },
+      headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+vpToken() },
       body: JSON.stringify({ channel })
     });
     const d = await r.json();
@@ -14763,7 +14824,7 @@ async function mtgOpenConfirmations(id) {
   document.getElementById('mtgConfModal').classList.add('show');
   try {
     const r = await fetch(API + '/meetings/' + id + '/confirmations', {
-      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') }
+      headers: { 'Authorization': 'Bearer ' + vpToken() }
     });
     const d = await r.json();
     if (!d.ok) { document.getElementById('mtgConfList').innerHTML = '<div style="color:#f85149;">שגיאה בטעינה</div>'; return; }
@@ -14858,7 +14919,7 @@ function mtgCloseConfModal() {
 async function loadBankSyncStatus() {
   try {
     const res = await fetch('/api/last-bank-import', {
-      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') }
+      headers: { 'Authorization': 'Bearer ' + vpToken() }
     });
     const data = await res.json();
     // v2.14.104 — the 30s poll also refreshes "📄 קובץ אחרון" (an agent run while the page is open)
@@ -14905,7 +14966,7 @@ async function toggleBankSyncPause(paused) {
   try {
     const res = await fetch('/api/banksync-pause', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + vpToken() },
       body: JSON.stringify({ paused: paused })
     });
     const resp = await res.json();
@@ -14930,7 +14991,7 @@ async function saveMappingAsDefault() {
   try {
     const res = await fetch('/api/bank-mapping', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('vp_token') || '') },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + vpToken() },
       body: JSON.stringify(mapping),
     });
     const data = await res.json();

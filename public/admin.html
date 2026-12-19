@@ -1350,6 +1350,7 @@ function renderCustomers(users) {
       <td style="font-size:12px">${u.plan==='trial' ? formatDate(u.trialEnd) : '∞'}</td>
       <td>
         <div style="display:flex;gap:6px">
+          ${adminRole === 'super' && u.tenantId ? `<button class="btn btn-sm btn-ghost" onclick='openCustomerSystem("${u.email}")' title="פתח את המערכת של הלקוח בלשונית חדשה — נכנס כמנהל-על (בלי סיסמה), לשעתיים. הכניסה נרשמת ב-CRM. פעולות שתבצע שם נשמרות אצל הלקוח.">↗️</button>` : ''}
           <button class="btn btn-sm btn-blue" onclick='openPlanModal("${u.email}","${u.plan}")' title="מסלול ותוקף — שנה תוכנית (ניסיון/בתשלום/ללא הגבלה) והארך/קצר את תאריך התפוגה">Plan</button>
           <button class="btn btn-sm btn-ghost" onclick='editCustomer("${u.email}")' title="עריכת פרטי לקוח — שם, טלפון, אימייל וסיסמה">✏️</button>
           <button class="btn btn-sm btn-ghost" onclick='openLabelsModal("${u.email}","${(u.buildingName||u.email).replace(/"/g,"&quot;")}")' title="מונחים / סוג ארגון — התאם את שמות הכינויים (ועד בית / חברה / עמותה) והמונחים שהלקוח רואה">🏷️</button>
@@ -2054,6 +2055,26 @@ async function saveLabels() {
   const d = await res.json();
   if (d.ok) { toast('מונחים עודכנו ✓', 'ok'); closeModal('labelsModal'); }
   else toast(d.error || 'שגיאה', 'err');
+}
+
+// v2.14.115 — open the customer's building in a new tab (Super Admin only).
+// The window is opened BEFORE the fetch (inside the click) so the popup blocker allows it;
+// the token travels in the #hash (never sent to the server) and app.html removes it at once.
+async function openCustomerSystem(email) {
+  const w = window.open('about:blank', '_blank');
+  if (!w) { toast('הדפדפן חסם חלון קופץ — אפשר חלונות קופצים לאתר', 'err'); return; }
+  try { w.document.write('<p style="font-family:sans-serif;direction:rtl;padding:20px">⏳ פותח את המערכת של הלקוח...</p>'); } catch (e) {}
+  try {
+    const res = await fetch('/api/admin/impersonate', {
+      method: 'POST', headers: adminHeaders(), body: JSON.stringify({ email })
+    });
+    const d = await res.json();
+    if (!d.ok || !d.token) { w.close(); toast(d.error || 'שגיאה', 'err'); return; }
+    try { w.opener = null; } catch (e) {}
+    w.location.href = '/app.html#imp=' + encodeURIComponent(d.token);
+  } catch (e) {
+    w.close(); toast('שגיאת רשת', 'err');
+  }
 }
 
 async function deleteCustomer(email) {

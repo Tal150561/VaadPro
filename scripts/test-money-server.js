@@ -8041,4 +8041,68 @@ const v2_14_88_async = async () => {
   t.eq('money core never reads links', ['recordPayment', 'closeMonthUnpaid', 'closeExtraAccountsUnpaid', 'calcTotalDebt', 'extraAccountSplit'].every(f => !/payerSlot|accPayerRoutes/.test(lib.extractFunctions(src, [f]))), true);
 }
 
+
+// ── v2.14.115 — admin opens a customer's system (impersonation token) ──────
+function v2_14_115() {
+  const lib = require('./test-lib');
+  const src = lib.readSource('server.js');
+  t.section('v2.14.115 — /api/admin/impersonate + authMiddleware with an admin-entry token');
+  const jwt = require('jsonwebtoken');
+  const SECRET = 'test-secret';
+  const grab = (anchor) => {
+    const start = src.indexOf(anchor);
+    if (start < 0) throw new Error('anchor not found: ' + anchor);
+    const bodyStart = src.indexOf('=> {', start) + 4;
+    let depth = 1, i = bodyStart;
+    while (i < src.length && depth > 0) { const ch = src[i]; if (ch === '{') depth++; else if (ch === '}') depth--; i++; }
+    return src.slice(bodyStart, i - 1);
+  };
+  const future = new Date(Date.now() + 10 * 86400000).toISOString();
+  const past = new Date(Date.now() - 86400000).toISOString();
+  const mkUsers = () => [
+    { id: 'u1', email: 'a@x.com', tenantId: 'T1', buildingName: 'בניין א', fullName: 'אבי', plan: 'trial', trialEnd: past },
+    { id: 'u2', email: 'b@x.com', tenantId: 'T2', buildingName: 'בניין ב', plan: 'basic', suspended: true },
+    { id: 'u3', email: 'c@x.com', buildingName: 'ללא בניין', plan: 'basic' },
+    { id: 'u4', email: 'd@x.com', tenantId: 'T4', buildingName: 'בניין ד', plan: 'trial', trialEnd: future }
+  ];
+  const crm = {};
+  const routeBody = grab("app.post('/api/admin/impersonate'");
+  const runRoute = (body, users) => {
+    const out = {};
+    const env = { jwt, JWT_SECRET: SECRET, IMPERSONATE_TTL: '2h', loadUsers: () => users || mkUsers(), console: { log() {}, warn() {} },
+      uuidv4: () => 'id1', getCRMCard: id => crm[id] || { notes: [], tasks: [], status: '', calls: [] }, saveCRMCard: (id, c) => { crm[id] = c; } };
+    const mod = lib.runInSandbox('function handler(req, res) {' + routeBody + '}\nmodule.exports={handler};', env);
+    mod.handler({ body, adminUser: { email: 'tal@admin' } }, { json: o => { out.r = o; } });
+    return out.r;
+  };
+  const r = runRoute({ email: 'A@X.com ' });
+  const dec = r && r.token ? jwt.verify(r.token, SECRET) : {};
+  t.eq('known e-mail (any case / spaces) → ok + token', [r.ok, typeof r.token], [true, 'string']);
+  t.eq('token = the customer\'s identity + imp = the admin', [dec.userId, dec.tenantId, dec.email, dec.buildingName, dec.imp], ['u1', 'T1', 'a@x.com', 'בניין א', 'tal@admin']);
+  t.eq('token lives 2 hours (not 30 days like a login)', dec.exp - dec.iat, 7200);
+  t.eq('the entry is logged on the customer\'s CRM card', [(crm.T1.calls || [])[0].kind, /tal@admin/.test(crm.T1.calls[0].summary)], ['impersonate', true]);
+  t.eq('unknown e-mail → refused, no token', [runRoute({ email: 'zz@x.com' }).ok, runRoute({ email: 'zz@x.com' }).token], [false, undefined]);
+  t.eq('no e-mail → refused', runRoute({}).ok, false);
+  t.eq('user without a building → refused', runRoute({ email: 'c@x.com' }).ok, false);
+  t.eq('route is Super Admin only', /app\.post\('\/api\/admin\/impersonate',\s*superAdminMiddleware/.test(src), true);
+  t.eq('the reply never carries a password hash', JSON.stringify(r).includes('passHash'), false);
+
+  const mw = lib.runInSandbox(lib.extractFunctions(src, ['authMiddleware']) + '\nmodule.exports={authMiddleware};',
+    { jwt, JWT_SECRET: SECRET, loadUsers: () => mkUsers() }).authMiddleware;
+  const call = (payload) => {
+    const out = { status: 200, next: false };
+    const tok = jwt.sign(payload, SECRET, { expiresIn: '1h' });
+    mw({ headers: { authorization: 'Bearer ' + tok } }, { status(c) { out.status = c; return this; }, json(o) { out.body = o; return this; } }, () => { out.next = true; });
+    return out;
+  };
+  t.eq('customer login, expired trial → 402 (unchanged)', call({ userId: 'u1', tenantId: 'T1' }).status, 402);
+  t.eq('admin entry, expired trial → allowed', call({ userId: 'u1', tenantId: 'T1', imp: 'tal@admin' }).next, true);
+  t.eq('customer login, suspended → 403 (unchanged)', call({ userId: 'u2', tenantId: 'T2' }).status, 403);
+  t.eq('admin entry, suspended → allowed', call({ userId: 'u2', tenantId: 'T2', imp: 'tal@admin' }).next, true);
+  t.eq('customer login, active trial → allowed (unchanged)', call({ userId: 'u4', tenantId: 'T4' }).next, true);
+  t.eq('admin entry for a deleted user → 401', [call({ userId: 'gone', tenantId: 'TX', imp: 'tal@admin' }).status, call({ userId: 'gone', tenantId: 'TX', imp: 'tal@admin' }).next], [401, false]);
+  t.eq('a deleted user with a normal token → allowed as before (unchanged)', call({ userId: 'gone', tenantId: 'TX' }).next, true);
+}
+
+v2_14_115();
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

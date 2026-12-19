@@ -548,11 +548,17 @@ function authMiddleware(req, res, next) {
     // בדיקת trial בכל request — חוסם גם token קיים
     const users = loadUsers();
     const user  = users.find(u => u.id === decoded.userId);
-    if (user && user.plan === 'trial' && user.plan !== 'unlimited' && new Date(user.trialEnd) < new Date()) {
-      return res.status(402).json({ error: 'תקופת הניסיון הסתיימה – צור קשר לחידוש המנוי', expired: true });
-    }
-    if (user && user.suspended) {
-      return res.status(403).json({ error: 'החשבון מושהה – צור קשר עם התמיכה', suspended: true });
+    // v2.14.115 — כניסת מנהל-על (decoded.imp) לא נחסמת ע"י ניסיון שפג / השעיה:
+    // המנהל צריך לראות גם בניין חסום. לקוח רגיל — בדיוק כמו קודם.
+    if (!decoded.imp) {
+      if (user && user.plan === 'trial' && user.plan !== 'unlimited' && new Date(user.trialEnd) < new Date()) {
+        return res.status(402).json({ error: 'תקופת הניסיון הסתיימה – צור קשר לחידוש המנוי', expired: true });
+      }
+      if (user && user.suspended) {
+        return res.status(403).json({ error: 'החשבון מושהה – צור קשר עם התמיכה', suspended: true });
+      }
+    } else if (!user) {
+      return res.status(401).json({ error: 'המשתמש לא נמצא' });
     }
     req.user = decoded;
     next();
@@ -6235,6 +6241,34 @@ setInterval(runTrialCheck, 24 * 60 * 60 * 1000);
 setTimeout(runTrialCheck, 30 * 1000);
 
 // ── Admin: עריכת לקוח ───────────────────────────────────────────
+// ── v2.14.115 — Admin: כניסה למערכת של לקוח (Super Admin בלבד) ──────
+// הסיסמאות שמורות כ-bcrypt — אי אפשר לשחזר אותן, ולכן לא "נכנסים עם הסיסמה".
+// במקום זה השרת מנפיק JWT רגיל של אותו משתמש, קצר-מועד (2 שעות) ומסומן imp:<admin>.
+// app.html שומר אותו ב-sessionStorage (לשונית אחת בלבד) — לא נוגע ב-vp_token של
+// הדפדפן, כך שכניסה לבניין לקוח לא מחליפה את הבניין שלך בלשוניות אחרות.
+// כל כניסה נרשמת בכרטיס ה-CRM של הלקוח + בלוג.
+const IMPERSONATE_TTL = '2h';
+app.post('/api/admin/impersonate', superAdminMiddleware, (req, res) => {
+  const email = String((req.body && req.body.email) || '').toLowerCase().trim();
+  if (!email) return res.json({ ok: false, error: 'חסר אימייל' });
+  const user = loadUsers().find(u => (u.email || '').toLowerCase() === email);
+  if (!user) return res.json({ ok: false, error: 'משתמש לא נמצא' });
+  if (!user.tenantId) return res.json({ ok: false, error: 'אין בניין משויך למשתמש זה' });
+  const by = (req.adminUser && req.adminUser.email) || 'admin';
+  const token = jwt.sign({
+    userId: user.id, tenantId: user.tenantId, email: user.email,
+    buildingName: user.buildingName, fullName: user.fullName || '', imp: by
+  }, JWT_SECRET, { expiresIn: IMPERSONATE_TTL });
+  console.log(`[impersonate] ${by} → ${user.email} (${user.tenantId})`);
+  try {
+    const card = getCRMCard(user.tenantId);
+    if (!card.calls) card.calls = [];
+    card.calls.unshift({ id: uuidv4(), summary: '👁️ כניסת מנהל-על למערכת הלקוח (' + by + ')', ts: new Date().toISOString(), kind: 'impersonate' });
+    saveCRMCard(user.tenantId, card);
+  } catch (e) { console.warn('[impersonate] CRM log failed:', e.message); }
+  res.json({ ok: true, token, buildingName: user.buildingName || '', expiresIn: IMPERSONATE_TTL });
+});
+
 app.post('/api/admin/edit-customer', superAdminMiddleware, async (req, res) => {
   const { oldEmail, newEmail, fullName, phone, buildingName, address, password, billing } = req.body;
   if (!oldEmail || !newEmail) return res.json({ ok: false, error: 'חסר אימייל' });

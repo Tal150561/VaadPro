@@ -5467,7 +5467,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   { // loadBankSyncStatus EXECUTED: lastFile painted even when the agent never ran (result null → early return)
     const calls = [];
     const env = { fetch: async () => ({ json: async () => ({ ok: true, result: null, lastFile: { timestamp: iso, source: 'manual' } }) }),
-      localStorage: { getItem: () => 't' }, setBankLastFile: v => calls.push(v), document: { getElementById: () => null } };
+      localStorage: { getItem: () => 't' }, vpToken: () => 't', /* v2.14.115: token via vpToken() */ setBankLastFile: v => calls.push(v), document: { getElementById: () => null } };
     const L = runInSandbox(extractFunctions(appX, ['loadBankSyncStatus']) + '\nmodule.exports={L:loadBankSyncStatus};', env);
     global.__crRuns = global.__crRuns || [];
     global.__crRuns.push(L.L().then(() => {
@@ -5974,6 +5974,75 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.section('v2.14.114 — גבייה מדיירים: "נותרו" 0 → —');
   const appN = readSource('public/app.html');
   t.eq('the cell shows — when nothing is left', appN.includes("'</td><td>₪' + r.remaining + '</td><td>' + (r.left > 0 ? r.left : '—') + '</td>' +"), true);
+}
+
+
+// ── v2.14.115 — admin opens a customer's system in a new tab ──
+{
+  t.section('v2.14.115 — admin entry tab: token, logout, stripe, admin button');
+  const appI = readSource('public/app.html');
+  const adm = readSource('public/admin.html');
+  const store = (init) => { const m = Object.assign({}, init); return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; }, _m: m }; };
+  const F = (env) => runInSandbox(extractFunctions(appI, ['vpToken', 'vpLogout', 'vpImpText', 'vpImpBanner']) + '\nmodule.exports={vpToken,vpLogout,vpImpText,vpImpBanner};', env);
+  {
+    const ls = store({ vp_token: 'OWN' }), ss = store({ vp_imp_token: 'IMP' });
+    const M = F({ localStorage: ls, sessionStorage: ss, window: {} });
+    t.eq('vpToken: the tab\'s admin-entry token wins over the browser login', M.vpToken(), 'IMP');
+    const M2 = F({ localStorage: ls, sessionStorage: store({}), window: {} });
+    t.eq('vpToken: no admin entry → the browser login (as before)', M2.vpToken(), 'OWN');
+  }
+  {
+    const ls = store({ vp_token: 'OWN', vp_building: 'B' }), ss = store({ vp_imp_token: 'IMP' });
+    const win = { _vpImp: true, closed: 0, close() { this.closed++; }, location: { href: '' } };
+    win.window = win;
+    const M = runInSandbox(extractFunctions(appI, ['vpLogout']) + '\nmodule.exports={vpLogout};', { localStorage: ls, sessionStorage: ss, window: win });
+    M.vpLogout();
+    t.eq('logout in an admin-entry tab: the browser login stays (your own building)', [ls._m.vp_token, ls._m.vp_building], ['OWN', 'B']);
+    t.eq('…only this tab\'s token is removed + the tab closes', [ss._m.vp_imp_token, win.closed], [undefined, 1]);
+    const ls2 = store({ vp_token: 'OWN' });
+    const win2 = { _vpImp: false, location: { href: '' } }; win2.window = win2;
+    runInSandbox(extractFunctions(appI, ['vpLogout']) + '\nmodule.exports={vpLogout};', { localStorage: ls2, sessionStorage: store({}), window: win2 }).vpLogout();
+    t.eq('normal logout unchanged (removes the login, goes to /index.html)', [ls2._m.vp_token, win2.location.href], [undefined, '/index.html']);
+  }
+  {
+    const M = F({ localStorage: store({}), sessionStorage: store({}), window: {} });
+    const exp = Math.floor(new Date(2026, 11, 19, 15, 5).getTime() / 1000);
+    const txt = M.vpImpText({ buildingName: 'בניין א', email: 'a@x.com', imp: 'tal', exp });
+    t.eq('stripe text: building, customer e-mail, valid-until, warning', [txt.includes('בניין א'), txt.includes('a@x.com'), txt.includes('15:05'), txt.includes('נשמרת אצל הלקוח')], [true, true, true, true]);
+    const nodes = []; const mk = () => ({ style: {}, appendChild(c) { (this.kids = this.kids || []).push(c); } });
+    const doc = { getElementById: id => nodes.find(n => n.id === id) || null, createElement: mk, body: { firstChild: null, insertBefore(n) { nodes.push(n); } } };
+    const M2 = F({ localStorage: store({}), sessionStorage: store({}), window: {}, document: doc });
+    M2.vpImpBanner({ buildingName: 'X', email: 'e', exp }); M2.vpImpBanner({ buildingName: 'X', email: 'e', exp });
+    t.eq('stripe added once (re-render safe), text via textContent', [nodes.length, nodes[0].id, nodes[0].kids[0].textContent.includes('X')], [1, 'vpImpBar', true]);
+  }
+  t.eq('early auth block reads #imp=, stores it per tab and strips the URL', /\[#&\]imp=/.test(appI) && appI.includes("sessionStorage.setItem('vp_imp_token'") && appI.includes('history.replaceState(null'), true);
+  t.eq('early auth block: token = admin entry || browser login', appI.includes("const token = impTok || localStorage.getItem('vp_token');"), true);
+  t.eq('no other direct vp_token read left (all through vpToken())', (appI.match(/localStorage\.getItem\('vp_token'\)/g) || []).length, 2);
+  t.eq('401 in an admin-entry tab never logs out the browser login', /if \(window\._vpImp\) \{\s*banner\.innerHTML = '⏱️ תוקף כניסת המנהל פג/.test(appI), true);
+  t.eq('per-building storage key reads the tab token (currentTenantId)', /function currentTenantId\(\)\{\s*try \{\s*var tok = vpToken\(\);/.test(appI), true);
+  {
+    const calls = [];
+    const w = { closed: 0, close() { this.closed++; }, document: { write() {} }, location: { href: '' }, opener: {} };
+    const env = {
+      window: { open: (u, n) => { calls.push('open:' + u); return w; } },
+      fetch: async (u, o) => { calls.push('fetch:' + u + ':' + o.body); return { json: async () => ({ ok: true, token: 'a.b.c' }) }; },
+      adminHeaders: () => ({}), toast: (m) => calls.push('toast:' + m), encodeURIComponent
+    };
+    const M = runInSandbox(extractFunctions(adm, ['openCustomerSystem']) + '\nmodule.exports={openCustomerSystem};', env);
+    global.__crRuns = global.__crRuns || [];
+    global.__crRuns.push(M.openCustomerSystem('a@x.com').then(() => {
+      t.eq('admin ↗️: the window opens INSIDE the click, before the fetch (popup blocker)', calls[0], 'open:about:blank');
+      t.eq('admin ↗️: asks the server for the customer by e-mail', calls[1], 'fetch:/api/admin/impersonate:{"email":"a@x.com"}');
+      t.eq('admin ↗️: the new tab goes to /app.html with the token in the #hash', [w.location.href, w.opener], ['/app.html#imp=a.b.c', null]);
+      const w2 = { closed: 0, close() { this.closed++; }, document: { write() {} }, location: { href: '' } };
+      const env2 = Object.assign({}, env, { window: { open: () => w2 }, fetch: async () => ({ json: async () => ({ ok: false, error: 'נדרשות הרשאות Super Admin' }) }) });
+      const msgs = []; env2.toast = m => msgs.push(m);
+      return runInSandbox(extractFunctions(adm, ['openCustomerSystem']) + '\nmodule.exports={openCustomerSystem};', env2).openCustomerSystem('a@x.com').then(() => {
+        t.eq('admin ↗️: a refusal closes the blank tab and shows the error', [w2.closed, msgs[0], w2.location.href], [1, 'נדרשות הרשאות Super Admin', '']);
+      });
+    }));
+  }
+  t.eq('admin ↗️ button only for Super Admin and a customer with a building', adm.includes("${adminRole === 'super' && u.tenantId ? `<button class=\"btn btn-sm btn-ghost\" onclick='openCustomerSystem(\"${u.email}\")'"), true);
 }
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
