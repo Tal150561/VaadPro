@@ -6163,4 +6163,65 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guide: one button, "פרויקטים (N)", selector', [gdP.includes('<strong>"📊 פרויקטים (N)"</strong>'), gdP.includes('<strong>בורר בראש המסך</strong>')], [true, true]);
 }
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.118 — WhatsApp groups in the page (EXECUTED)
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.118 — send to a WhatsApp group (bulletin / expense report / meeting)');
+  const ap = readSource('public/app.html'), gd = readSource('public/vaadpro-guide.js');
+  const mk = (over) => {
+    const els = {}, el = id => els[id] || (els[id] = { id, style: {}, value: '', innerHTML: '', textContent: '', checked: false, disabled: false, classList: { add() {}, remove() {} } });
+    const out = { posts: [], toasts: [], confirms: [], saved: 0 };
+    const c = Object.assign({ API: '/api', data: { tenants: [{ id: 1, name: 'דנה', phone: '05' }], waGroups: [{ id: 'g1', name: 'דיירים <b>', size: 14 }, { id: 'g2', name: 'ועד', size: 3 }] },
+      document: { getElementById: el, querySelectorAll: () => [] }, t: k => ({ persons: 'דיירים' })[k], toast: (m, k) => out.toasts.push(m), confirm: m => { out.confirms.push(m); return true; },
+      setTimeout: f => f(), fetch: async (u, o) => { out.posts.push([u, o && o.body ? JSON.parse(o.body) : null]); return { json: async () => (c.reply ? c.reply(u, o) : { ok: true }) }; },
+      blMessages: [], blSaveStorage: async () => { out.saved++; }, blRenderHistory() {}, blCurrentChannel: 'group', mtgCloseSendModal: () => { out.closed = true; },
+      rptExpenses: [{ checked: true, amount: 100 }], rptBuildExpensesList: () => 'רשימה', RPT_NO_EXP_MSG: 'NOEXP', switchTab() {}, toggleSection() {}, showHelp() {} }, over);
+    const names = ['esc', 'waGroupGreeting', 'waGroupsRenderSaved', 'waGroupsLoad', 'waGroupsFilter', 'waGroupsSave', 'waGroupsSaveChecked', 'waGroupRemove', 'waGroupPickHtml', 'waGroupPicked', 'waGroupConfirm', 'waGroupsSend',
+      'blBuildMessage', 'blUpdatePreview', 'blPaintGroupChannel', 'blSetChannel', 'blSendGroup', 'blSend', 'rptHasSelected', 'rptBuildMessage', 'rptToggleGroup', 'rptSendGroup', 'mtgSendChannelChange', 'mtgSendGroup', 'mtgDoSend'];
+    const F = new Function('c', 'with (c) { var waGroupsLive = null;\n' + extractFunctions(ap, names) + '\nreturn {' + names.join(',') + '}; }')(c);
+    return { c, F, el, out };
+  };
+  const run = async () => {
+    { const { F, el, out, c } = mk();
+      const h = F.waGroupPickHtml('bl');
+      t.eq('picker: both groups, none pre-ticked, names escaped, {שם} note', [(h.match(/type="checkbox"/g) || []).length, h.includes(' checked'), h.includes('דיירים &lt;b&gt;'), h.includes('"דיירים יקרים"') || h.includes('דיירים יקרים')], [2, false, true, true]);
+      el('blBody').value = 'שלום {שם}, הודעה'; el('blSubject').value = 'נושא';
+      await F.blSend();
+      t.eq('no group ticked → refused, nothing sent', [out.posts.length, out.toasts[0]], [0, '⚠️ יש לבחור לפחות קבוצה אחת']);
+      el('waPick-bl-0').checked = el('waPick-bl-1').checked = true;
+      await F.blSend();
+      t.eq('bulletin: ONE post per group (not per member), {שם} → דיירים יקרים', out.posts, [['/api/send-group', { groupId: 'g1', message: '*נושא*\n\nשלום דיירים יקרים, הודעה' }], ['/api/send-group', { groupId: 'g2', message: '*נושא*\n\nשלום דיירים יקרים, הודעה' }]]);
+      t.eq('confirm names each group + size', [out.confirms[0].includes('דיירים <b> (14 חברים)'), out.confirms[0].includes('ועד (3 חברים)')], [true, true]);
+      t.eq('history record: groups, results', [c.blMessages[0].toGroup, c.blMessages[0].recipients.length, c.blMessages[0].results.map(r => r.ok), out.saved], [true, 2, [true, true], 1]); }
+    { const { F, el, out } = mk({ confirm: () => false }); el('blBody').value = 'x'; el('waPick-bl-0').checked = true;
+      await F.blSend(); t.eq('confirm cancelled → nothing sent', out.posts.length, 0); }
+    { const { F, el, out, c } = mk({ reply: (u, o) => JSON.parse(o.body).groupId === 'g1' ? { ok: false, error: 'לא חבר' } : { ok: true } });
+      el('blBody').value = 'x'; el('waPick-bl-0').checked = el('waPick-bl-1').checked = true;
+      await F.blSend(); t.eq('one group fails → the other is still sent; the error names the group; not reported as success', [out.posts.length, out.toasts, c.blMessages[0].results.map(r => r.ok)], [2, ['❌ לא נשלח: דיירים <b> — לא חבר'], [false, true]]); }
+    { const { F, el } = mk({ blCurrentChannel: 'wa' }); el('blBody').value = 'שלום {שם}';
+      F.blSetChannel('group'); t.eq('group channel: recipients hidden, picker shown, preview without a name', [el('blRecipientsWrap').style.display, el('blGroupOptions').style.display, el('blPreview').textContent], ['none', 'block', 'שלום דיירים יקרים']);
+      F.blSetChannel('wa'); t.eq('back to WhatsApp: personal recipients + a real name again', [el('blRecipientsWrap').style.display, el('blGroupOptions').style.display, el('blPreview').textContent], ['', 'none', 'שלום דנה']); }
+    { const { F, el, out } = mk(); el('rptTemplate').value = 'שלום {שם} {הוצאות} {סכום_כולל}'; el('waPick-rpt-1').checked = true;
+      await F.rptSendGroup(); t.eq('expense report → one post to the ticked group', out.posts, [['/api/send-group', { groupId: 'g2', message: 'שלום דיירים יקרים רשימה 100' }]]); }
+    { const { F, el, out } = mk({ rptExpenses: [] }); el('rptTemplate').value = 'x'; el('waPick-rpt-1').checked = true;
+      await F.rptSendGroup(); t.eq('expense report with no expense → refused', [out.posts.length, out.toasts], [0, ['NOEXP']]); }
+    { const { F, el, out } = mk(); el('mtgSendId').value = 'm1'; el('mtgSendChannel').value = 'group'; F.mtgSendChannelChange();
+      t.eq('meeting: picker + note that the personal link is not included', [el('mtgGroupPick').style.display, el('mtgSendNote').textContent.includes('בלי הקישור האישי')], ['block', true]);
+      el('waPick-mtg-0').checked = true; await F.mtgDoSend();
+      t.eq('meeting → its own group route, window closed', [out.posts, out.closed], [[['/api/meetings/m1/send-group', { groupId: 'g1' }]], true]); }
+    { const { F, el, out, c } = mk({ reply: (u, o) => o ? { ok: true, waGroups: [{ id: 'n', name: 'חדשה', size: 5 }], dropped: 0 } : { ok: true, groups: [{ id: 'g1', name: 'דיירים', size: 14, canSend: true }, { id: 'n', name: '<img>', size: 5, canSend: false }] } });
+      await F.waGroupsLoad(); const h = el('waGroupsPick').innerHTML;
+      t.eq('settings list: saved one ticked, 🔒 mark, escaped', [/waGrpCb-0" checked/.test(h), /waGrpCb-1" checked/.test(h), h.includes('🔒'), h.includes('&lt;img&gt;')], [true, false, true, true]);
+      el('waGrpCb-1').checked = true; await F.waGroupsSaveChecked();
+      t.eq('save posts ids only; the page takes the server list', [out.posts[1], c.data.waGroups[0].name, el('waGroupsSaved').innerHTML.includes('חדשה')], [['/api/wa/groups', { ids: ['n'] }], 'חדשה', true]); }
+    { const { F, c } = mk(); c.data.waGroups = []; t.eq('no groups yet → a shortcut to Settings', F.waGroupPickHtml('bl').includes('goWaGroups()'), true);
+      c.data.waGroups = [{ id: 'g', name: 'א', size: 1 }]; t.eq('a single group → pre-ticked', F.waGroupPickHtml('bl').includes(' checked'), true); }
+  };
+  (global.__crRuns = global.__crRuns || []).push(run());
+  t.eq('personal sending stays in all three screens', [ap.includes('onclick="rptSendAll()"'), ap.includes('onclick="rptToggleSendList()"'), ap.includes("blSetChannel('wa')"), ap.includes('<option value="whatsapp">')], [true, true, true, true]);
+  t.eq('payment reminders have no group option (3 senders never use groups)', /waGroup|send-group/.test(extractFunctions(ap, ['sendOne', 'sendAll', 'sendUnpaidOnly', 'sendAccountDebtors'])), false);
+  t.eq('guide: setup, bulletin, report, meeting', ['vpg-a-wa-groups', 'vpg-bl-group', 'vpg-rpt-group', 'vpg-mtg-group'].map(i => gd.includes('id="' + i + '"')), [true, true, true, true]);
+}
+
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

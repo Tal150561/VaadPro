@@ -1062,8 +1062,13 @@ function vpLogout() {
             <div class="rpt-step-title"><span class="rpt-step-num">5</span> שלח לדיירים</div>
             <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
               <button class="btn btn-green" id="rptBtnAll" onclick="rptSendAll()">📤 שלח לכל הדיירים</button>
+              <button class="btn btn-secondary btn-sm" id="rptBtnGroup" onclick="rptToggleGroup()" title="הודעה אחת לקבוצת WhatsApp של הבניין">👥 שלח לקבוצה ▾</button>
               <button class="btn btn-secondary btn-sm" onclick="rptToggleSendList()">👤 שלח לדייר ספציפי ▾</button>
               <span id="rptSendStatus" style="font-size:0.81rem;color:var(--text2);align-self:center;"></span>
+            </div>
+            <div id="rptGroupBox" style="display:none;margin-bottom:12px;">
+              <div id="rptGroupPick"></div>
+              <button class="btn btn-green btn-sm" id="rptGroupSendBtn" onclick="rptSendGroup()" style="margin-top:8px;">📤 שלח לקבוצה</button>
             </div>
             <div id="rptSendList" style="display:none;" class="send-list"></div>
           </div>
@@ -1185,6 +1190,17 @@ function vpLogout() {
 
         <div style="font-size:0.8rem;color:var(--text3);background:rgba(59,130,246,.06);padding:10px 14px;border-radius:8px;border:1px solid rgba(59,130,246,.15);">
           💡 <strong>ווטסאפ מחובר ישירות מהשרת</strong> — אין צורך בהורדות, אין צורך שהמחשב יהיה פתוח. ההודעות יישלחו אוטומטית גם כשהמחשב כבוי.
+        </div>
+
+        <!-- v2.14.118 — WhatsApp groups of the building -->
+        <div id="waGroupsCard" style="margin-top:16px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;">
+          <div style="font-weight:700;margin-bottom:6px;">👥 קבוצות WhatsApp של הבניין
+            <button class="help-btn" onclick="showHelp('wa#wa-groups')">?</button>
+          </div>
+          <div style="font-size:0.82rem;color:var(--text2);margin-bottom:10px;">הודעה אחת לקבוצה במקום הודעה לכל דייר — להודעות ועד, דוחות הוצאות וסיכומי אסיפות. תזכורות תשלום וחובות נשלחים תמיד בפרטי. הרשימה נשמרת לבניין הזה בלבד.</div>
+          <div id="waGroupsSaved"></div>
+          <button class="btn btn-secondary btn-sm" id="waGroupsLoadBtn" onclick="waGroupsLoad()" title="מציג את כל הקבוצות של המספר המחובר. נשמרות רק הקבוצות שתסמנו">👥 טען קבוצות לבחירה</button>
+          <div id="waGroupsPick" style="display:none;margin-top:10px;"></div>
         </div>
 
       </div>
@@ -1531,7 +1547,7 @@ function vpLogout() {
           <div style="margin-bottom:8px;"><div class="msg-preview" id="blPreview" style="min-height:60px;">נסח הודעה למעלה...</div></div>
         </div>
 
-        <div>
+        <div id="blRecipientsWrap">
           <label style="margin-bottom:8px;cursor:pointer;user-select:none;display:flex;align-items:center;gap:8px;" onclick="toggleSection('blRecipients')">בחר נמענים<span id="blRecipientsIcon" style="font-size:0.8rem;color:var(--text3);font-weight:400;">▶ הרחב</span></label>
           <div id="blRecipientsBody" style="display:none;">
           <div class="bulk-bar">
@@ -1546,10 +1562,12 @@ function vpLogout() {
         </div>
 
         <div style="border-top:1px solid var(--border);padding-top:12px;">
-          <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
             <button class="btn btn-sm" id="blChannelWA" onclick="blSetChannel('wa')" style="background:rgba(37,211,102,.15);color:#25d366;border:1px solid rgba(37,211,102,.3);">💬 WhatsApp</button>
+            <button class="btn btn-sm" id="blChannelGroup" onclick="blSetChannel('group')" style="background:var(--surface2);color:var(--text2);border:1px solid var(--border);" title="הודעה אחת לקבוצת WhatsApp של הבניין">👥 קבוצת WhatsApp</button>
             <button class="btn btn-sm" id="blChannelEmail" onclick="blSetChannel('email')" style="background:var(--surface2);color:var(--text2);border:1px solid var(--border);">📧 מייל</button>
           </div>
+          <div id="blGroupOptions" style="display:none;margin-bottom:12px;"></div>
           <div id="blEmailOptions" style="display:none;margin-bottom:12px;">
             <div style="margin-bottom:8px;">
               <label style="font-size:0.82rem;">נושא המייל</label>
@@ -1889,14 +1907,16 @@ function vpLogout() {
 
       <div style="margin-bottom:18px;">
         <label>ערוץ שליחה</label>
-        <select id="mtgSendChannel" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.9rem;">
+        <select id="mtgSendChannel" onchange="mtgSendChannelChange()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.9rem;">
           <option value="both">וואטסאפ + מייל</option>
           <option value="whatsapp">וואטסאפ בלבד</option>
           <option value="email">מייל בלבד</option>
+          <option value="group">👥 קבוצת וואטסאפ — הודעה אחת</option>
         </select>
+        <div id="mtgGroupPick" style="display:none;margin-top:10px;"></div>
       </div>
 
-      <div style="background:var(--surface2);border-radius:8px;padding:12px;margin-bottom:18px;font-size:0.84rem;color:var(--text2);line-height:1.6;">
+      <div id="mtgSendNote" style="background:var(--surface2);border-radius:8px;padding:12px;margin-bottom:18px;font-size:0.84rem;color:var(--text2);line-height:1.6;">
         הסיכום ישלח לכל הדיירים הפעילים עם הפרוטוקול וההחלטות שנרשמו.
       </div>
 
@@ -2112,7 +2132,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.117';
+const HTML_VERSION = '2.14.118';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -3312,6 +3332,7 @@ async function loadData() {
 
 function fillForm() {
   if (typeof rptOnEnter === 'function') { try { rptOnEnter(); } catch (e) {} }   // v2.14.102 — saved expense template + saved reports
+  if (typeof waGroupsRenderSaved === 'function') waGroupsRenderSaved();   // v2.14.118
   const c=data.config;
   document.getElementById('cfgAmount').value=c.amount||300;
   document.getElementById('cfgDay').value=c.sendDay||1;
@@ -9043,6 +9064,25 @@ async function rptSendAll() {
   toast('✅ נשלח ל-' + sent + ' דיירים!', 'success');
 }
 
+// v2.14.118 — the same report as ONE message to the building's WhatsApp group(s)
+function rptToggleGroup() {
+  const box = document.getElementById('rptGroupBox');
+  const open = box.style.display === 'none';
+  box.style.display = open ? 'block' : 'none';
+  if (open) document.getElementById('rptGroupPick').innerHTML = waGroupPickHtml('rpt');
+}
+
+async function rptSendGroup() {
+  if (!document.getElementById('rptTemplate').value.trim()) { toast('⚠️ יש לנסח הודעה קודם', 'error'); return; }
+  if (!rptHasSelected()) { toast(RPT_NO_EXP_MSG, 'error'); return; }
+  const groups = waGroupPicked('rpt');
+  if (!waGroupConfirm(groups)) return;
+  const btn = document.getElementById('rptGroupSendBtn');
+  btn.disabled = true;
+  await waGroupsSend(groups, '/send-group', { message: rptBuildMessage(waGroupGreeting()) }, document.getElementById('rptSendStatus'));
+  btn.disabled = false;
+}
+
 async function rptSendOne(id) {
   const t = data.tenants.find(function(x){ return x.id == id; });
   if (!t) return;
@@ -9327,7 +9367,7 @@ function blUpdatePreview() {
   const subj = document.getElementById('blSubject').value.trim();
   const body = document.getElementById('blBody').value;
   const today = new Date().toLocaleDateString('he-IL');
-  const name = (data.tenants && data.tenants.length) ? data.tenants[0].name : 'ישראל ישראלי';
+  const name = blCurrentChannel === 'group' ? waGroupGreeting() : (data.tenants && data.tenants.length) ? data.tenants[0].name : 'ישראל ישראלי';
   let text = body.replace(/{שם}/g, name).replace(/{תאריך}/g, today);
   if (subj) text = '*' + subj + '*\n\n' + text;
   document.getElementById('blPreview').textContent = text || 'נסח הודעה למעלה...';
@@ -9344,11 +9384,136 @@ function blBuildMessage(tenantName) {
 
 let blCurrentChannel = 'wa';
 
+// ══ v2.14.118 — WhatsApp groups (shared by bulletin / expense report / meeting summary) ══
+// data.waGroups = [{id, name, size}] — chosen in Settings, written only by POST /api/wa/groups.
+// Group names come from WhatsApp (any group admin can edit them) → always through esc().
+let waGroupsLive = null;   // the loaded list while choosing in Settings
+
+function waGroupGreeting() { return t('persons') + ' יקרים'; }   // replaces {שם} in a group message
+
+function waGroupsRenderSaved() {
+  const el = document.getElementById('waGroupsSaved');
+  if (!el) return;
+  const saved = data.waGroups || [];
+  el.innerHTML = saved.length
+    ? '<div class="var-tags" style="margin-bottom:10px;">' + saved.map(function(g, i) {
+        return '<span class="tenant-chip selected" style="cursor:default;">👥 ' + esc(g.name) + ' <span style="font-size:0.73rem;color:var(--text2);">' + g.size + ' חברים</span>' +
+          '<button type="button" onclick="waGroupRemove(' + i + ')" title="הסרה מהבניין (הקבוצה עצמה לא נמחקת)" style="background:none;border:none;color:var(--text2);cursor:pointer;">✕</button></span>';
+      }).join('') + '</div>'
+    : '<div style="font-size:0.82rem;color:var(--text3);margin-bottom:10px;">עוד לא נבחרו קבוצות.</div>';
+}
+
+async function waGroupsLoad() {
+  const btn = document.getElementById('waGroupsLoadBtn'), box = document.getElementById('waGroupsPick');
+  btn.disabled = true; btn.textContent = '⏳ טוען קבוצות...';
+  try {
+    const d = await (await fetch(API + '/wa/groups')).json();
+    if (!d.ok) toast('❌ ' + (d.error || 'שגיאה בטעינת הקבוצות'), 'error');
+    else {
+      waGroupsLive = d.groups;
+      const on = new Set((data.waGroups || []).map(function(g) { return g.id; }));
+      box.innerHTML = d.groups.length
+        ? '<input type="text" placeholder="🔍 חיפוש קבוצה..." oninput="waGroupsFilter(this.value)" style="margin-bottom:8px;">' +
+          '<div style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">' + d.groups.map(function(g, i) {
+            return '<label class="tenant-chip" id="waGrpRow-' + i + '"><input type="checkbox" id="waGrpCb-' + i + '"' + (on.has(g.id) ? ' checked' : '') + '>' +
+              '<span style="flex:1;">' + esc(g.name) + '</span>' +
+              (g.canSend ? '' : '<span style="font-size:0.73rem;color:var(--warn);">🔒 רק מנהלים כותבים</span>') +
+              '<span style="font-size:0.73rem;color:var(--text2);">' + g.size + ' חברים</span></label>';
+          }).join('') + '</div><button class="btn btn-green btn-sm" style="margin-top:10px;" onclick="waGroupsSaveChecked()">💾 שמור קבוצות</button>'
+        : '<div style="font-size:0.84rem;color:var(--text2);">המספר המחובר אינו חבר באף קבוצה.</div>';
+      box.style.display = 'block';
+    }
+  } catch (e) { toast('❌ שגיאת חיבור לשרת', 'error'); }
+  btn.disabled = false; btn.textContent = '👥 טען קבוצות לבחירה';
+}
+
+function waGroupsFilter(q) {
+  const s = String(q || '').trim().toLowerCase();
+  (waGroupsLive || []).forEach(function(g, i) {
+    document.getElementById('waGrpRow-' + i).style.display = !s || g.name.toLowerCase().includes(s) ? '' : 'none';
+  });
+}
+
+async function waGroupsSave(ids) {
+  try {
+    const d = await (await fetch(API + '/wa/groups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids }) })).json();
+    if (!d.ok) { toast('❌ ' + (d.error || 'שגיאה בשמירה'), 'error'); return false; }
+    data.waGroups = d.waGroups;
+    waGroupsRenderSaved();
+    toast('✅ הקבוצות נשמרו' + (d.dropped ? ' · ' + d.dropped + ' הוסרו (המספר כבר לא חבר בהן)' : ''), 'success');
+    return true;
+  } catch (e) { toast('❌ שגיאת חיבור לשרת', 'error'); return false; }
+}
+
+async function waGroupsSaveChecked() {
+  const ids = (waGroupsLive || []).filter(function(g, i) { return document.getElementById('waGrpCb-' + i).checked; }).map(function(g) { return g.id; });
+  if (await waGroupsSave(ids)) document.getElementById('waGroupsPick').style.display = 'none';
+}
+
+function waGroupRemove(i) {
+  const saved = data.waGroups || [];
+  if (!saved[i] || !confirm('להסיר את "' + saved[i].name + '" מרשימת הקבוצות של הבניין?')) return;
+  document.getElementById('waGroupsPick').style.display = 'none';
+  return waGroupsSave(saved.filter(function(g, j) { return j !== i; }).map(function(g) { return g.id; }));
+}
+
+// The picker inside a send screen. One group → already ticked; several → the operator ticks.
+function waGroupPickHtml(ns) {
+  const saved = data.waGroups || [];
+  if (!saved.length) return '<div style="font-size:0.84rem;color:var(--text2);">עוד לא הוגדרו קבוצות לבניין. <button type="button" class="btn btn-secondary btn-sm" onclick="goWaGroups()">⚙️ לבחירת קבוצות</button></div>';
+  return '<div style="display:flex;flex-wrap:wrap;gap:8px;">' + saved.map(function(g, i) {
+    return '<label class="tenant-chip"><input type="checkbox" id="waPick-' + ns + '-' + i + '"' + (saved.length === 1 ? ' checked' : '') + '>👥 ' + esc(g.name) + '</label>';
+  }).join('') + '</div><div style="font-size:0.78rem;color:var(--text3);margin-top:6px;">הודעה אחת לכל קבוצה.' + (ns === 'mtg' ? '' : ' במקום {שם} ייכתב "' + esc(waGroupGreeting()) + '".') + '</div>';
+}
+
+function waGroupPicked(ns) {
+  return (data.waGroups || []).filter(function(g, i) { const cb = document.getElementById('waPick-' + ns + '-' + i); return !!(cb && cb.checked); });
+}
+
+function waGroupConfirm(groups) {
+  if (!groups.length) { toast('⚠️ יש לבחור לפחות קבוצה אחת', 'error'); return false; }
+  return confirm('לשלוח הודעה אחת לכל קבוצה?\n\n' + groups.map(function(g) { return '👥 ' + g.name + ' (' + g.size + ' חברים)'; }).join('\n') + '\n\nכל חברי הקבוצה יראו את ההודעה.');
+}
+
+async function waGroupsSend(groups, url, body, statusEl) {
+  const results = [];
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (i) await new Promise(function(res) { setTimeout(res, 1200); });
+    if (statusEl) statusEl.textContent = 'שולח לקבוצה ' + g.name + '...';
+    try {
+      const d = await (await fetch(API + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ groupId: g.id }, body)) })).json();
+      results.push({ name: g.name, ok: !!d.ok, reason: d.ok ? undefined : d.error });
+    } catch (e) { results.push({ name: g.name, ok: false, reason: 'שגיאת חיבור לשרת' }); }
+  }
+  if (statusEl) statusEl.textContent = '';
+  const bad = results.filter(function(r) { return !r.ok; });
+  if (bad.length) toast('❌ לא נשלח: ' + bad.map(function(r) { return r.name + ' — ' + r.reason; }).join(' · '), 'error');
+  else toast('✅ נשלח ל' + (results.length === 1 ? 'קבוצה "' + results[0].name + '"' : '-' + results.length + ' קבוצות'), 'success');
+  return results;
+}
+
+function goWaGroups() {
+  const m = document.getElementById('mtgSendModal');
+  if (m) m.classList.remove('show');
+  switchTab('settings');
+  const b = document.getElementById('secWaBody');
+  if (b && b.style.display !== 'block') toggleSection('secWa');
+  const c = document.getElementById('waGroupsCard');
+  if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 function blSetChannel(ch) {
   blCurrentChannel = ch;
   const waBtn = document.getElementById('blChannelWA');
   const emailBtn = document.getElementById('blChannelEmail');
   const emailOpts = document.getElementById('blEmailOptions');
+  blPaintGroupChannel(ch === 'group');
+  if (ch === 'group') {
+    [waBtn, emailBtn].forEach(function(b) { b.style.background = 'var(--surface2)'; b.style.color = 'var(--text2)'; b.style.border = '1px solid var(--border)'; });
+    emailOpts.style.display = 'none';
+    return;
+  }
   if (ch === 'wa') {
     waBtn.style.background = 'rgba(37,211,102,.15)';
     waBtn.style.color = '#25d366';
@@ -9368,7 +9533,35 @@ function blSetChannel(ch) {
   }
 }
 
+// v2.14.118 — group channel: picker instead of the recipients list, preview without a name.
+function blPaintGroupChannel(on) {
+  const g = document.getElementById('blChannelGroup'), box = document.getElementById('blGroupOptions'), rec = document.getElementById('blRecipientsWrap');
+  g.style.background = on ? 'rgba(37,211,102,.15)' : 'var(--surface2)';
+  g.style.color = on ? '#25d366' : 'var(--text2)';
+  g.style.border = on ? '1px solid rgba(37,211,102,.3)' : '1px solid var(--border)';
+  box.style.display = on ? 'block' : 'none';
+  rec.style.display = on ? 'none' : '';
+  if (on) box.innerHTML = waGroupPickHtml('bl');
+  blUpdatePreview();
+}
+
+async function blSendGroup() {
+  const body = document.getElementById('blBody').value.trim();
+  if (!body) { toast('⚠️ יש לנסח הודעה', 'error'); return; }
+  const groups = waGroupPicked('bl');
+  if (!waGroupConfirm(groups)) return;
+  const btn = document.getElementById('blSendBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="spin">⏳</span> שולח...';
+  const results = await waGroupsSend(groups, '/send-group', { message: blBuildMessage(waGroupGreeting()) }, document.getElementById('blSendStatus'));
+  blMessages.unshift({ id: Date.now(), subject: document.getElementById('blSubject').value.trim(), body: body, toGroup: true,
+    recipients: groups.map(function(g) { return { id: g.id, name: g.name }; }), sentAt: new Date().toISOString(), results: results });
+  await blSaveStorage();
+  blRenderHistory();
+  btn.disabled = false; btn.innerHTML = '📤 שלח הודעה';
+}
+
 async function blSend() {
+  if (blCurrentChannel === 'group') return blSendGroup();   // v2.14.118
   const body = document.getElementById('blBody').value.trim();
   if (!body) { toast('⚠️ יש לנסח הודעה', 'error'); return; }
   const recipients = blGetSelected();
@@ -9499,10 +9692,10 @@ function blRenderHistory() {
     const totalCount = msg.recipients ? msg.recipients.length : 0;
     const statusLine = msg.isDraft
       ? '<span style="color:var(--warn);">📝 טיוטה</span>'
-      : '<span class="status-dot-sent">✅ נשלח ל-'+sentCount+'/'+totalCount+'</span> · <span>'+date+'</span>';
+      : '<span class="status-dot-sent">✅ נשלח ל-'+sentCount+'/'+totalCount+(msg.toGroup ? ' קבוצות' : '')+'</span> · <span>'+date+'</span>';
 
     const recipientTags = (msg.recipients||[]).map(function(r){
-      return '<span class="bulletin-recipient-tag">'+r.name+'</span>';
+      return '<span class="bulletin-recipient-tag">'+(msg.toGroup ? '👥 ' : '')+esc(r.name)+'</span>';
     }).join('');
 
     const preview = (msg.body||'').substring(0,120) + ((msg.body||'').length > 120 ? '...' : '');
@@ -14886,6 +15079,7 @@ function mtgOpenSend(id) {
   document.getElementById('mtgSendTitle').textContent = `שלח סיכום — ${m.date}`;
   document.getElementById('mtgSendId').value = id;
   document.getElementById('mtgSendChannel').value = 'both';
+  mtgSendChannelChange();
   document.getElementById('mtgSendModal').classList.add('show');
 }
 
@@ -14893,10 +15087,31 @@ function mtgCloseSendModal() {
   document.getElementById('mtgSendModal').classList.remove('show');
 }
 
+// v2.14.118 — group channel: picker + a note that the personal confirm link is not in it
+function mtgSendChannelChange() {
+  const on = document.getElementById('mtgSendChannel').value === 'group';
+  const box = document.getElementById('mtgGroupPick');
+  box.style.display = on ? 'block' : 'none';
+  if (on) box.innerHTML = waGroupPickHtml('mtg');
+  document.getElementById('mtgSendNote').textContent = on
+    ? 'הסיכום יישלח כהודעה אחת לקבוצה, בלי הקישור האישי לאישור קריאה. כדי שכל אחד יקבל קישור לאישור — שלחו גם בפרטי.'
+    : 'הסיכום ישלח לכל הדיירים הפעילים עם הפרוטוקול וההחלטות שנרשמו.';
+}
+
+async function mtgSendGroup(id, btn) {
+  const groups = waGroupPicked('mtg');
+  if (!waGroupConfirm(groups)) return;
+  btn.disabled = true; btn.textContent = 'שולח...';
+  const results = await waGroupsSend(groups, '/meetings/' + id + '/send-group', {}, null);
+  btn.disabled = false; btn.textContent = '📤 שלח';
+  if (results.every(function(r) { return r.ok; })) mtgCloseSendModal();
+}
+
 async function mtgDoSend() {
   const id = document.getElementById('mtgSendId').value;
   const channel = document.getElementById('mtgSendChannel').value;
   const btn = document.getElementById('mtgSendBtn');
+  if (channel === 'group') return mtgSendGroup(id, btn);   // v2.14.118
   btn.disabled = true; btn.textContent = 'שולח...';
   try {
     const r = await fetch(API+'/meetings/'+id+'/send-summary', {

@@ -1032,6 +1032,107 @@ async function sendWaMsg(tenantId, phone, message) {
   }
 }
 
+// ── WhatsApp GROUPS (v2.14.118) ──────────────────────────────────
+// One message to a WhatsApp group instead of one per member — ONLY for general
+// content (bulletin / expense report / meeting summary). Payment reminders, debts
+// and personal portal links never go through here.
+const WA_GROUPS_CACHE_MS = 2 * 60 * 1000; // WhatsApp rate-limits the "all groups" query
+
+/**
+ * Pure: a Baileys GroupMetadata → what the page may see (never the members list).
+ * canSend is false only when the group is admins-only AND we are known NOT to be an admin.
+ * @param {object} meta - GroupMetadata
+ * @param {{id?:string, lid?:string}} me - sock.user
+ * @returns {{id:string, name:string, size:number, canSend:boolean}}
+ */
+function waGroupView(meta, me) {
+  const bare = j => String(j || '').split('@')[0].split(':')[0];
+  const mine = [bare(me && me.id), bare(me && me.lid)].filter(Boolean);
+  const parts = Array.isArray(meta.participants) ? meta.participants : [];
+  const self = parts.find(p => [p.id, p.jid, p.lid].some(j => j && mine.includes(bare(j))));
+  return {
+    id: String(meta.id),
+    name: String(meta.subject || 'קבוצה ללא שם').slice(0, 120),
+    size: Number(meta.size) || parts.length || 0,
+    canSend: !(meta.announce && self && !self.admin)
+  };
+}
+
+/** The building's own ready Baileys socket, or a Hebrew error. Server mode only. */
+function waGroupClient(tenantId) {
+  if (WA_MODE !== 'server') throw new Error('שליחה לקבוצה זמינה רק בחיבור ווטסאפ מהשרת');
+  const wa = getWa(tenantId);
+  if (wa.status !== 'ready' || !wa.client) throw new Error('WhatsApp מנותק — לחץ "חיבור WhatsApp" וסרוק ברקוד.');
+  return wa;
+}
+
+/** Baileys group error → a Hebrew message the operator can act on. */
+function waGroupError(e) {
+  const m = String((e && e.message) || e || '');
+  if (/forbidden|not-authorized|item-not-found|not-acceptable/i.test(m)) return 'המספר המחובר אינו חבר בקבוצה (או שהקבוצה נמחקה)';
+  if (/rate-overlimit/i.test(m)) return 'WhatsApp מגביל כרגע את טעינת הקבוצות — נסו שוב בעוד כמה דקות';
+  return m || 'שגיאה בשליחה לקבוצה';
+}
+
+/**
+ * All groups of the connected number, by name (community parents skipped — nobody
+ * can write to them). Cached per number for WA_GROUPS_CACHE_MS.
+ * @param {string} tenantId
+ * @returns {Promise<Array<{id,name,size,canSend}>>}
+ */
+async function listWaGroups(tenantId) {
+  const wa = waGroupClient(tenantId);
+  const c = wa.groupsCache;
+  if (c && c.phone === wa.phone && Date.now() - c.at < WA_GROUPS_CACHE_MS) return c.list;
+  const all = await wa.client.groupFetchAllParticipating();
+  const list = Object.values(all || {}).filter(g => g && g.id && !g.isCommunity)
+    .map(g => waGroupView(g, wa.client.user)).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  wa.groupsCache = { at: Date.now(), phone: wa.phone, list };
+  return list;
+}
+
+/**
+ * Pure: which groups to store for the building. Name + size come from WhatsApp, never
+ * from the page. live = null (WhatsApp down) → only already-saved groups can be kept.
+ * @returns {{groups:Array<{id,name,size}>, unknown:string[]}}
+ */
+function planWaGroups(ids, saved, live) {
+  const src = new Map((live || saved || []).map(g => [g.id, g]));
+  const groups = [], unknown = [];
+  [...new Set((Array.isArray(ids) ? ids : []).map(String))].forEach(id => {
+    const g = src.get(id);
+    if (g) groups.push({ id: g.id, name: g.name, size: g.size }); else unknown.push(id);
+  });
+  return { groups, unknown };
+}
+
+/**
+ * Send ONE text message to a group through the building's own session.
+ * ⚠️ Not added to wa.deliveries: group receipts arrive as 'message-receipt.update'
+ * (not 'messages.update'), so a tracked group send would never be "delivered" and
+ * three of them would raise a false delivery-suspect banner.
+ * ⚠️ Writes no sentLog / paymentHistory.
+ * @param {string} tenantId
+ * @param {{id:string, name:string}} group - a SAVED group of this building
+ * @param {string} message
+ */
+async function sendWaGroupMsg(tenantId, group, message) {
+  const wa = waGroupClient(tenantId);
+  if (!/^[\w.-]+@g\.us$/.test(group.id)) throw new Error('מזהה קבוצה לא תקין');
+  let view;
+  try { view = waGroupView(await wa.client.groupMetadata(group.id), wa.client.user); }
+  catch (e) { throw new Error(waGroupError(e)); }
+  if (!view.canSend) throw new Error('בקבוצה זו רק מנהלים יכולים לכתוב — הגדירו את המספר המחובר כמנהל');
+  let sent;
+  try { sent = await wa.client.sendMessage(group.id, { text: message }); }
+  catch (e) { throw new Error(waGroupError(e)); }
+  if (sent && sent.key && sent.key.id) {   // for the "waiting for this message" retry
+    if (!wa.msgStore) wa.msgStore = new Map();
+    wa.msgStore.set(sent.key.id, sent.message);
+    if (wa.msgStore.size > WA_MSG_STORE_MAX) wa.msgStore.delete(wa.msgStore.keys().next().value);
+  }
+}
+
 // ── Send Queue (cloud mode) ──────────────────────────────────────
 const sendQueue  = {}; // tenantId → [{msgId, phone, message, resolve, reject}]
 const bridgeCmds = {}; // tenantId → ['reset-auth', ...]
@@ -2338,6 +2439,7 @@ app.post('/api/data', authMiddleware, (req, res) => {
   if (req.body && 'lastBankFileAt' in req.body) delete req.body.lastBankFileAt;         // v2.14.104 — server-owned (stamped by bank-file commits)
   if (req.body && 'lastBankFile' in req.body) delete req.body.lastBankFile;             // v2.14.104 — display-only, built by GET /api/data
   if (req.body && 'projectLedgers' in req.body) delete req.body.projectLedgers;         // v2.14.109 — server-owned (POST /api/project-ledger only)
+  if (req.body && 'waGroups' in req.body) delete req.body.waGroups;                     // v2.14.118 — server-owned (POST /api/wa/groups only)
   // v2.14.88 (P2) — the project part of combined transfers (manual import / manual mark).
   // Never persisted; checked and written inside the sentLog sync below (same save).
   // (kept on `req`, not in a local: the sync block below is also run standalone by the tests)
@@ -3102,6 +3204,24 @@ app.post('/api/wa/init', authMiddleware, (req, res) => {
     initWa(tenantId);
   }
   res.json({ ok: true, status: wa.restarting ? 'reconnecting' : wa.status, qrDataUrl: wa.qrData });
+});
+
+// v2.14.118 — groups of the connected number (loaded only on the operator's click)
+app.get('/api/wa/groups', authMiddleware, async (req, res) => {
+  try { res.json({ ok: true, groups: await listWaGroups(req.user.tenantId) }); }
+  catch (e) { res.json({ ok: false, error: waGroupError(e) }); }
+});
+
+// v2.14.118 — choose the building's groups. Writes ONLY { waGroups }.
+app.post('/api/wa/groups', authMiddleware, async (req, res) => {
+  const ids = req.body && req.body.ids;
+  if (!Array.isArray(ids)) return res.json({ ok: false, error: 'חסר מידע' });
+  let live = null, err = null;
+  try { live = await listWaGroups(req.user.tenantId); } catch (e) { err = waGroupError(e); }
+  const plan = planWaGroups(ids, loadTenantData(req.user.tenantId).waGroups, live);
+  if (!live && plan.unknown.length) return res.json({ ok: false, error: err });
+  saveTenantData(req.user.tenantId, { waGroups: plan.groups });
+  res.json({ ok: true, waGroups: plan.groups, dropped: plan.unknown.length });
 });
 
 // Reconnect WhatsApp
@@ -5341,6 +5461,17 @@ app.post('/api/send-message', authMiddleware, async (req, res) => {
       : e.message;
     res.json({ ok: false, error: displayError, disconnected: isDisconnected });
   }
+});
+
+// v2.14.118 — one general message to ONE saved group of this building.
+app.post('/api/send-group', authMiddleware, async (req, res) => {
+  const { groupId, message } = req.body || {};
+  if (!groupId || !message || !String(message).trim()) return res.json({ ok: false, error: 'חסר מידע' });
+  const group = (loadTenantData(req.user.tenantId).waGroups || []).find(g => g.id === groupId);
+  if (!group) return res.json({ ok: false, error: 'הקבוצה לא מוגדרת לבניין — בחרו אותה בהגדרות › חיבור ווטסאפ' });
+  if (/tenant-portal\.html\?token=/.test(message)) return res.json({ ok: false, error: 'ההודעה כוללת קישור אישי לפורטל של דייר — אי אפשר לשלוח אותו לקבוצה' });
+  try { await sendWaGroupMsg(req.user.tenantId, group, String(message)); res.json({ ok: true }); }
+  catch (e) { res.json({ ok: false, error: e.message }); }
 });
 
 // הורדת config.json מותאם אישית ללקוח
@@ -9573,6 +9704,38 @@ app.delete('/api/meetings/:id', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * Meeting summary text. With a link = the personal message (the link confirms reading
+ * for ONE member). Without = the group version: no personal link in it.
+ * @param {object} mtg
+ * @param {string|null} portalLink
+ */
+function meetingSummaryText(mtg, portalLink) {
+  const decisionsText = (mtg.decisions || []).map((dec, i) =>
+    `${i+1}. ${dec.text}${dec.dueDate ? ' (יעד: '+dec.dueDate+')' : ''}${dec.assignee ? ' — '+dec.assignee : ''}`
+  ).join('\n');
+  return `📋 סיכום אסיפת דיירים\n` +
+    `תאריך: ${mtg.date}\n` +
+    `סוג: ${mtg.type}\n\n` +
+    (mtg.protocol ? `📝 פרוטוקול:\n${mtg.protocol}\n\n` : '') +
+    (decisionsText ? `✅ החלטות:\n${decisionsText}\n\n` : '') +
+    (portalLink ? `🔗 לאישור קריאה:\n${portalLink}\n\n` : `🔗 לאישור קריאה: דרך הקישור האישי שלכם לפורטל הדיירים\n\n`) +
+    `בברכה, ועד הבית`;
+}
+
+// v2.14.118 — the summary to ONE saved group. Does NOT set summarySentAt: that starts the
+// personal "טרם אישרת" reminder after 5 days, and here nobody got a personal link.
+app.post('/api/meetings/:id/send-group', authMiddleware, async (req, res) => {
+  const tid = req.user.tenantId;
+  const mtg = loadMeetings(tid).find(m => m.id === req.params.id);
+  if (!mtg) return res.status(404).json({ ok: false, error: 'אסיפה לא נמצאה' });
+  const group = (loadTenantData(tid).waGroups || []).find(g => g.id === (req.body && req.body.groupId));
+  if (!group) return res.json({ ok: false, error: 'הקבוצה לא מוגדרת לבניין — בחרו אותה בהגדרות › חיבור ווטסאפ' });
+  try { await sendWaGroupMsg(tid, group, meetingSummaryText(mtg, null)); }
+  catch (e) { return res.json({ ok: false, error: e.message }); }
+  res.json({ ok: true });
+});
+
 // POST /api/meetings/:id/send-summary — שליחה ידנית לדיירים
 app.post('/api/meetings/:id/send-summary', authMiddleware, async (req, res) => {
   const { channel } = req.body; // 'whatsapp' | 'email' | 'both'
@@ -9595,10 +9758,6 @@ app.post('/api/meetings/:id/send-summary', authMiddleware, async (req, res) => {
     }
   });
 
-  const decisionsText = (mtg.decisions || []).map((dec, i) =>
-    `${i+1}. ${dec.text}${dec.dueDate ? ' (יעד: '+dec.dueDate+')' : ''}${dec.assignee ? ' — '+dec.assignee : ''}`
-  ).join('\n');
-
   const results = { whatsapp: 0, email: 0, errors: [] };
 
   for (const tenant of tenants) {
@@ -9620,14 +9779,7 @@ app.post('/api/meetings/:id/send-summary', authMiddleware, async (req, res) => {
 
       const portalLink = `${appUrl}/tenant-portal.html?token=${tok}`;
 
-      const summary =
-        `📋 סיכום אסיפת דיירים\n` +
-        `תאריך: ${mtg.date}\n` +
-        `סוג: ${mtg.type}\n\n` +
-        (mtg.protocol ? `📝 פרוטוקול:\n${mtg.protocol}\n\n` : '') +
-        (decisionsText ? `✅ החלטות:\n${decisionsText}\n\n` : '') +
-        `🔗 לאישור קריאה:\n${portalLink}\n\n` +
-        `בברכה, ועד הבית`;
+      const summary = meetingSummaryText(mtg, portalLink);
 
       if ((channel === 'whatsapp' || channel === 'both') && tenant.phone) {
         await sendWaMsg(req.user.tenantId, tenant.phone, summary);

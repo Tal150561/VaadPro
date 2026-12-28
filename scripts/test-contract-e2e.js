@@ -498,4 +498,87 @@ t.eq('receipt (lastBankSyncImport) includes alreadyImported',
   t.eq('initWa: no raw setTimeout(() => initWa(...)) left in the close handler', /setTimeout\(\(\) => initWa\(tenantId\), 5000\)/.test(iw), false);
 }
 
+// ════════════════════════════════════════════════════════════════
+// v2.14.118 — WhatsApp groups: REAL functions + REAL routes, fake socket, TWO buildings
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.118 — WhatsApp groups (EXECUTED routes, per building)');
+  const srv = readSource('server.js');
+  const { extractFunctions: XG } = require('./test-lib');
+  const route = (verb, p) => { const a = srv.indexOf(`app.${verb}('${p}'`); if (a < 0) throw new Error('route missing ' + p); return srv.slice(a, srv.indexOf('\n});', a) + 4); };
+  const mk = () => {
+    const env = { db: { A: { tenants: [1] }, B: { tenants: [2] } }, wa: {}, sent: [], meta: {}, fetches: 0, saves: [], failMeta: null };
+    const sock = tid => ({ user: { id: '972501:7@s.whatsapp.net', lid: '999:7@lid' },
+      groupFetchAllParticipating: async () => { env.fetches++; return env.meta[tid]; },
+      groupMetadata: async id => { if (env.failMeta) throw new Error(env.failMeta); return env.meta[tid][id]; },
+      sendMessage: async (jid, m) => { env.sent.push([tid, jid, m.text]); return { key: { id: 'k' + env.sent.length }, message: { conversation: m.text } }; } });
+    const G = (id, subject, o) => Object.assign({ id, subject, size: 3, participants: [{ id: '999@lid', lid: '999@lid', admin: null }, { id: '888@lid', admin: 'admin' }] }, o);
+    ['A', 'B'].forEach(tid => { env.wa[tid] = { status: 'ready', phone: 'p' + tid, client: sock(tid), msgStore: new Map(), deliveries: new Map() }; });
+    // the SAME WhatsApp number may serve both buildings → it sees the same groups in both
+    const shared = { 'a-1@g.us': G('a-1@g.us', 'מבצע דני 11'), '2@g.us': G('2@g.us', 'אבנים'), 'c@g.us': G('c@g.us', 'קהילה', { isCommunity: true }), 'ro@g.us': G('ro@g.us', 'עדכונים', { announce: true }) };
+    env.meta.A = shared; env.meta.B = shared;
+    const routes = {};
+    const app = {}; ['get', 'post'].forEach(v => { app[v] = (p, ...h) => { routes[v + ' ' + p] = h[h.length - 1]; }; });
+    const deps = { app, authMiddleware: null, WA_MODE: 'server', WA_MSG_STORE_MAX: 500, WA_GROUPS_CACHE_MS: 120000, getWa: x => env.wa[x],
+      loadTenantData: x => JSON.parse(JSON.stringify(env.db[x])), saveTenantData: (x, p) => { env.saves.push([x, Object.keys(p)]); Object.assign(env.db[x], p); },
+      loadMeetings: x => x === 'A' ? [{ id: 'm1', date: '1.12', type: 'רגילה', protocol: 'פרוט', decisions: [{ text: 'לצבוע', assignee: 'דן' }] }] : [] };
+    const code = XG(srv, ['waGroupView', 'waGroupClient', 'waGroupError', 'listWaGroups', 'planWaGroups', 'sendWaGroupMsg', 'meetingSummaryText'])
+      + ['get /api/wa/groups', 'post /api/wa/groups', 'post /api/send-group', 'post /api/meetings/:id/send-group'].map(r => route(...r.split(' '))).join('\n')
+      + '\nreturn { waGroupView, meetingSummaryText };';
+    const F = new Function(...Object.keys(deps), code)(...Object.values(deps));
+    const call = async (r, tid, body, params) => { let out; const res = { json: o => { out = o; }, status: () => res }; await routes[r]({ user: { tenantId: tid }, body, params }, res); return out; };
+    return { env, F, call };
+  };
+  await118(async () => {
+    const { env, F, call } = mk();
+    const L = await call('get /api/wa/groups', 'A');
+    t.eq('list: sorted, community parent skipped, admins-only marked, no members leaked', [L.groups.map(g => [g.name, g.canSend]), Object.keys(L.groups[0])],
+      [[['אבנים', true], ['מבצע דני 11', true], ['עדכונים', false]], ['id', 'name', 'size', 'canSend']]);
+    await call('get /api/wa/groups', 'A');
+    t.eq('second load within 2 minutes → cached (no second WhatsApp query)', env.fetches, 1);
+    t.eq('nothing is saved by loading', env.saves, []);
+    const sv = await call('post /api/wa/groups', 'A', { ids: ['a-1@g.us', '2@g.us', '2@g.us', 'x@g.us'], groups: [{ id: 'a-1@g.us', name: 'HACK' }] });
+    t.eq('save: several groups, name/size from WhatsApp, duplicate + unknown dropped', [sv.waGroups, sv.dropped], [[{ id: 'a-1@g.us', name: 'מבצע דני 11', size: 3 }, { id: '2@g.us', name: 'אבנים', size: 3 }], 1]);
+    t.eq('save writes ONLY waGroups of THIS building', [env.saves, env.db.B], [[['A', ['waGroups']]], { tenants: [2] }]);
+
+    // isolation between buildings
+    const b1 = await call('post /api/send-group', 'B', { groupId: 'a-1@g.us', message: 'x' });
+    t.eq('building B cannot send to a group of building A (even on the same WhatsApp number)', [b1.ok, /לא מוגדרת לבניין/.test(b1.error), env.sent.length], [false, true, 0]);
+    await call('post /api/wa/groups', 'B', { ids: ['2@g.us'] });
+    t.eq('each building keeps its own list', [env.db.A.waGroups.map(g => g.id), env.db.B.waGroups.map(g => g.id)], [['a-1@g.us', '2@g.us'], ['2@g.us']]);
+    const strip = srv.match(/if \(req\.body && 'waGroups' in req\.body\) delete req\.body\.waGroups;/);
+    const req = { body: { tenants: [], waGroups: [{ id: 'a-1@g.us' }] } }; new Function('req', strip ? strip[0] : '')(req);
+    t.eq('POST /api/data (page save / backup restored into another building) never carries groups', [req.body, srv.indexOf("'waGroups' in req.body") > srv.indexOf("app.post('/api/data'")], [{ tenants: [] }, true]);
+
+    const ok = await call('post /api/send-group', 'A', { groupId: 'a-1@g.us', message: 'שלום' });
+    t.eq('send: one message, to the group jid, through THIS building', [ok, env.sent], [{ ok: true }, [['A', 'a-1@g.us', 'שלום']]]);
+    t.eq('…kept for a retry, NOT in delivery tracking (no false "suspect" banner)', [env.wa.A.msgStore.size, env.wa.A.deliveries.size], [1, 0]);
+    const lk = await call('post /api/send-group', 'A', { groupId: 'a-1@g.us', message: 'https://x/tenant-portal.html?token=abc' });
+    t.eq('a personal portal link is refused', [lk.ok, /קישור אישי/.test(lk.error), env.sent.length], [false, true, 1]);
+
+    const ms = await call('post /api/meetings/:id/send-group', 'A', { groupId: 'a-1@g.us' }, { id: 'm1' });
+    const txt = env.sent[1][2];
+    t.eq('meeting → protocol + decisions, no link', [ms.ok, txt.includes('פרוט'), txt.includes('1. לצבוע — דן'), /https?:|token=/.test(txt)], [true, true, true, false]);
+    t.eq('…does not start the personal 5-day reminder (summarySentAt untouched)', /summarySentAt\s*=/.test(route('post', '/api/meetings/:id/send-group')), false);
+    t.eq('personal summary text unchanged', F.meetingSummaryText({ date: 'D', type: 'T', protocol: 'P', decisions: [{ text: 'א', dueDate: '1.1' }] }, 'LINK'),
+      '📋 סיכום אסיפת דיירים\nתאריך: D\nסוג: T\n\n📝 פרוטוקול:\nP\n\n✅ החלטות:\n1. א (יעד: 1.1)\n\n🔗 לאישור קריאה:\nLINK\n\nבברכה, ועד הבית');
+
+    env.meta.A['a-1@g.us'].announce = true;
+    const ro = await call('post /api/send-group', 'A', { groupId: 'a-1@g.us', message: 'x' });
+    t.eq('group turned admins-only → refused with a clear reason, not a silent "sent"', [/רק מנהלים/.test(ro.error), env.sent.length], [true, 2]);
+    env.meta.A['a-1@g.us'].participants[0].admin = 'admin';
+    t.eq('…our number is an admin → sent', (await call('post /api/send-group', 'A', { groupId: 'a-1@g.us', message: 'x' })).ok, true);
+    env.failMeta = 'forbidden';
+    t.eq('no longer a member → Hebrew error', (await call('post /api/send-group', 'A', { groupId: 'a-1@g.us', message: 'x' })).error, 'המספר המחובר אינו חבר בקבוצה (או שהקבוצה נמחקה)');
+
+    env.wa.A.status = 'disconnected';
+    t.eq('WhatsApp down: load + send refused', [/מנותק/.test((await call('get /api/wa/groups', 'A')).error), /מנותק/.test((await call('post /api/send-group', 'A', { groupId: '2@g.us', message: 'x' })).error)], [true, true]);
+    t.eq('…removing a saved group still works; adding is refused', [(await call('post /api/wa/groups', 'A', { ids: ['2@g.us'] })).waGroups.length, (await call('post /api/wa/groups', 'A', { ids: ['2@g.us', 'ro@g.us'] })).ok, env.db.A.waGroups.length], [1, false, 1]);
+    env.wa.B.phone = 'other'; const f0 = env.fetches; await call('get /api/wa/groups', 'B');
+    t.eq('number replaced → the cached list of the old number is not used', env.fetches, f0 + 1);
+    t.eq('group sends write no payment stores', /sentLog|paymentHistory|recordPayment/.test(route('post', '/api/send-group')), false);
+  });
+  function await118(fn) { __waRuns.push(fn()); }
+}
+
 Promise.all(__waRuns).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
