@@ -2016,6 +2016,7 @@ function vpLogout() {
   <div class="modal-bg" id="projModal" style="display:none;" onclick="if(event.target===this)closeProjectStatus()">
     <div class="modal" style="max-width:900px;max-height:90vh;overflow-y:auto;">
       <h2 id="projTitle"></h2>
+      <div id="projPicker" style="margin:4px 0;"></div>
       <div id="projSummary" style="margin:8px 0;"></div>
       <div id="projBody" style="overflow-x:auto;"></div>
       <div style="display:flex;gap:10px;margin-top:14px;">
@@ -2111,7 +2112,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.115';
+const HTML_VERSION = '2.14.117';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -11852,13 +11853,39 @@ function projectTplRowHtml(t, i) {
     '</div></div>';
 }
 
-// Payments tab — a shortcut per saved project with members.
+// v2.14.117 (Tal 28.12) — ONE projects button in the payments tab (was a button per project):
+// one project → "📊 <name>" opens it; more → "📊 פרויקטים (N)" opens the last one viewed, and a
+// selector at the top of the screen switches between them (open first, closed with 🏁).
+let projLastTpl = null;
+function projLinkedList() {
+  const led = (typeof data !== 'undefined' && data && data.projectLedgers) || {};
+  const out = [];
+  accountTemplates.forEach(function(t, i){
+    if (t && tplIsProject(t) && t.linked) out.push({ i: i, id: t.id, label: t.label || 'פרויקט', closed: !!(led[t.id] && led[t.id].closed) });
+  });
+  return out.filter(function(p){ return !p.closed; }).concat(out.filter(function(p){ return p.closed; }));
+}
+function projPickerHtml(curId) {
+  const list = projLinkedList();
+  if (list.length < 2) return '';
+  return '<label class="proj-picker" style="font-size:0.84rem;">פרויקט: <select onchange="openProjectStatus(parseInt(this.value, 10))" style="width:auto;min-width:200px;">' +
+    list.map(function(p){ return '<option value="' + p.i + '"' + (p.id === curId ? ' selected' : '') + '>' + esc(p.label) + (p.closed ? ' · 🏁 סגור' : '') + '</option>'; }).join('') + '</select></label>';
+}
+function openProjects() {
+  const list = projLinkedList();
+  if (!list.length) { toast('אין עדיין פרויקט עם דיירים', 'error'); return; }
+  let last = projLastTpl;
+  if (!last) { try { last = localStorage.getItem('vpProjLast'); } catch(e) {} }
+  const p = list.find(function(x){ return x.id === last; }) || list[0];
+  openProjectStatus(p.i);
+}
 function renderPayProjShortcut() {
   const el = document.getElementById('payProjShortcut');
   if (!el) return;
-  el.innerHTML = accountTemplates.map(function(t, i){
-    return (tplIsProject(t) && t.linked) ? '<button class="btn btn-secondary btn-sm pay-proj-btn" onclick="openProjectStatus(' + i + ')" title="מצב הגבייה של הפרויקט לכל דייר">📊 ' + esc(t.label || 'פרויקט') + '</button>' : '';
-  }).join('');
+  const list = projLinkedList();
+  if (!list.length) { el.innerHTML = ''; return; }
+  if (list.length === 1) { el.innerHTML = '<button class="btn btn-secondary btn-sm pay-proj-btn" onclick="openProjectStatus(' + list[0].i + ')" title="מצב הגבייה, התקציב וההוצאות של הפרויקט">📊 ' + esc(list[0].label) + '</button>'; return; }
+  el.innerHTML = '<button class="btn btn-secondary btn-sm pay-proj-btn" onclick="openProjects()" title="מצב הפרויקטים — בוחרים פרויקט בראש המסך">📊 פרויקטים (' + list.length + ')</button>';
 }
 
 function renderProjectApplyPlan(p, box) {
@@ -11949,6 +11976,8 @@ function openProjectStatus(i) {
   if (!t || t.linked === undefined) { toast('שמרו את התבניות קודם', 'error'); return; }
   projCtx = { tplId: t.id, label: t.label, view: null, edit: null, plan: null, led: {}, tab: 'members' };
   document.getElementById('projTitle').textContent = '📊 מצב פרויקט: ' + (t.label || '');
+  projLastTpl = t.id; try { localStorage.setItem('vpProjLast', t.id); } catch(e) {}   // v2.14.117
+  const pk = document.getElementById('projPicker'); if (pk) pk.innerHTML = projPickerHtml(t.id);
   document.getElementById('projSummary').innerHTML = '';
   document.getElementById('projBody').innerHTML = '<div style="color:var(--text2);">⏳ טוען…</div>';
   document.getElementById('projModal').style.display = 'flex';
@@ -12087,29 +12116,49 @@ function projLedgerHtml(v) {
 }
 
 // v2.14.110 — tab "📋 תקציב ואבני דרך"
+// v2.14.116 — tab "📋 תקציב ואבני דרך" in two parts (Tal 28.12, "יותר ברור ומובן"):
+// 📋 work items (on what, how much by contract) and, per supplier, 📅 the payment schedule
+// (when and how much he is paid) with a ✓ / gap check. Server numbers only.
+const PLE_EXPLAIN = '<strong>סעיף עבודה</strong> = על מה משלמים וכמה לפי החוזה. <strong>אבן דרך</strong> = מתי ובכמה משלמים לספק (לוח התשלומים שלו). כשרושמים הוצאה בוחרים את שניהם: הסעיף מתעדכן ב"שולם", ואבן הדרך מסומנת "שולם".';
 function projLedBudgetHtml(v) {
   const L = v && v.ledger;
   if (!L) return '';
   const st = (projCtx && projCtx.led) || {};
   let h = '<div class="ple-tab-budget">';
-  h += '<div style="display:flex;gap:8px;align-items:center;margin-top:4px;"><span style="flex:1;"></span>' +
+  h += '<div style="display:flex;gap:8px;align-items:center;margin-top:4px;"><div class="ple-explain" style="flex:1;font-size:0.76rem;color:var(--text2);">' + PLE_EXPLAIN + '</div>' +
     (L.closed ? '<span style="font-size:0.78rem;color:var(--text2);">🔒 הפרויקט סגור</span>' : '<button class="btn btn-secondary btn-sm" data-proj-op="led-lines">✏️ עריכת תקציב</button>') + '</div>';
-  if (st.mode === 'lines') h += projLedLinesEditor(st.draft || []);
-  else if (!L.lines.length) h += '<div style="font-size:0.8rem;color:var(--text2);margin-top:4px;">עדיין אין סעיפי תקציב. לחצו \"✏️ עריכת תקציב\" והוסיפו: קבלן, חומרים, חשמלאי… עם סכום החוזה ואבני הדרך לתשלום.</div>';
-  else {
-    h += '<table class="ple-lines" style="width:100%;font-size:0.8rem;margin-top:6px;"><tr><th style="text-align:right;">סעיף</th><th style="text-align:right;">ספק</th><th>חוזה</th><th>שולם</th><th>נותר</th></tr>';
-    L.lines.forEach(function(l){
-      h += '<tr class="ple-line"><td><strong>' + esc(l.label) + '</strong></td><td>' + esc(l.supplier) + '</td><td>' + projLedFmt(l.contract) + '</td><td>' + projLedFmt(l.paid) + '</td>' +
-        '<td' + (l.left < 0 ? ' style="color:var(--danger);" title="חריגה מהחוזה"' : '') + '>' + projLedFmt(l.left) + '</td></tr>';
-      l.milestones.forEach(function(m){
-        const color = m.status === 'paid' ? 'var(--accent)' : (m.due ? 'var(--danger)' : 'var(--text2)');
-        h += '<tr class="ple-ms" style="font-size:0.76rem;"><td colspan="2" style="padding-right:18px;">↳ ' + esc(m.label) + (m.month ? ' · ' + projLedMonth(m.month) : '') + '</td>' +
-          '<td>' + projLedFmt(m.amount) + '</td><td>' + projLedFmt(m.paid) + '</td><td style="color:' + color + ';">' + esc(m.statusLabel) + (m.due ? ' ⚠️ הגיע מועד' : '') + '</td></tr>';
-      });
+  if (st.mode === 'lines') return h + projLedLinesEditor(st.draft || { lines: [], schedule: [] }) + '</div>';
+  if (!L.lines.length && !(L.schedule || []).length) return h + '<div style="font-size:0.8rem;color:var(--text2);margin-top:6px;">עדיין אין תקציב. לחצו \"✏️ עריכת תקציב\": הוסיפו סעיפי עבודה (ריצוף, דלת, חשמל…) עם הספק וסכום החוזה, ואז את לוח התשלומים של כל ספק.</div></div>';
+  // 📋 work items
+  h += '<div class="ple-sec" style="margin-top:10px;font-weight:700;font-size:0.88rem;">📋 סעיפי עבודה <span style="font-weight:400;font-size:0.74rem;color:var(--text2);">— על מה משלמים</span></div>';
+  h += '<table class="ple-lines" style="width:100%;font-size:0.8rem;margin-top:4px;"><tr><th style="text-align:right;">סעיף</th><th style="text-align:right;">ספק</th><th>חוזה</th><th>שולם</th><th>נותר</th></tr>';
+  let tc = 0, tp = 0, tl = 0;
+  L.lines.forEach(function(l){
+    tc += l.contract; tp += l.paid; tl += l.left;
+    h += '<tr class="ple-line"><td><strong>' + esc(l.label) + '</strong></td><td>' + esc(l.supplier) + '</td><td>' + projLedFmt(l.contract) + '</td><td>' + projLedFmt(l.paid) + '</td>' +
+      '<td' + (l.left < 0 ? ' style="color:var(--danger);" title="חריגה מהחוזה"' : '') + '>' + projLedFmt(l.left) + '</td></tr>';
+  });
+  h += '<tr class="ple-lines-total" style="font-weight:700;border-top:2px solid var(--border);"><td>סה״כ</td><td></td><td>' + projLedFmt(tc) + '</td><td>' + projLedFmt(tp) + '</td><td>' + projLedFmt(tl) + '</td></tr></table>';
+  // 📅 payment schedule per supplier
+  const noPlan = [];
+  (L.suppliers || []).forEach(function(sp){
+    if (!sp.milestones.length) { if (sp.contracts > 0) noPlan.push(sp.name); return; }
+    h += '<div class="ple-sup" style="margin-top:14px;font-weight:700;font-size:0.88rem;">📅 לוח תשלומים · ' + esc(sp.name) + ' <span style="font-weight:400;font-size:0.74rem;color:var(--text2);">— מתי ובכמה משלמים לו</span></div>';
+    let chk;
+    if (sp.match) chk = '<span style="color:var(--accent);">✓ סך אבני הדרך (' + projLedFmt(sp.scheduled) + ') = סך החוזים שלו</span>';
+    else if (sp.diff < 0) chk = '<span style="color:var(--warn);">סך אבני הדרך ' + projLedFmt(sp.scheduled) + ' — חסרים ' + projLedFmt(-sp.diff) + ' כדי להגיע לסך החוזים שלו (' + projLedFmt(sp.contracts) + ')</span>';
+    else chk = '<span style="color:var(--danger);">סך אבני הדרך ' + projLedFmt(sp.scheduled) + ' — גבוה ב-' + projLedFmt(sp.diff) + ' מסך החוזים שלו (' + projLedFmt(sp.contracts) + ')</span>';
+    h += '<div class="ple-sup-check" style="font-size:0.76rem;margin:2px 0 4px;">' + chk + '</div>';
+    if (sp.unlinked > 0 && sp.msOpen > 0) h += '<div class="ple-unlinked" style="font-size:0.78rem;color:var(--warn);margin-bottom:4px;">⚠️ תשלומים ל' + esc(sp.name) + ' בסך ' + projLedFmt(sp.unlinked) + ' עוד לא שויכו לאבן דרך — בטאב 🧾 הוצאות: ✏️ ← \"אבן דרך\".</div>';
+    h += '<table class="ple-sched" style="width:100%;font-size:0.8rem;"><tr><th style="text-align:right;">אבן דרך</th><th>חודש</th><th>סכום</th><th>שולם</th><th style="text-align:right;">מצב</th></tr>';
+    sp.milestones.forEach(function(m){
+      const color = m.status === 'paid' ? 'var(--accent)' : (m.due ? 'var(--danger)' : 'var(--text2)');
+      h += '<tr class="ple-ms"><td>' + esc(m.label) + '</td><td>' + (m.month ? projLedMonth(m.month) : '—') + '</td><td>' + projLedFmt(m.amount) + '</td><td>' + projLedFmt(m.paid) + '</td>' +
+        '<td style="color:' + color + ';">' + (m.status === 'paid' ? '✅ ' : '') + esc(m.statusLabel) + (m.due ? ' ⚠️ הגיע מועד' : '') + '</td></tr>';
     });
     h += '</table>';
-  }
-
+  });
+  if (noPlan.length) h += '<div style="font-size:0.76rem;color:var(--text2);margin-top:8px;">אין לוח תשלומים ל: ' + noPlan.map(esc).join(', ') + ' — אפשר להוסיף ב\"✏️ עריכת תקציב\".</div>';
   return h + '</div>';
 }
 
@@ -12128,7 +12177,8 @@ function projLedExpensesHtml(v) {
     h += '<table class="ple-exp" style="width:100%;font-size:0.78rem;margin-top:6px;"><tr><th style="text-align:right;">תאריך</th><th style="text-align:right;">ספק</th><th style="text-align:right;">סעיף</th><th>סכום</th><th style="text-align:right;">אסמכתא</th><th style="text-align:right;">הערה</th><th></th></tr>';
     L.expenses.forEach(function(e){
       h += '<tr class="ple-exp-row"><td>' + projLedDate(e.date) + '</td><td>' + esc(e.supplier) + '</td>' +
-        '<td>' + (e.lineLabel ? esc(e.lineLabel) + (e.milestoneLabel ? ' · ' + esc(e.milestoneLabel) : '') : '<span style="color:var(--text2);">ללא סעיף</span>') + '</td>' +
+        '<td>' + (e.lineLabel ? esc(e.lineLabel) : '<span style="color:var(--text2);">ללא סעיף</span>') +
+        (e.milestoneLabel ? '<div style="font-size:0.74rem;color:var(--text2);">📅 ' + esc(e.milestoneLabel) + '</div>' : (projLedNeedsMs(L, e) ? '<div class="ple-no-ms" style="font-size:0.74rem;color:var(--warn);">⚠️ בלי אבן דרך — ✏️ לשיוך</div>' : '')) + '</td>' +
         '<td>' + projLedFmt(e.amount) + '</td><td>' + esc([e.method, e.ref].filter(Boolean).join(' ')) + '</td>' +
         '<td>' + (e.source === 'bank' ? '<span title="שויך מקובץ הבנק: ' + esc(e.desc || '') + '">🏦</span> ' : '') + esc(e.note) + '</td>' +
         '<td style="white-space:nowrap;">' + (L.closed ? '' : '<button class="btn btn-secondary btn-sm" data-proj-op="led-edit" data-id="' + esc(e.id) + '" title="עריכה">✏️</button> ' +
@@ -12228,22 +12278,42 @@ async function projLedClosePreview() {
   } catch(e) { projCtx.led = {}; projRender(); toast('שגיאת רשת', 'error'); }
 }
 
+// v2.14.116 — an expense without a milestone, while its supplier has open milestones
+function projLedNeedsMs(L, e) {
+  if (e.milestoneId) return false;
+  const line = e.lineId ? (L.lines || []).find(function(l){ return l.id === e.lineId; }) : null;
+  const sp = line ? (line.supplier || '') : (e.supplier || '');
+  return ((L.schedule || []).some(function(m){ return (m.supplier || '') === sp && m.status !== 'paid'; }));
+}
+// v2.14.116 — the milestones an expense can pay: the supplier of its work item (all if no item /
+// the item has no supplier). Label: "אבן דרך 1 · 12/2026 · ₪9,000 פתוח" (supplier first when listing all).
+function projLedMsFor(L, line) {
+  const all = (L && L.schedule) || [];
+  const sp = line ? String(line.supplier || '') : null;
+  if (sp === null || sp === '') return all.slice();
+  return all.filter(function(m){ return (m.supplier || '') === sp; });
+}
+function projLedMsLabel(L, m, withSup) {
+  return (withSup ? (m.supplier || 'כללי') + ' · ' : '') + m.label + (m.month ? ' · ' + projLedMonth(m.month) : '') + ' · ' + (m.status === 'paid' ? 'שולם' : projLedFmt(m.open) + ' פתוח');
+}
 function projLedExpenseForm(L, f) {
   const line = (L.lines || []).find(function(l){ return l.id === f.lineId; });
   const opt = function(val, label, sel){ return '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; };
   const bank = f.source === 'bank';
   let lines = opt('', 'ללא סעיף', !f.lineId);
   (L.lines || []).forEach(function(l){ lines += opt(l.id, l.label, l.id === f.lineId); });
-  let ms = opt('', '—', !f.milestoneId);
-  (line ? line.milestones : []).forEach(function(m){ ms += opt(m.id, m.label + ' (' + projLedFmt(m.open) + ' פתוח)', m.id === f.milestoneId); });
+  // v2.14.116 — any milestone of the supplier of the chosen work item (all, if none chosen)
+  const msList = projLedMsFor(L, line);
+  let ms = opt('', msList.length ? 'בחרו את התשלום…' : '—', !f.milestoneId);
+  msList.forEach(function(m){ ms += opt(m.id, projLedMsLabel(L, m, !line), m.id === f.milestoneId); });
   let meth = opt('', '—', !f.method);
   (L.methods || []).forEach(function(m){ meth += opt(m, m, m === f.method); });
   const inp = function(k, type, w, extra){ return '<input type="' + type + '" data-led-f="' + k + '" value="' + esc(f[k] == null ? '' : f[k]) + '" style="width:' + w + ';"' + (extra || '') + '>'; };
   return '<div class="ple-form" style="margin-top:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:end;font-size:0.8rem;">' +
     '<label>תאריך<br>' + inp('date', 'date', 'auto') + '</label>' +
     '<label>סכום ₪<br>' + inp('amount', 'number', '100px', ' min="0" step="0.01"' + (bank ? ' disabled title="סכום מקובץ הבנק לא משתנה"' : '')) + '</label>' +
-    '<label>סעיף<br><select data-led-f="lineId">' + lines + '</select></label>' +
-    '<label>אבן דרך<br><select data-led-f="milestoneId"' + (line && line.milestones.length ? '' : ' disabled') + '>' + ms + '</select></label>' +
+    '<label>סעיף — על מה שילמנו<br><select data-led-f="lineId">' + lines + '</select></label>' +
+    '<label>אבן דרך — איזה תשלום זה<br><select data-led-f="milestoneId"' + (msList.length ? '' : ' disabled') + '>' + ms + '</select></label>' +
     '<label>ספק<br>' + inp('supplier', 'text', '120px', ' placeholder="' + esc(line && line.supplier ? line.supplier : 'שם הספק') + '"') + '</label>' +
     '<label>אמצעי<br><select data-led-f="method">' + meth + '</select></label>' +
     '<label>אסמכתא<br>' + inp('ref', 'text', '90px', ' placeholder="מס׳ צ׳ק / חשבונית"') + '</label>' +
@@ -12252,31 +12322,40 @@ function projLedExpenseForm(L, f) {
     '<button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>';
 }
 
+// v2.14.116 — the editor in two parts: work items, then the suppliers' payment schedule.
 function projLedLinesEditor(draft) {
-  const inp = function(li, mi, k, type, w, val, ph){
-    return '<input type="' + type + '" data-led-li="' + li + '"' + (mi !== null ? ' data-led-mi="' + mi + '"' : '') + ' data-led-k="' + k + '" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '" style="width:' + w + ';">';
+  const D = draft || { lines: [], schedule: [] };
+  const sups = [];
+  (D.lines || []).forEach(function(l){ const sp = String(l.supplier || '').trim(); if (sp && sups.indexOf(sp) < 0) sups.push(sp); });
+  const inp = function(attr, k, type, w, val, ph, list){
+    return '<input type="' + type + '" ' + attr + ' data-led-k="' + k + '" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '"' + (list ? ' list="pleSupList"' : '') + ' style="width:' + w + ';">';
   };
-  let h = '<div class="ple-editor" style="margin-top:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;font-size:0.8rem;">';
-  draft.forEach(function(l, li){
-    h += '<div class="ple-ed-line" style="padding:6px 0;border-bottom:1px solid var(--border);">' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
-      inp(li, null, 'label', 'text', '150px', l.label, 'סעיף (למשל: קבלן)') +
-      inp(li, null, 'supplier', 'text', '130px', l.supplier, 'ספק') +
-      '<span>חוזה ₪</span>' + inp(li, null, 'contract', 'number', '100px', l.contract, '0') +
-      '<button class="btn btn-secondary btn-sm" data-proj-op="led-ms-add" data-li="' + li + '">➕ אבן דרך</button>' +
+  let h = '<div class="ple-editor" style="margin-top:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;font-size:0.8rem;text-align:right;">' +
+    '<datalist id="pleSupList">' + sups.map(function(sp){ return '<option value="' + esc(sp) + '">'; }).join('') + '</datalist>' +
+    '<div style="font-weight:700;">📋 סעיפי עבודה <span style="font-weight:400;color:var(--text2);">— על מה משלמים, לאיזה ספק, וכמה לפי החוזה</span></div>';
+  (D.lines || []).forEach(function(l, li){
+    const a = 'data-led-li="' + li + '"';
+    h += '<div class="ple-ed-line" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:4px 0;">' +
+      inp(a, 'label', 'text', '190px', l.label, 'סעיף (למשל: ריצוף)') +
+      inp(a, 'supplier', 'text', '140px', l.supplier, 'ספק', true) +
+      '<span>חוזה ₪</span>' + inp(a, 'contract', 'number', '100px', l.contract, '0') +
       '<button class="btn btn-secondary btn-sm" data-proj-op="led-line-del" data-li="' + li + '" title="מחיקת הסעיף">🗑</button></div>';
-    (l.milestones || []).forEach(function(m, mi){
-      h += '<div class="ple-ed-ms" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 18px 0 0;">↳ ' +
-        inp(li, mi, 'label', 'text', '130px', m.label, 'אבן דרך (למשל: מקדמה)') +
-        '<span>₪</span>' + inp(li, mi, 'amount', 'number', '90px', m.amount, '0') +
-        '<span>חודש</span>' + inp(li, mi, 'month', 'month', 'auto', m.month, '') +
-        '<button class="btn btn-secondary btn-sm" data-proj-op="led-ms-del" data-li="' + li + '" data-mi="' + mi + '" title="מחיקת אבן הדרך">✖</button></div>';
-    });
-    h += '</div>';
   });
-  return h + '<div style="display:flex;gap:8px;margin-top:8px;"><button class="btn btn-secondary btn-sm" data-proj-op="led-line-add">➕ סעיף</button><span style="flex:1;"></span>' +
-    '<button class="btn btn-green btn-sm" data-proj-op="led-lines-save">💾 שמור תקציב</button><button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>' +
-    '<div style="font-size:0.74rem;color:var(--text2);margin-top:4px;">אבני דרך = מתי ובכמה משלמים לספק. חודש של אבן דרך שעבר ולא שולמה מסומן ⚠️. סעיף או אבן דרך שיש להם הוצאות אי אפשר למחוק.</div></div>';
+  h += '<button class="btn btn-secondary btn-sm" data-proj-op="led-line-add" style="margin-top:4px;">➕ סעיף</button>';
+  h += '<div style="font-weight:700;margin-top:14px;">📅 לוח תשלומים לספקים <span style="font-weight:400;color:var(--text2);">— מתי ובכמה משלמים לכל ספק (לא קשור לסעיף מסוים)</span></div>';
+  if (!(D.schedule || []).length) h += '<div style="color:var(--text2);margin:4px 0;">אין עדיין אבני דרך. ➕ אבן דרך — למשל: מקדמה 30% בדצמבר, אמצע בינואר, סיום בפברואר.</div>';
+  (D.schedule || []).forEach(function(m, si){
+    const a = 'data-led-si="' + si + '"';
+    h += '<div class="ple-ed-ms" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:4px 0;">' +
+      inp(a, 'supplier', 'text', '140px', m.supplier, 'ספק', true) +
+      inp(a, 'label', 'text', '150px', m.label, 'אבן דרך (למשל: מקדמה)') +
+      '<span>₪</span>' + inp(a, 'amount', 'number', '90px', m.amount, '0') +
+      '<span>חודש</span>' + inp(a, 'month', 'month', 'auto', m.month, '') +
+      '<button class="btn btn-secondary btn-sm" data-proj-op="led-ms-del" data-si="' + si + '" title="מחיקת אבן הדרך">✖</button></div>';
+  });
+  return h + '<button class="btn btn-secondary btn-sm" data-proj-op="led-ms-add" style="margin-top:4px;">➕ אבן דרך</button>' +
+    '<div style="display:flex;gap:8px;margin-top:12px;"><span style="flex:1;"></span><button class="btn btn-green btn-sm" data-proj-op="led-lines-save">💾 שמור תקציב</button><button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>' +
+    '<div style="font-size:0.74rem;color:var(--text2);margin-top:4px;">אבן דרך שהחודש שלה עבר ולא שולמה מסומנת ⚠️. אחרי השמירה רואים לכל ספק אם סך אבני הדרך שווה לסך החוזים שלו. סעיף או אבן דרך שיש להם הוצאות אי אפשר למחוק.</div></div>';
 }
 
 // typing in the forms → state (no re-draw, focus kept); a changed סעיף re-draws (milestone list)
@@ -12287,14 +12366,16 @@ function projLedOnInput(ev) {
   if (el.dataset.ledC && st.mode === 'close') { if (el.type !== 'radio' || el.checked) st[el.dataset.ledC] = el.value; return; }   // v2.14.111
   if (el.dataset.ledF && st.form) {
     st.form[el.dataset.ledF] = el.value;
-    if (el.dataset.ledF === 'lineId' && ev.type === 'change') { st.form.milestoneId = ''; projRender(); }
+    if (el.dataset.ledF === 'lineId' && ev.type === 'change') {   // v2.14.116 — keep the milestone if it is of the new item's supplier
+      const L = projCtx.view && projCtx.view.ledger, line = L && (L.lines || []).find(function(l){ return l.id === el.value; });
+      if (st.form.milestoneId && !(L && projLedMsFor(L, line).some(function(m){ return m.id === st.form.milestoneId; }))) st.form.milestoneId = '';
+      projRender();
+    }
     return;
   }
-  if (el.dataset.ledK !== undefined && st.draft) {
-    const l = st.draft[parseInt(el.dataset.ledLi, 10)];
-    if (!l) return;
-    if (el.dataset.ledMi !== undefined) { const m = (l.milestones || [])[parseInt(el.dataset.ledMi, 10)]; if (m) m[el.dataset.ledK] = el.value; }
-    else l[el.dataset.ledK] = el.value;
+  if (el.dataset.ledK !== undefined && st.draft) {   // v2.14.116 — draft = {lines, schedule}
+    const row = el.dataset.ledSi !== undefined ? (st.draft.schedule || [])[parseInt(el.dataset.ledSi, 10)] : (st.draft.lines || [])[parseInt(el.dataset.ledLi, 10)];
+    if (row) row[el.dataset.ledK] = el.value;
   }
 }
 
@@ -12338,18 +12419,25 @@ async function projLedOp(op, btn) {
     else await projLedPost({ op: 'add', expense: f }, '✅ ההוצאה נרשמה');
     return;
   }
+  // v2.14.116 — draft = {lines (work items), schedule (suppliers' payment plan)}
   if (op === 'led-lines') {
-    projCtx.led = { mode: 'lines', draft: L.lines.map(function(l){ return { id: l.id, label: l.label, supplier: l.supplier, contract: l.contract,
-      milestones: l.milestones.map(function(m){ return { id: m.id, label: m.label, amount: m.amount, month: m.month || '' }; }) }; }) };
-    if (!projCtx.led.draft.length) projCtx.led.draft.push({ label: '', supplier: '', contract: '', milestones: [] });
+    projCtx.led = { mode: 'lines', draft: {
+      lines: L.lines.map(function(l){ return { id: l.id, label: l.label, supplier: l.supplier, contract: l.contract }; }),
+      schedule: (L.schedule || []).map(function(m){ return { id: m.id, supplier: m.supplier, label: m.label, amount: m.amount, month: m.month || '' }; }) } };
+    if (!projCtx.led.draft.lines.length) projCtx.led.draft.lines.push({ label: '', supplier: '', contract: '' });
     projRender(); return;
   }
-  if (!st.draft) return;
-  if (op === 'led-line-add') { st.draft.push({ label: '', supplier: '', contract: '', milestones: [] }); projRender(); return; }
-  if (op === 'led-line-del' && st.draft[li]) { st.draft.splice(li, 1); projRender(); return; }
-  if (op === 'led-ms-add' && st.draft[li]) { (st.draft[li].milestones = st.draft[li].milestones || []).push({ label: '', amount: '', month: '' }); projRender(); return; }
-  if (op === 'led-ms-del' && st.draft[li]) { st.draft[li].milestones.splice(parseInt(btn.dataset.mi, 10), 1); projRender(); return; }
-  if (op === 'led-lines-save') await projLedPost({ op: 'lines', lines: st.draft }, '✅ התקציב נשמר');
+  const D = st.draft;
+  if (!D) return;
+  const si = btn.dataset.si !== undefined ? parseInt(btn.dataset.si, 10) : -1;
+  if (op === 'led-line-add') { const last = D.lines[D.lines.length - 1]; D.lines.push({ label: '', supplier: last ? last.supplier : '', contract: '' }); projRender(); return; }
+  if (op === 'led-line-del' && D.lines[li]) { D.lines.splice(li, 1); projRender(); return; }
+  if (op === 'led-ms-add') {
+    const lastS = D.schedule[D.schedule.length - 1], firstL = D.lines.find(function(l){ return String(l.supplier || '').trim(); });
+    D.schedule.push({ supplier: lastS ? lastS.supplier : (firstL ? firstL.supplier : ''), label: '', amount: '', month: '' }); projRender(); return;
+  }
+  if (op === 'led-ms-del' && D.schedule[si]) { D.schedule.splice(si, 1); projRender(); return; }
+  if (op === 'led-lines-save') await projLedPost({ op: 'lines', lines: D.lines, schedule: D.schedule }, '✅ התקציב נשמר');
 }
 
 async function projLedPost(body, okMsg) {
@@ -12417,6 +12505,12 @@ function rptProjCell(ex, i) {
   return '<button class="btn btn-secondary btn-sm" onclick="rptProjOpen(' + i + ')" title="שיוך ההוצאה לפרויקט">📁 לפרויקט</button>';
 }
 
+// v2.14.116 — the stored ledger may still be in the old shape (lines[].milestones) until its next save
+function pleScheduleOfStored(L) {
+  const out = (L && Array.isArray(L.schedule)) ? L.schedule.slice() : [];
+  ((L && L.lines) || []).forEach(function(l){ (l.milestones || []).forEach(function(m){ out.push({ id: m.id, supplier: l.supplier || '', label: m.label, amount: m.amount, month: m.month || null }); }); });
+  return out;
+}
 function rptProjPickHtml() {
   const p = rptProjPick;
   if (!p) return '';
@@ -12428,7 +12522,10 @@ function rptProjPickHtml() {
   let h = '<div class="rpt-proj-pick" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:0.8rem;padding:6px;border:1px dashed var(--border);border-radius:8px;">' +
     '<label>פרויקט <select onchange="rptProjSet(\'tplId\',this.value)">' + tpls.map(function(t){ return opt(t.id, t.label, t.id === p.tplId); }).join('') + '</select></label>' +
     '<label>סעיף <select onchange="rptProjSet(\'lineId\',this.value)">' + opt('', 'ללא סעיף', !p.lineId) + lines.map(function(l){ return opt(l.id, l.label, l.id === p.lineId); }).join('') + '</select></label>';
-  if (line && (line.milestones || []).length) h += '<label>אבן דרך <select onchange="rptProjSet(\'milestoneId\',this.value)">' + opt('', '—', !p.milestoneId) + line.milestones.map(function(m){ return opt(m.id, m.label, m.id === p.milestoneId); }).join('') + '</select></label>';
+  // v2.14.116 — milestones = the supplier's payment schedule (old stored shape folded in)
+  const sched = pleScheduleOfStored(L), sp = line ? String(line.supplier || '') : '';
+  const msL = sp ? sched.filter(function(m){ return (m.supplier || '') === sp; }) : sched;
+  if (msL.length) h += '<label>אבן דרך — איזה תשלום <select onchange="rptProjSet(\'milestoneId\',this.value)">' + opt('', '—', !p.milestoneId) + msL.map(function(m){ return opt(m.id, (sp ? '' : (m.supplier || 'כללי') + ' · ') + m.label + (m.month ? ' · ' + String(m.month).slice(5) + '/' + String(m.month).slice(0, 4) : ''), m.id === p.milestoneId); }).join('') + '</select></label>';
   if (!lines.length) h += '<span style="color:var(--text2);">אין עדיין סעיפי תקציב — אפשר להגדיר ב-📊 מצב פרויקט.</span>';
   return h + '<button class="btn btn-green btn-sm" onclick="rptProjCommit()">✅ שייך</button><button class="btn btn-secondary btn-sm" onclick="rptProjOpen(-1)">ביטול</button></div>';
 }

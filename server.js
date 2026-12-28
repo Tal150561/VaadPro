@@ -11739,7 +11739,7 @@ function projectStatusView(d, tplId) {
 // Stored per project definition in d.projectLedgers[tplId] = {lines, expenses, updatedAt}.
 // Server-owned: written ONLY by POST /api/project-ledger/:tplId (POST /api/data drops it).
 // Never read by any money function (recordPayment / closes / splits / debt / bank import).
-const PLE_MAX = { lines: 30, milestones: 12, expenses: 1000, text: 60, note: 200, ref: 40, amount: 10000000 };
+const PLE_MAX = { lines: 30, milestones: 60, expenses: 1000, text: 60, note: 200, ref: 40, amount: 10000000 };
 const PLE_METHODS = ['העברה', 'צ׳ק', 'מזומן', 'כרטיס אשראי', 'הוראת קבע', 'אחר'];
 
 function pleNum(x) {
@@ -11776,11 +11776,21 @@ function pleId(prefix) {
   return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+// v2.14.116 — milestones moved OFF the work items into a per-supplier payment schedule
+// (Tal 28.12: a contractor's אבני דרך are his payment plan for the whole job, not per item).
+// Old data (lines[].milestones) is folded in on read, ids kept → linked expenses stay linked;
+// the next save writes the new shape.
 function pleLedgerOf(d, tplId) {
   const all = (d && d.projectLedgers && typeof d.projectLedgers === 'object') ? d.projectLedgers : {};
   const L = all[tplId];
+  const rawLines = L && Array.isArray(L.lines) ? L.lines : [];
+  const schedule = L && Array.isArray(L.schedule) ? L.schedule.slice() : [];
+  const lines = rawLines.map(l => {
+    (l && Array.isArray(l.milestones) ? l.milestones : []).forEach(m => schedule.push({ id: m.id, supplier: l.supplier || '', label: m.label, amount: m.amount, month: m.month || null }));
+    const c = Object.assign({}, l); delete c.milestones; return c;
+  });
   return {
-    lines: L && Array.isArray(L.lines) ? L.lines : [],
+    lines, schedule,
     expenses: L && Array.isArray(L.expenses) ? L.expenses : [],
     updatedAt: L && L.updatedAt ? L.updatedAt : null,
     closed: L && L.closed && typeof L.closed === 'object' ? L.closed : null,   // v2.14.111
@@ -11790,15 +11800,25 @@ function pleLedgerOf(d, tplId) {
 
 // The budget editor's lines → clean lines. A line / milestone that has expenses cannot be
 // removed (move or delete the expenses first). Ids of existing lines are kept.
+// v2.14.116 — the budget editor → {lines (work items), schedule (supplier payment plan)}.
+// input = {lines, schedule}; an old-style array of lines with milestones is accepted too.
+// Ids kept. A work item / milestone that has expenses cannot be removed. Warnings: a
+// supplier's schedule above his contracts.
 function pleSanitizeLines(input, ledger) {
   const errors = [], warnings = [];
+  let linesIn, schedIn;
+  if (Array.isArray(input)) {
+    linesIn = input; schedIn = [];
+    input.forEach(l => (l && Array.isArray(l.milestones) ? l.milestones : []).forEach(m => schedIn.push(Object.assign({ supplier: l.supplier || '' }, m))));
+  } else if (input && typeof input === 'object' && Array.isArray(input.lines)) {
+    linesIn = input.lines; schedIn = Array.isArray(input.schedule) ? input.schedule : [];
+  } else return { ok: false, errors: ['רשימת סעיפים לא תקינה'] };
+  if (linesIn.length > PLE_MAX.lines) return { ok: false, errors: ['עד ' + PLE_MAX.lines + ' סעיפים'] };
+  if (schedIn.length > PLE_MAX.milestones) return { ok: false, errors: ['עד ' + PLE_MAX.milestones + ' אבני דרך בלוח התשלומים'] };
   const prevIds = new Set((ledger.lines || []).map(l => l.id));
-  const prevMs = new Set();
-  (ledger.lines || []).forEach(l => (l.milestones || []).forEach(m => prevMs.add(l.id + '|' + m.id)));
-  if (!Array.isArray(input)) return { ok: false, errors: ['רשימת סעיפים לא תקינה'] };
-  if (input.length > PLE_MAX.lines) return { ok: false, errors: ['עד ' + PLE_MAX.lines + ' סעיפים'] };
+  const prevMs = new Set((ledger.schedule || []).map(m => m.id));
   const lines = [];
-  input.forEach((raw, i) => {
+  linesIn.forEach((raw, i) => {
     const r = raw || {};
     const n = i + 1;
     const label = pleText(r.label, PLE_MAX.text);
@@ -11806,36 +11826,42 @@ function pleSanitizeLines(input, ledger) {
     if (!label) errors.push('סעיף ' + n + ': חסר שם');
     const contract = (r.contract === '' || r.contract == null) ? 0 : pleNum(r.contract);
     if (!isFinite(contract) || contract < 0 || contract > PLE_MAX.amount) errors.push('סעיף ' + n + ': סכום חוזה לא תקין');
-    const msIn = Array.isArray(r.milestones) ? r.milestones : [];
-    if (msIn.length > PLE_MAX.milestones) errors.push('סעיף ' + n + ': עד ' + PLE_MAX.milestones + ' אבני דרך');
-    const ms = [];
-    msIn.slice(0, PLE_MAX.milestones).forEach((rm, j) => {
-      const m = rm || {};
-      const mLabel = pleText(m.label, PLE_MAX.text) || ('אבן דרך ' + (j + 1));
-      const amt = pleNum(m.amount);
-      const month = String(m.month || '').trim();
-      if (!isFinite(amt) || amt <= 0 || amt > PLE_MAX.amount) errors.push('סעיף ' + n + ', ' + mLabel + ': סכום לא תקין');
-      if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) errors.push('סעיף ' + n + ', ' + mLabel + ': חודש לא תקין');
-      const mid = (typeof m.id === 'string' && prevMs.has(id + '|' + m.id)) ? m.id : pleId('pm_');
-      ms.push({ id: mid, label: mLabel, amount: isFinite(amt) ? amt : 0, month: month || null });
-    });
-    const msSum = Math.round(ms.reduce((s, m) => s + m.amount, 0) * 100) / 100;
-    if (contract > 0 && msSum > contract) warnings.push(label + ': אבני הדרך (₪' + msSum + ') גבוהות מהחוזה (₪' + contract + ')');
-    lines.push({ id, label, supplier: pleText(r.supplier, PLE_MAX.text), contract: isFinite(contract) ? contract : 0, milestones: ms });
+    lines.push({ id, label, supplier: pleText(r.supplier, PLE_MAX.text), contract: isFinite(contract) ? contract : 0 });
   });
-  // removed line / milestone with expenses → refuse
+  const schedule = [];
+  schedIn.forEach((raw, j) => {
+    const m = raw || {};
+    const supplier = pleText(m.supplier, PLE_MAX.text);
+    const mLabel = pleText(m.label, PLE_MAX.text) || ('אבן דרך ' + (j + 1));
+    const amt = pleNum(m.amount);
+    const month = String(m.month || '').trim();
+    const who = (supplier || 'כללי') + ', ' + mLabel;
+    if (!isFinite(amt) || amt <= 0 || amt > PLE_MAX.amount) errors.push(who + ': סכום לא תקין');
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) errors.push(who + ': חודש לא תקין');
+    const id = (typeof m.id === 'string' && prevMs.has(m.id)) ? m.id : pleId('pm_');
+    schedule.push({ id, supplier, label: mLabel, amount: isFinite(amt) ? amt : 0, month: month || null });
+  });
+  // a supplier's payment plan above the total of his contracts → warning (saved)
+  const r2 = n => Math.round(n * 100) / 100;
+  const sups = Array.from(new Set(schedule.map(m => m.supplier)));
+  sups.forEach(sp => {
+    const sch = r2(schedule.filter(m => m.supplier === sp).reduce((t, m) => t + m.amount, 0));
+    const con = r2(lines.filter(l => l.supplier === sp).reduce((t, l) => t + l.contract, 0));
+    if (con > 0 && sch > con + 0.005) warnings.push('לוח התשלומים של ' + (sp || 'כללי') + ' (₪' + sch + ') גבוה מסך החוזים שלו (₪' + con + ')');
+  });
   const keepIds = new Set(lines.map(l => l.id));
-  const keepMs = new Set();
-  lines.forEach(l => l.milestones.forEach(m => keepMs.add(l.id + '|' + m.id)));
+  const keepMs = new Set(schedule.map(m => m.id));
   (ledger.expenses || []).forEach(e => {
     if (e.lineId && !keepIds.has(e.lineId)) {
       const old = (ledger.lines || []).find(l => l.id === e.lineId);
       errors.push('אי אפשר למחוק את הסעיף "' + (old ? old.label : '') + '" — יש לו הוצאות. העבירו או מחקו אותן קודם.');
-    } else if (e.lineId && e.milestoneId && !keepMs.has(e.lineId + '|' + e.milestoneId)) {
-      errors.push('אי אפשר למחוק אבן דרך שיש לה הוצאות — העבירו או מחקו אותן קודם.');
+    }
+    if (e.milestoneId && !keepMs.has(e.milestoneId)) {
+      const old = (ledger.schedule || []).find(m => m.id === e.milestoneId);
+      errors.push('אי אפשר למחוק את אבן הדרך "' + (old ? old.label : '') + '" — יש לה הוצאות. העבירו או מחקו אותן קודם.');
     }
   });
-  return { ok: errors.length === 0, lines, errors: Array.from(new Set(errors)), warnings };
+  return { ok: errors.length === 0, lines, schedule, errors: Array.from(new Set(errors)), warnings };
 }
 
 // One expense from the page → a clean record, or an error. `prev` = the stored record (update).
@@ -11852,16 +11878,17 @@ function pleSanitizeExpense(raw, ledger, prev) {
     line = (ledger.lines || []).find(l => l.id === lineId);
     if (!line) return { ok: false, error: 'הסעיף לא נמצא — רעננו את המסך' };
   }
+  let ms = null;   // v2.14.116 — any milestone of the payment schedule (not tied to the work item)
   if (milestoneId) {
-    if (!line) return { ok: false, error: 'אבן דרך בלי סעיף' };
-    if (!(line.milestones || []).some(m => m.id === milestoneId)) return { ok: false, error: 'אבן הדרך לא שייכת לסעיף' };
+    ms = (ledger.schedule || []).find(m => m.id === milestoneId);
+    if (!ms) return { ok: false, error: 'אבן הדרך לא נמצאה — רעננו את המסך' };
   }
   const method = PLE_METHODS.includes(e.method) ? e.method : '';
   const source = prev ? prev.source : (e.source === 'bank' ? 'bank' : 'manual');
   const out = {
     id: prev ? prev.id : pleId('pe_'),
     date, amount, lineId: lineId || null, milestoneId: milestoneId || null,
-    supplier: pleText(e.supplier, PLE_MAX.text) || (line && line.supplier) || '',
+    supplier: pleText(e.supplier, PLE_MAX.text) || (line && line.supplier) || (ms && ms.supplier) || '',
     method, ref: pleText(e.ref, PLE_MAX.ref), note: pleText(e.note, PLE_MAX.note), source,
     at: prev ? prev.at : new Date().toISOString()
   };
@@ -11888,15 +11915,21 @@ function pleBankKeyOwner(d, key) {
 
 // The ledger part of "📊 מצב פרויקט". collected / target come from the members' view
 // (projectStatusView summary) — this function never computes member money itself.
+// The ledger part of "📊 מצב פרויקט". collected / target come from the members' view
+// (projectStatusView summary) — this function never computes member money itself.
+// v2.14.116 — work items (lines: contract / paid / left) and, separately, per supplier:
+// contracts, the payment schedule (milestones paid / open / due) and a ✓ / gap check.
 function projectLedgerView(d, tplId, collected, target, mkNow) {
   const r2 = n => Math.round(n * 100) / 100;
   const L = pleLedgerOf(d, tplId);
   const exps = L.expenses.filter(e => e && isFinite(e.amount));
+  const lineOf = id => L.lines.find(l => l.id === id);
+  const msOf = id => L.schedule.find(m => m.id === id);
   const byLine = {}, byMs = {};
   let unassigned = 0;
   exps.forEach(e => {
     if (e.lineId) byLine[e.lineId] = (byLine[e.lineId] || 0) + e.amount; else unassigned += e.amount;
-    if (e.lineId && e.milestoneId) byMs[e.lineId + '|' + e.milestoneId] = (byMs[e.lineId + '|' + e.milestoneId] || 0) + e.amount;
+    if (e.milestoneId && msOf(e.milestoneId)) byMs[e.milestoneId] = (byMs[e.milestoneId] || 0) + e.amount;
   });
   const warnings = [];
   let budget = 0, dueNow = 0;
@@ -11904,41 +11937,61 @@ function projectLedgerView(d, tplId, collected, target, mkNow) {
   const lines = L.lines.map(l => {
     const paid = r2(byLine[l.id] || 0);
     budget += l.contract || 0;
-    const milestones = (l.milestones || []).map(m => {
-      const mp = r2(byMs[l.id + '|' + m.id] || 0);
-      const status = mp >= m.amount - 0.005 ? 'paid' : (mp > 0 ? 'partial' : 'open');
-      const open = r2(Math.max(0, m.amount - mp));
-      const due = status !== 'paid' && !!m.month && !!mkNow && m.month <= mkNow;
-      if (due) dueNow += open;
-      else if (status !== 'paid' && m.month) upcoming.push({ month: m.month, amount: open, label: l.label + ' · ' + m.label });
-      return { id: m.id, label: m.label, amount: m.amount, month: m.month || null, paid: mp, open, status, due,
-        statusLabel: { paid: 'שולם', partial: 'שולם חלקית', open: 'טרם שולם' }[status] };
-    });
     const left = r2((l.contract || 0) - paid);
     if (l.contract > 0 && paid > l.contract + 0.005) warnings.push('חריגה בסעיף "' + l.label + '": שולם ₪' + paid + ' מול חוזה ₪' + l.contract);
-    return { id: l.id, label: l.label, supplier: l.supplier || '', contract: l.contract || 0, paid, left, milestones };
+    return { id: l.id, label: l.label, supplier: l.supplier || '', contract: l.contract || 0, paid, left };
   });
-  const spent = r2(exps.reduce((s, e) => s + e.amount, 0));
+  // suppliers: in the order they first appear (work items, then the schedule)
+  const order = [];
+  lines.forEach(l => { if (!order.includes(l.supplier)) order.push(l.supplier); });
+  L.schedule.forEach(m => { if (!order.includes(m.supplier || '')) order.push(m.supplier || ''); });
+  const schedule = L.schedule.map(m => {
+    const mp = r2(byMs[m.id] || 0);
+    const status = mp >= m.amount - 0.005 ? 'paid' : (mp > 0 ? 'partial' : 'open');
+    const open = r2(Math.max(0, m.amount - mp));
+    const due = status !== 'paid' && !!m.month && !!mkNow && m.month <= mkNow;
+    const name = m.supplier || 'כללי';
+    if (due) dueNow += open;
+    else if (status !== 'paid' && m.month) upcoming.push({ month: m.month, amount: open, label: name + ' · ' + m.label });
+    return { id: m.id, supplier: m.supplier || '', label: m.label, amount: m.amount, month: m.month || null, paid: mp, open, status, due,
+      statusLabel: { paid: 'שולם', partial: 'שולם חלקית', open: 'טרם שולם' }[status] };
+  });
+  const supplierOfExp = e => { const l = e.lineId ? lineOf(e.lineId) : null; return l ? (l.supplier || '') : (e.supplier || ''); };
+  const suppliers = order.map(sp => {
+    const ls = lines.filter(l => l.supplier === sp);
+    const ms = schedule.filter(m => m.supplier === sp);
+    const contracts = r2(ls.reduce((t, l) => t + l.contract, 0));
+    const paid = r2(ls.reduce((t, l) => t + l.paid, 0));
+    const left = r2(ls.reduce((t, l) => t + Math.max(0, l.left), 0));
+    const scheduled = r2(ms.reduce((t, m) => t + m.amount, 0));
+    const msOpen = r2(ms.reduce((t, m) => t + m.open, 0));
+    const unlinked = r2(exps.filter(e => !e.milestoneId && supplierOfExp(e) === sp).reduce((t, e) => t + e.amount, 0));
+    const name = sp || 'כללי';
+    if (ms.length && unlinked > 0 && msOpen > 0) warnings.push('תשלומים ל' + name + ' בסך ₪' + unlinked + ' לא שויכו לאבן דרך — בטאב הוצאות: ✏️ ← בחרו אבן דרך. עד אז אבני הדרך נשארות "טרם שולם".');
+    if (contracts > 0 && scheduled > contracts + 0.005) warnings.push('לוח התשלומים של ' + name + ' (₪' + scheduled + ') גבוה מסך החוזים שלו (₪' + contracts + ')');
+    return { supplier: sp, name, contracts, paid, left, scheduled, msOpen, unlinked, diff: r2(scheduled - contracts),
+      match: ms.length > 0 && Math.abs(scheduled - contracts) < 0.005, milestones: ms };
+  });
+  const spent = r2(exps.reduce((t, e) => t + e.amount, 0));
   budget = r2(budget); dueNow = r2(dueNow);
   const cash = r2((collected || 0) - spent);
-  const toPay = r2(lines.reduce((s, l) => s + Math.max(0, l.left), 0));
+  const toPay = r2(lines.reduce((t, l) => t + Math.max(0, l.left), 0));
   if (budget > 0 && target > 0 && budget > target + 0.005) warnings.push('התקציב (₪' + budget + ') גבוה מיעד הגבייה (₪' + r2(target) + ') — חסרים ₪' + r2(budget - target));
   if (dueNow > 0) warnings.push('אבני דרך שהגיע מועדן ולא שולמו: ₪' + dueNow + (dueNow > cash ? ' — יותר מהיתרה בקופת הפרויקט (₪' + cash + ')' : ''));
   if (cash < 0) warnings.push('שולם לספקים יותר ממה שנגבה מהדיירים — הפער (₪' + r2(-cash) + ') יצא מקופת הוועד');
   upcoming.sort((a, b) => a.month < b.month ? -1 : a.month > b.month ? 1 : 0);
   const next = upcoming.length ? upcoming[0] : null;
-  const lineOf = id => L.lines.find(l => l.id === id);
   const expenses = exps.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || '').localeCompare(a.at || '')).map(e => {
     const l = e.lineId ? lineOf(e.lineId) : null;
-    const m = l && e.milestoneId ? (l.milestones || []).find(x => x.id === e.milestoneId) : null;
+    const m = e.milestoneId ? msOf(e.milestoneId) : null;
     return Object.assign({}, e, { lineLabel: l ? l.label : '', milestoneLabel: m ? m.label : '' });
   });
   return {
     collected: r2(collected || 0), target: r2(target || 0), spent, cash, budget, toPay, dueNow, unassigned: r2(unassigned),
     next: next ? { month: next.month, amount: next.amount, label: next.label, short: next.amount > cash } : null,
-    lines, expenses, warnings: L.closed ? [] : warnings, methods: PLE_METHODS.slice(), updatedAt: L.updatedAt,
+    lines, schedule, suppliers, expenses, warnings: L.closed ? [] : warnings, methods: PLE_METHODS.slice(), updatedAt: L.updatedAt,
     closed: L.closed || null,   // v2.14.111 — {at, decision, label, note, figures}; warnings hidden once closed
-    empty: L.lines.length === 0 && exps.length === 0
+    empty: L.lines.length === 0 && L.schedule.length === 0 && exps.length === 0
   };
 }
 
@@ -11978,19 +12031,19 @@ function projectCashflowView(rows, L, mkNow, collected) {
   ((L && L.expenses) || []).forEach(e => { const m = String(e.date || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) { spent[m] = (spent[m] || 0) + e.amount; } });
   let undatedOut = 0;
   const undatedItems = [];
-  ((L && L.lines) || []).forEach(l => {
-    let msOpen = 0;
-    l.milestones.forEach(m => {
-      msOpen += m.open;
+  // v2.14.116 — per supplier: his schedule's open milestones; contract money not covered by any
+  // milestone → "ללא מועד"
+  ((L && L.suppliers) || []).forEach(sp => {
+    sp.milestones.forEach(m => {
       if (!(m.open > 0)) return;
-      if (!m.month) { undatedOut += m.open; undatedItems.push(l.label + ' · ' + m.label); return; }
+      if (!m.month) { undatedOut += m.open; undatedItems.push(sp.name + ' · ' + m.label); return; }
       const mk = m.month < mkNow ? mkNow : m.month;
       due[mk] = (due[mk] || 0) + m.open;
-      (dueItems[mk] = dueItems[mk] || []).push(l.label + ' · ' + m.label + (m.month < mkNow ? ' (מועד עבר)' : ''));
+      (dueItems[mk] = dueItems[mk] || []).push(sp.name + ' · ' + m.label + (m.month < mkNow ? ' (מועד עבר)' : ''));
       seen(mk);
     });
-    const rest = r2(Math.max(0, l.left) - msOpen);
-    if (rest > 0) { undatedOut += rest; undatedItems.push(l.label + ' · יתרת חוזה בלי אבן דרך'); }
+    const rest = r2(sp.left - sp.msOpen);
+    if (rest > 0) { undatedOut += rest; undatedItems.push(sp.name + ' · יתרת חוזים בלי אבן דרך'); }
   });
   // expenses dated before the first month count in the first month
   Object.keys(spent).forEach(m => { if (m < first) { spent[first] = (spent[first] || 0) + spent[m]; delete spent[m]; } else seen(m); });
@@ -12047,7 +12100,7 @@ function applyProjectLedgerOp(d, tplId, body) {
   if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות' };
   if (!isProjectTpl(tpl)) return { ok: false, error: 'זה לא חשבון פרויקט' };
   const L = pleLedgerOf(d, tplId);
-  const next = { lines: L.lines.slice(), expenses: L.expenses.slice(), closed: L.closed };
+  const next = { lines: L.lines.slice(), schedule: L.schedule.slice(), expenses: L.expenses.slice(), closed: L.closed };   // v2.14.116 + schedule
   let warnings = [];
   // v2.14.111 — a closed project is read-only until "פתיחה מחדש"
   if (L.closed && b.op !== 'reopen') return { ok: false, error: 'הפרויקט סגור — לחצו "פתיחה מחדש" כדי לשנות' };
@@ -12063,9 +12116,9 @@ function applyProjectLedgerOp(d, tplId, body) {
     next.closed = null;
     next.reopened = { at: new Date().toISOString(), was: L.closed };
   } else if (b.op === 'lines') {
-    const s = pleSanitizeLines(b.lines, L);
+    const s = pleSanitizeLines(Array.isArray(b.schedule) ? { lines: b.lines, schedule: b.schedule } : b.lines, L);   // v2.14.116
     if (!s.ok) return { ok: false, error: s.errors.join(' · '), errors: s.errors };
-    next.lines = s.lines; warnings = s.warnings;
+    next.lines = s.lines; next.schedule = s.schedule; warnings = s.warnings;
   } else if (b.op === 'add') {
     if (next.expenses.length >= PLE_MAX.expenses) return { ok: false, error: 'הגעתם למספר ההוצאות המרבי בפרויקט' };
     const s = pleSanitizeExpense(b.expense, L, null);

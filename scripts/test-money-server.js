@@ -6699,16 +6699,18 @@ const v2_14_86_async = async () => {
     let s = S.pleSanitizeLines([{ label: '', contract: 5 }, { label: 'קבלן', contract: -1 }, { label: 'חשמל', contract: 100, milestones: [{ label: 'א', amount: 0 }, { label: 'ב', amount: 50, month: '2026-13' }] }], E);
     t.eq('lines: missing name / negative contract / milestone 0 / bad month → errors', [s.ok, s.errors.length], [false, 4]);
     s = S.pleSanitizeLines([{ label: ' קבלן ', supplier: 'י. שיפוצים', contract: '20,000', milestones: [{ label: '', amount: 15000, month: '2026-11' }, { label: 'סיום', amount: 8000 }] }], E);
-    t.eq('lines: clean; milestone without a name gets one; month optional', [s.ok, s.lines[0].label, s.lines[0].contract, s.lines[0].milestones.map(m => [m.label, m.amount, m.month])],
-      [true, 'קבלן', 20000, [['אבן דרך 1', 15000, '2026-11'], ['סיום', 8000, null]]]);
-    t.eq('lines: milestones above the contract → warning (saved)', s.warnings, ['קבלן: אבני הדרך (₪23000) גבוהות מהחוזה (₪20000)']);
-    const s2 = S.pleSanitizeLines([Object.assign({}, s.lines[0], { label: 'קבלן ראשי' }), { id: 'forged', label: 'חדש' }], { lines: s.lines, expenses: [] });
-    t.eq('lines: re-save keeps the ids of existing lines + milestones; a foreign id is replaced', [s2.lines[0].id === s.lines[0].id, s2.lines[0].milestones[0].id === s.lines[0].milestones[0].id, s2.lines[1].id !== 'forged'], [true, true, true]);
+    // v2.14.116 — changed ON PURPOSE: milestones live in the supplier schedule (an old-style array is folded in)
+    t.eq('lines: clean; old-style milestones → schedule with the line\'s supplier; name given; month optional', [s.ok, s.lines[0].label, s.lines[0].contract, 'milestones' in s.lines[0], s.schedule.map(m => [m.supplier, m.label, m.amount, m.month])],
+      [true, 'קבלן', 20000, false, [['י. שיפוצים', 'אבן דרך 1', 15000, '2026-11'], ['י. שיפוצים', 'סיום', 8000, null]]]);
+    t.eq('schedule above the supplier\'s contracts → warning (saved)', s.warnings, ['לוח התשלומים של י. שיפוצים (₪23000) גבוה מסך החוזים שלו (₪20000)']);
+    const s2 = S.pleSanitizeLines({ lines: [Object.assign({}, s.lines[0], { label: 'קבלן ראשי' }), { id: 'forged', label: 'חדש' }], schedule: [Object.assign({}, s.schedule[0]), { id: 'forged2', supplier: 'x', label: 'y', amount: 1 }] }, { lines: s.lines, schedule: s.schedule, expenses: [] });
+    t.eq('lines: re-save keeps the ids of existing lines + milestones; a foreign id is replaced', [s2.lines[0].id === s.lines[0].id, s2.schedule[0].id === s.schedule[0].id, s2.lines[1].id !== 'forged', s2.schedule[1].id !== 'forged2'], [true, true, true, true]);
     t.eq('lines: more than 30 → refused', S.pleSanitizeLines(Array.from({ length: 31 }, (_, i) => ({ label: 'x' + i })), E).ok, false);
-    const LG = { lines: s.lines, expenses: [] }, l0 = s.lines[0];
+    const LG = { lines: s.lines, schedule: s.schedule, expenses: [] }, l0 = s.lines[0];
     t.eq('expense: bad date / 0 / unknown line / milestone of nothing', [S.pleSanitizeExpense({ date: 'x', amount: 1 }, LG).error, S.pleSanitizeExpense({ date: '1.1.2026', amount: 0 }, LG).ok,
-      S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, lineId: 'nope' }, LG).ok, S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, milestoneId: l0.milestones[0].id }, LG).ok], ['תאריך לא תקין', false, false, false]);
-    const ex = S.pleSanitizeExpense({ date: '15.11.2026', amount: '15,000', lineId: l0.id, milestoneId: l0.milestones[0].id, method: 'צ׳ק', ref: '1234', method2: 'x' }, LG).exp;
+      S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, lineId: 'nope' }, LG).ok, S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, milestoneId: 'nope' }, LG).ok], ['תאריך לא תקין', false, false, false]);
+    t.eq('v2.14.116 a milestone WITHOUT a work item is fine (any milestone of the schedule); supplier from the milestone', [S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, milestoneId: s.schedule[0].id }, LG).ok, S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, milestoneId: s.schedule[0].id }, LG).exp.supplier], [true, 'י. שיפוצים']);
+    const ex = S.pleSanitizeExpense({ date: '15.11.2026', amount: '15,000', lineId: l0.id, milestoneId: s.schedule[0].id, method: 'צ׳ק', ref: '1234', method2: 'x' }, LG).exp;
     t.eq('expense: clean record; supplier defaults to the line supplier; manual', [ex.date, ex.amount, ex.supplier, ex.method, ex.ref, ex.source, 'bankKey' in ex], ['2026-11-15', 15000, 'י. שיפוצים', 'צ׳ק', '1234', 'manual', false]);
     t.eq('expense: unknown method → empty', S.pleSanitizeExpense({ date: '1.1.2026', amount: 5, method: 'ביטקוין' }, LG).exp.method, '');
     const bx = S.pleSanitizeExpense({ date: '01.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank' }, LG).exp;
@@ -6726,17 +6728,18 @@ const v2_14_86_async = async () => {
     t.eq('unknown op → refused', S.applyProjectLedgerOp(d, 'P', { op: 'hack' }).error, 'פעולה לא מוכרת');
     let r = S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 20000, milestones: [{ label: 'מקדמה', amount: 8000, month: M(-1) }, { label: 'סיום', amount: 12000, month: M(1) }] }, { label: 'חומרים', contract: 4500 }] });
     t.eq('lines saved', [r.ok, d.projectLedgers.P.lines.length], [true, 2]);
-    const L = d.projectLedgers.P.lines;
-    r = S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '10.11.2026', amount: 8000, lineId: L[0].id, milestoneId: L[0].milestones[0].id } });
+    const L = d.projectLedgers.P.lines, SC = d.projectLedgers.P.schedule;   // v2.14.116 — milestones in the schedule
+    t.eq('v2.14.116 stored: lines without milestones + schedule', [L.some(l => 'milestones' in l), SC.map(m => [m.label, m.amount])], [false, [['מקדמה', 8000], ['סיום', 12000]]]);
+    r = S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '10.11.2026', amount: 8000, lineId: L[0].id, milestoneId: SC[0].id } });
     r = S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '01.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank', lineId: L[1].id } });
     t.eq('two expenses', d.projectLedgers.P.expenses.length, 2);
     t.eq('the same bank row again (other format) → refused with the project name', S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '2026-12-01', amount: '1,200', desc: 'הום  סנטר', source: 'bank' } }).error, 'השורה הזו כבר משויכת לפרויקט "שיפוץ"');
     t.eq('…also into ANOTHER project → refused', S.applyProjectLedgerOp(d, 'P2', { op: 'add', expense: { date: '1.12.2026', amount: 1200, desc: 'הום סנטר', source: 'bank' } }).ok, false);
     t.eq('a manual expense with the same date/amount is NOT a duplicate', S.applyProjectLedgerOp(d, 'P2', { op: 'add', expense: { date: '1.12.2026', amount: 1200 } }).ok, true);
     t.eq('removing a line / milestone that has expenses → refused, nothing changed', [S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [L[0]] }).ok,
-      S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [Object.assign({}, L[0], { milestones: [L[0].milestones[1]] }), L[1]] }).ok, d.projectLedgers.P.lines.length], [false, false, 2]);
+      S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [L[0], L[1]], schedule: [SC[1]] }).ok, d.projectLedgers.P.lines.length], [false, false, 2]);
     const e1 = d.projectLedgers.P.expenses[0];
-    r = S.applyProjectLedgerOp(d, 'P', { op: 'update', id: e1.id, expense: { date: '11.11.2026', amount: 7500, lineId: L[0].id, milestoneId: L[0].milestones[0].id, note: 'תוקן' } });
+    r = S.applyProjectLedgerOp(d, 'P', { op: 'update', id: e1.id, expense: { date: '11.11.2026', amount: 7500, lineId: L[0].id, milestoneId: SC[0].id, note: 'תוקן' } });
     t.eq('update: same id + at; new values', [r.ok, d.projectLedgers.P.expenses[0].id, d.projectLedgers.P.expenses[0].at, d.projectLedgers.P.expenses[0].amount, d.projectLedgers.P.expenses[0].note], [true, e1.id, e1.at, 7500, 'תוקן']);
     t.eq('update / delete an unknown id → refused', [S.applyProjectLedgerOp(d, 'P', { op: 'update', id: 'x', expense: {} }).ok, S.applyProjectLedgerOp(d, 'P', { op: 'delete', id: 'x' }).ok], [false, false]);
     r = S.applyProjectLedgerOp(d, 'P', { op: 'delete', id: d.projectLedgers.P.expenses[1].id });
@@ -6754,16 +6757,17 @@ const v2_14_86_async = async () => {
     const d = base({ tenants: [] });
     S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', supplier: 'י', contract: 20000, milestones: [{ label: 'מקדמה', amount: 8000, month: M(-1) }, { label: 'אמצע', amount: 6000, month: MK }, { label: 'סיום', amount: 6000, month: M(2) }] },
       { label: 'חומרים', contract: 1000 }] });
-    const L = d.projectLedgers.P.lines;
-    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 8000, lineId: L[0].id, milestoneId: L[0].milestones[0].id } });
-    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '2.1.2026', amount: 2000, lineId: L[0].id, milestoneId: L[0].milestones[1].id } });
+    const L = d.projectLedgers.P.lines, SC = d.projectLedgers.P.schedule;   // v2.14.116
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 8000, lineId: L[0].id, milestoneId: SC[0].id } });
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '2.1.2026', amount: 2000, lineId: L[0].id, milestoneId: SC[1].id } });
     S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '3.1.2026', amount: 1500, lineId: L[1].id } });
     S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: '4.1.2026', amount: 300 } });
     let v = S.projectLedgerView(d, 'P', 20192, 39000, MK);
     t.eq('totals: collected / spent / cash / budget / toPay / unassigned', [v.collected, v.spent, v.cash, v.budget, v.toPay, v.unassigned], [20192, 11800, 8392, 21000, 10000, 300]);
-    t.eq('milestones: paid / partial (due now) / open (later)', v.lines[0].milestones.map(m => [m.status, m.due, m.open]), [['paid', false, 0], ['partial', true, 4000], ['open', false, 6000]]);
+    t.eq('milestones: paid / partial (due now) / open (later)', v.schedule.map(m => [m.status, m.due, m.open]), [['paid', false, 0], ['partial', true, 4000], ['open', false, 6000]]);
+    t.eq('v2.14.116 suppliers: contracts / schedule / ✓ / unlinked', v.suppliers.map(sp => [sp.name, sp.contracts, sp.scheduled, sp.match, sp.unlinked, sp.milestones.length]), [['י', 20000, 20000, true, 0, 3], ['כללי', 1000, 0, false, 1800, 0]]);
     t.eq('dueNow = the open part of milestones up to the active month', v.dueNow, 4000);
-    t.eq('next = the nearest later milestone; short when above the cash', [v.next.month, v.next.amount, v.next.label, v.next.short], [M(2), 6000, 'קבלן · סיום', false]);
+    t.eq('next = the nearest later milestone; short when above the cash', [v.next.month, v.next.amount, v.next.label, v.next.short], [M(2), 6000, 'י · סיום', false]);   // v2.14.116 — supplier · milestone
     t.eq('warnings: due milestone, overspent line', v.warnings, ['חריגה בסעיף "חומרים": שולם ₪1500 מול חוזה ₪1000', 'אבני דרך שהגיע מועדן ולא שולמו: ₪4000']);
     t.eq('expenses newest first, with the line / milestone names', v.expenses.map(e => [e.date, e.lineLabel, e.milestoneLabel]), [['2026-01-04', '', ''], ['2026-01-03', 'חומרים', ''], ['2026-01-02', 'קבלן', 'אמצע'], ['2026-01-01', 'קבלן', 'מקדמה']]);
     v = S.projectLedgerView(d, 'P', 3000, 15000, MK);
@@ -6777,6 +6781,49 @@ const v2_14_86_async = async () => {
     S.applyProjectLedgerOp(d2, 'P', { op: 'add', expense: { date: '1.1.2026', amount: 500 } });
     const sv = S.projectStatusView(d2, 'P');
     t.eq('projectStatusView.ledger: collected = summary.paid, target = summary.total (never recomputed)', [sv.ledger.collected, sv.ledger.target, sv.summary.paid, sv.summary.total, sv.ledger.cash], [750, 4500, 750, 4500, 250]);
+  }
+
+  t.section('v2.14.116 — payment schedule per supplier (Tal 28.12: ₪9,000 cheque paid, milestone still "טרם שולם")');
+  {
+    const tal = () => {   // Tal's ledger as stored by v2.14.115 (screenshots 28.12) — the OLD shape
+      const G = 'גדעון גבריאל';
+      return { lines: [
+        { id: 'l1', label: 'פירוק ופינוי דלת כניסה', supplier: G, contract: 1000, milestones: [{ id: 'm1', label: 'אבן דרך 1', amount: 9000, month: '2026-12' }] },
+        { id: 'l2', label: 'חיפוי גבס בחלק עליון', supplier: G, contract: 600, milestones: [{ id: 'm2', label: 'אבן דרך 2', amount: 11000, month: '2027-01' }] },
+        { id: 'l3', label: 'חיפוי צינור מים', supplier: G, contract: 1000, milestones: [{ id: 'm3', label: 'אבן דרך 3', amount: 5000, month: '2027-02' }] },
+        { id: 'l4', label: 'ריצוף קרמיקה וקירות 85 מ"ר', supplier: G, contract: 15600, milestones: [] },
+        { id: 'l5', label: 'מחיר קרמיקה', supplier: G, contract: 6000, milestones: [{ id: 'm5', label: 'עלות קרמיקה', amount: 6000, month: '2026-12' }] },
+        { id: 'l6', label: 'דלת אלומיניום כניסה', supplier: G, contract: 9800, milestones: [{ id: 'm6', label: 'על חשבון דלת', amount: 3000, month: '2026-12' }] }],
+        expenses: [
+        { id: 'e1', date: '2026-12-25', amount: 9000, lineId: 'l4', milestoneId: null, supplier: G, method: 'צ׳ק', ref: '2837796', note: 'עבודה', source: 'manual', at: '2026-12-25T10:00:00Z' },
+        { id: 'e2', date: '2026-12-13', amount: 3000, lineId: 'l6', milestoneId: 'm6', supplier: G, method: 'צ׳ק', ref: '2837705', note: '', source: 'manual', at: '2026-12-13T10:00:00Z' },
+        { id: 'e3', date: '2026-12-13', amount: 6000, lineId: 'l5', milestoneId: 'm5', supplier: G, method: 'צ׳ק', ref: '2837704', note: '', source: 'manual', at: '2026-12-13T10:01:00Z' }] };
+    };
+    const d = { config: {}, tenants: [], accountTemplates: [{ id: 'P', label: 'שיפוץ לובי', type: 'fixed', frequency: 'monthly', amount: 0, project: { defaultInstallments: 3 } }], projectLedgers: { P: tal() } };
+    const lo = S.pleLedgerOf(d, 'P');
+    t.eq('old shape folded on read: lines without milestones, schedule with the line\'s supplier, ids KEPT', [lo.lines.some(l => 'milestones' in l), lo.schedule.map(m => [m.id, m.supplier, m.label, m.amount])],
+      [false, [['m1', 'גדעון גבריאל', 'אבן דרך 1', 9000], ['m2', 'גדעון גבריאל', 'אבן דרך 2', 11000], ['m3', 'גדעון גבריאל', 'אבן דרך 3', 5000], ['m5', 'גדעון גבריאל', 'עלות קרמיקה', 6000], ['m6', 'גדעון גבריאל', 'על חשבון דלת', 3000]]]);
+    t.eq('reading does not write (stored data untouched until a save)', Array.isArray(d.projectLedgers.P.schedule), false);
+    let v = S.projectLedgerView(d, 'P', 29025, 39000, '2026-12');
+    const g = v.suppliers[0];
+    t.eq('supplier block: contracts 34,000 = schedule 34,000 ✓; ₪9,000 unlinked', [v.suppliers.length, g.name, g.contracts, g.scheduled, g.match, g.unlinked, g.msOpen], [1, 'גדעון גבריאל', 34000, 34000, true, 9000, 25000]);
+    t.eq('already-linked expenses still count (ids kept): עלות קרמיקה + על חשבון דלת = שולם', g.milestones.map(m => m.statusLabel), ['טרם שולם', 'טרם שולם', 'טרם שולם', 'שולם', 'שולם']);
+    t.eq('the clear warning: unlinked payments → where to fix', v.warnings[0], 'תשלומים לגדעון גבריאל בסך ₪9000 לא שויכו לאבן דרך — בטאב הוצאות: ✏️ ← בחרו אבן דרך. עד אז אבני הדרך נשארות "טרם שולם".');
+    t.eq('work items unchanged: ריצוף paid 9,000 / left 6,600; to pay 16,000; cash 11,025', [v.lines[3].paid, v.lines[3].left, v.toPay, v.cash], [9000, 6600, 16000, 11025]);
+    // the fix Tal makes after deploying: ✏️ the cheque → "אבן דרך 1" (work item stays ריצוף)
+    const r = S.applyProjectLedgerOp(d, 'P', { op: 'update', id: 'e1', expense: { date: '2026-12-25', amount: 9000, lineId: 'l4', milestoneId: 'm1', method: 'צ׳ק', ref: '2837796', note: 'עבודה' } });
+    t.eq('link the cheque to "אבן דרך 1" (work item ריצוף) → accepted; stored in the NEW shape', [r.ok, Array.isArray(d.projectLedgers.P.schedule), d.projectLedgers.P.lines.some(l => 'milestones' in l), d.projectLedgers.P.schedule.length], [true, true, false, 5]);
+    v = S.projectLedgerView(d, 'P', 29025, 39000, '2026-12');
+    t.eq('after: אבן דרך 1 = שולם, no warnings, ריצוף still paid 9,000', [v.suppliers[0].milestones[0].statusLabel, v.warnings, v.lines[3].paid, v.dueNow, v.suppliers[0].unlinked], ['שולם', [], 9000, 0, 0]);
+    t.eq('next payment = אבן דרך 2 · 01/2027 · ₪11,000', [v.next.label, v.next.month, v.next.amount], ['גדעון גבריאל · אבן דרך 2', '2027-01', 11000]);
+    const cf = S.projectCashflowView([], v, '2026-12', 29025);
+    t.eq('cashflow after: due = the open milestones only (no double count of the ₪9,000)', [cf.totals.due, cf.months.map(m => [m.month, m.due])], [16000, [['2026-12', 0], ['2027-01', 11000], ['2027-02', 5000]]]);
+    t.eq('removing a milestone that has an expense → refused with its name', S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: d.projectLedgers.P.lines, schedule: d.projectLedgers.P.schedule.filter(m => m.id !== 'm1') }).error, 'אי אפשר למחוק את אבן הדרך "אבן דרך 1" — יש לה הוצאות. העבירו או מחקו אותן קודם.');
+    const nw = S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: d.projectLedgers.P.lines.concat([{ label: 'חשמל', supplier: 'מ. חשמל', contract: 2000 }]), schedule: d.projectLedgers.P.schedule.concat([{ supplier: 'מ. חשמל', label: 'מקדמה', amount: 500, month: '2027-01' }]) });
+    v = S.projectLedgerView(d, 'P', 29025, 39000, '2026-12');
+    t.eq('a second supplier → its own block; gap shown (500 of 2,000)', [nw.ok, v.suppliers.map(sp => [sp.name, sp.contracts, sp.scheduled, sp.match, sp.diff])], [true, [['גדעון גבריאל', 34000, 34000, true, 0], ['מ. חשמל', 2000, 500, false, -1500]]]);
+    t.eq('cashflow undated: the supplier contract not covered by milestones', S.projectCashflowView([], v, '2026-12', 29025).undated, { amount: 1500, items: ['מ. חשמל · יתרת חוזים בלי אבן דרך'] });
+    t.eq('schedule over 60 → refused', S.pleSanitizeLines({ lines: [], schedule: Array.from({ length: 61 }, () => ({ supplier: 'x', label: 'a', amount: 1 })) }, { lines: [], schedule: [], expenses: [] }).ok, false);
   }
 
   t.section('v2.14.111 — planMonths = the "פריסת תשלומים" pieces as numbers');
@@ -6813,8 +6860,8 @@ const v2_14_86_async = async () => {
     pay(d, 1, 'pa', MK, 750, 750);
     S.applyProjectLedgerOp(d, 'P', { op: 'lines', lines: [{ label: 'קבלן', contract: 10000, milestones: [{ label: 'מקדמה', amount: 1000, month: M(-1) }, { label: 'אמצע', amount: 2000, month: MK },
       { label: 'סיום', amount: 5000, month: M(1) }, { label: 'בדק', amount: 500 }] }] });
-    const ln = d.projectLedgers.P.lines[0];
-    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: M(-1) + '-15', amount: 1000, lineId: ln.id, milestoneId: ln.milestones[0].id } });
+    const ln = d.projectLedgers.P.lines[0], SC = d.projectLedgers.P.schedule;   // v2.14.116
+    S.applyProjectLedgerOp(d, 'P', { op: 'add', expense: { date: M(-1) + '-15', amount: 1000, lineId: ln.id, milestoneId: SC[0].id } });
     const v = S.projectStatusView(d, 'P'), cf = v.ledger.cashflow;
     t.eq('rows carry paidMonths = the collection report cell per month', v.rows.map(r => r.paidMonths), [{ [M(-1)]: 750, [MK]: 750 }, {}]);
     t.eq('starts at the project\'s first month (not the active month)', cf.months.map(m => [m.month, m.past, m.current]), [[M(-1), true, false], [MK, false, true], [M(1), false, false]]);
@@ -6824,11 +6871,11 @@ const v2_14_86_async = async () => {
     t.eq('balanceNow = collected − spent so far = the card', [cf.balanceNow, v.ledger.cash], [500, 500]);
     t.eq('totals: נגבה + צפוי = יעד; נגבה = summary.paid; צפוי = summary.remaining', [cf.totals.paid, cf.totals.expected, cf.totals.income, v.summary.paid, v.summary.remaining, v.summary.total], [1500, 3000, 4500, 1500, 3000, 4500]);
     t.eq('totals out + undated + end', [cf.totals.spent, cf.totals.due, cf.undated, cf.end, cf.endAfterUndated, cf.adjust],
-      [1000, 7000, { amount: 2000, items: ['קבלן · בדק', 'קבלן · יתרת חוזה בלי אבן דרך'] }, -3500, -5500, 0]);
+      [1000, 7000, { amount: 2000, items: ['כללי · בדק', 'כללי · יתרת חוזים בלי אבן דרך'] }, -3500, -5500, 0]);   // v2.14.116 — per supplier (no supplier = כללי)
     const c2 = S.projectCashflowView([{ startMonth: MK, paidMonths: {}, planMonths: { prior: 0, months: { [MK]: 100 } } }],
       { lines: [], expenses: [{ date: S.crMonthAdd(MK, -3) + '-01', amount: 50 }] }, MK, 300);
     t.eq('collected not in any month (e.g. before a migration) → "adjust" in the first month; an expense before the first month → first month', [c2.adjust, c2.months.map(m => [m.month, m.paid, m.spent, m.balance])], [300, [[MK, 300, 50, 350]]]);
-    const c3 = S.projectCashflowView([], { lines: [{ label: 'א', left: 300, milestones: [] }], expenses: [] }, MK, 100);
+    const c3 = S.projectCashflowView([], { suppliers: [{ name: 'א', left: 300, msOpen: 0, milestones: [] }], expenses: [] }, MK, 100);   // v2.14.116 shape
     t.eq('no schedule, contract without milestones → only the active month; short only after the undated row', [c3.months.length, c3.firstShort, c3.shortAfterUndated], [1, null, 200]);
     const c4 = S.projectCashflowView([{ startMonth: M(-2), paidMonths: {}, planMonths: { prior: 0, months: { [MK]: 10 } } }], { lines: [], expenses: [] }, MK, 0);
     t.eq('a start month with no payment still opens the table', c4.months.map(m => m.month), [M(-2), M(-1), MK]);
