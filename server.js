@@ -187,6 +187,83 @@ function validEmail(v) {
 function escHtmlSrv(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+// ── v2.14.120 — rate limits (in memory: one process; a restart clears them) ─────
+// Client address = X-Real-IP, which Railway's edge sets and overwrites. NOT 'trust proxy':
+// the hop count is not fixed there. Limits per address are WIDE on purpose — if the edge
+// ever sends one address for everybody, normal use must not be blocked. The tight limit
+// is per address + account.
+const rlHits = new Map();   // key → { n, until }
+const MIN15 = 15 * 60 * 1000, HOUR = 60 * 60 * 1000;
+function clientIp(req) { return String(req.headers['x-real-ip'] || (req.socket && req.socket.remoteAddress) || '?').slice(0, 64); }
+/** Count one attempt. Returns 0 when allowed, else the minutes to wait. */
+function rlTake(key, max, windowMs) {
+  const now = Date.now(); let e = rlHits.get(key);
+  if (!e || e.until <= now) { e = { n: 0, until: now + windowMs }; rlHits.set(key, e); }
+  if (e.n >= max) return Math.max(1, Math.ceil((e.until - now) / 60000));
+  e.n++; return 0;
+}
+function rlBack(key) { const e = rlHits.get(key); if (e && e.n > 0) e.n--; }
+setInterval(() => { const now = Date.now(); rlHits.forEach((e, k) => { if (e.until <= now) rlHits.delete(k); }); }, 10 * 60 * 1000).unref();
+function rlDeny(res, min) { res.status(429).json({ ok: false, error: 'יותר מדי ניסיונות — נסו שוב בעוד ' + min + ' דקות' }); }
+/**
+ * Sign-in guard. Counted BEFORE the password check (parallel guesses cannot slip through)
+ * and given back on success, so only failures add up.
+ * @returns {{wait:number, ok:Function}} wait > 0 → refuse; ok() after a correct password
+ */
+function loginGuard(req, kind, email) {
+  const ip = clientIp(req), who = String(email).toLowerCase();
+  const keys = [[kind + ':pair:' + ip + ':' + who, 8], [kind + ':who:' + who, 50], [kind + ':ip:' + ip, 100]];
+  const taken = [];
+  for (const [k, max] of keys) {
+    const wait = rlTake(k, max, MIN15);
+    if (wait) { taken.forEach(rlBack); return { wait, ok() {} }; }
+    taken.push(k);
+  }
+  return { wait: 0, ok: clear => { taken.forEach(rlBack); if (clear) rlHits.delete(taken[0]); } };
+}
+// Compared when the account does not exist, so the answer takes the same time.
+const DUMMY_HASH = bcrypt.hashSync(uuidv4(), 10);
+
+// ── v2.14.120 — TOTP (RFC 6238, SHA-1, 6 digits, 30s) for the admin panel ───────
+const crypto2fa = require('crypto');
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32Encode(buf) {
+  let bits = 0, val = 0, out = '';
+  for (const b of buf) { val = ((val << 8) | b) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  return bits ? out + B32[(val << (5 - bits)) & 31] : out;
+}
+function b32Decode(s) {
+  let bits = 0, val = 0; const out = [];
+  for (const c of String(s).toUpperCase().replace(/[^A-Z2-7]/g, '')) { val = ((val << 5) | B32.indexOf(c)) & 0xffff; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  return Buffer.from(out);
+}
+function totpAt(secret, step) {
+  const msg = Buffer.alloc(8); msg.writeUInt32BE(Math.floor(step / 0x100000000), 0); msg.writeUInt32BE(step >>> 0, 4);
+  const h = crypto2fa.createHmac('sha1', b32Decode(secret)).update(msg).digest(), o = h[19] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
+}
+/** @returns {number} the matching 30s step (±1 for clock drift, newer than lastStep), or 0 */
+function totpStep(secret, code, lastStep, nowMs) {
+  const c = String(code || '').replace(/\s/g, ''), now = Math.floor((nowMs || Date.now()) / 30000);
+  if (!/^\d{6}$/.test(c)) return 0;
+  for (const s of [now, now - 1, now + 1]) if (s > (lastStep || 0) && totpAt(secret, s) === c) return s;
+  return 0;
+}
+const codeHash = c => crypto2fa.createHash('sha256').update(String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
+function newBackupCodes() {
+  const one = () => Array.from({ length: 5 }, () => B32[crypto2fa.randomInt(32)]).join('');
+  return Array.from({ length: 10 }, () => one() + '-' + one());
+}
+/** Check a 6-digit or a backup code. MUTATES the admin record (last step / used code) → save it. */
+function use2faCode(admin, code) {
+  const t = admin.totp; if (!t || !t.secret) return false;
+  const step = totpStep(t.secret, code, t.lastStep);
+  if (step) { t.lastStep = step; return true; }
+  const i = (t.backup || []).indexOf(codeHash(code));
+  if (i < 0) return false;
+  t.backup.splice(i, 1); return true;
+}
+
 /** Ids are written into onclick="fn(<id>)" by the page → refuse any that could leave it. */
 function hasUnsafeId(list) {
   return Array.isArray(list) && list.some(x => x && x.id != null && (typeof x.id === 'object' || /[\s<>"'`()&;\\]/.test(String(x.id))));
@@ -598,7 +675,9 @@ function authMiddleware(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     // בדיקת trial בכל request — חוסם גם token קיים
     const users = loadUsers();
-    const user  = users.find(u => u.id === decoded.userId);
+    const user  = users.find(u => decoded.userId ? u.id === decoded.userId : u.tenantId === decoded.tenantId);
+    // v2.14.120 — a deleted customer, or a token from before the last password change, is out at once.
+    if (!user || (user.tokenVersion || 0) !== (decoded.tv || 0)) return res.status(401).json({ error: 'פג תוקף החיבור – התחבר מחדש' });
     // v2.14.115 — כניסת מנהל-על (decoded.imp) לא נחסמת ע"י ניסיון שפג / השעיה:
     // המנהל צריך לראות גם בניין חסום. לקוח רגיל — בדיוק כמו קודם.
     if (!decoded.imp) {
@@ -608,8 +687,6 @@ function authMiddleware(req, res, next) {
       if (user && user.suspended) {
         return res.status(403).json({ error: 'החשבון מושהה – צור קשר עם התמיכה', suspended: true });
       }
-    } else if (!user) {
-      return res.status(401).json({ error: 'המשתמש לא נמצא' });
     }
     req.user = decoded;
     next();
@@ -1835,6 +1912,35 @@ async function sendEmailResend(to, subject, body) {
   return data;
 }
 
+// ── v2.14.120 — mail a BUILDING sends goes only to its own list, with a daily cap ──
+// (It leaves from VaadPro's address: an open form here = spam and phishing in our name.)
+// Cap: 300 a day, twice the members in a building of 150+, 50 during a trial. External
+// maintenance contacts (technicians saved on a task) stay possible, up to 20 a day.
+const mailCount = new Map();   // tenantId → { day, n, ext }
+function buildingMails(d, user) {
+  const s = new Set(), add = v => { const m = typeof v === 'string' ? v.trim().toLowerCase() : ''; if (m && !/[\s,;<>]/.test(m)) s.add(m); };
+  ((d && d.tenants) || []).forEach(t => { if (!t) return; add(t.email); add(t.owner && t.owner.email); add(t.tenant && t.tenant.email); });
+  add(user && user.email); return s;
+}
+function mailCap(d, user) { return user && user.plan === 'trial' ? 50 : Math.max(300, 2 * ((d && d.tenants) || []).length); }
+/** Checks + counts one mail. @returns {string} '' = allowed, else the reason (Hebrew) */
+function takeMail(tenantId, to, external) {
+  const d = loadTenantData(tenantId), user = loadUsers().find(u => u.tenantId === tenantId);
+  const inList = typeof to === 'string' && buildingMails(d, user).has(to.trim().toLowerCase());
+  if (!inList && !(external && validEmail(to))) return 'אפשר לשלוח מייל רק לכתובת שמופיעה ברשימת הבניין';
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  let c = mailCount.get(tenantId); if (!c || c.day !== day) { c = { day, n: 0, ext: 0 }; mailCount.set(tenantId, c); }
+  const cap = mailCap(d, user);
+  if (c.n >= cap) return 'הגעתם למכסת המיילים היומית (' + cap + '). אפשר להמשיך מחר';
+  if (!inList && c.ext >= 20) return 'הגעתם למכסה היומית של 20 מיילים לאנשי קשר חיצוניים';
+  c.n++; if (!inList) c.ext++;
+  return '';
+}
+async function sendBuildingMail(tenantId, to, subject, html, external) {
+  const no = takeMail(tenantId, to, external); if (no) throw new Error(no);
+  return sendEmailResend(to.trim(), subject, html);
+}
+
 /**
  * Welcome email sent once on successful registration.
  * Fire-and-forget — a failure must never fail the signup request itself.
@@ -1946,6 +2052,7 @@ app.post('/api/auth/register', async (req, res) => {
   const fullName = cleanLine(req.body.fullName, 100), phone = cleanLine(req.body.phone, 30), placeId = cleanLine(req.body.placeId, 300);
   // v2.14.83 — כתובת ושם בניין אופציונליים (טקסט חופשי). חובה: מייל + סיסמה.
   if (!email || !password) return res.json({ ok: false, error: 'יש למלא מייל וסיסמה' });
+  const regWait = rlTake('reg:' + clientIp(req), 20, HOUR); if (regWait) return rlDeny(res, regWait);   // v2.14.120
   if (!validEmail(email)) return res.json({ ok: false, error: 'כתובת המייל לא תקינה' });
   if (password.length < 6) return res.json({ ok: false, error: 'סיסמה חייבת להכיל לפחות 6 תווים' });
 
@@ -1979,12 +2086,12 @@ app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) return res.json({ ok: false, error: 'יש למלא אימייל וסיסמה' });
 
+  const guard = loginGuard(req, 'login', email); if (guard.wait) return rlDeny(res, guard.wait);   // v2.14.120
   const users = loadUsers();
   const user  = users.find(u => u.email === email.toLowerCase());
-  if (!user) return res.json({ ok: false, error: 'אימייל או סיסמה שגויים' });
-
-  const ok = await bcrypt.compare(password, user.passHash);
-  if (!ok) return res.json({ ok: false, error: 'אימייל או סיסמה שגויים' });
+  const ok = await bcrypt.compare(password, user ? user.passHash : DUMMY_HASH);
+  if (!user || !ok) return res.json({ ok: false, error: 'אימייל או סיסמה שגויים' });
+  guard.ok(true);
 
   // בדוק תוקף מנוי
   const now = new Date();
@@ -1992,7 +2099,7 @@ app.post('/api/auth/login', async (req, res) => {
     return res.json({ ok: false, error: 'תקופת הניסיון הסתיימה – צור קשר לחידוש המנוי', expired: true });
   }
 
-  const token = jwt.sign({ userId: user.id, tenantId: user.tenantId, email: user.email, buildingName: user.buildingName, fullName: user.fullName||'' }, JWT_SECRET, { expiresIn: '30d' });
+  const token = jwt.sign({ userId: user.id, tenantId: user.tenantId, email: user.email, buildingName: user.buildingName, fullName: user.fullName||'', tv: user.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '30d' });
   res.json({ ok: true, token, buildingName: user.buildingName, plan: user.plan, trialEnd: user.trialEnd });
 });
 
@@ -5111,7 +5218,7 @@ app.post('/api/excess-debt/send', authMiddleware, async (req, res) => {
       await sendWaMsg(req.user.tenantId, tenant.phone, msg);
     } else if (channel === 'email') {
       if (!tenant.email) return res.json({ ok: false, error: 'לדייר אין כתובת מייל' });
-      await sendEmailResend(tenant.email, 'הודעה על חוב פתוח — ועד הבית', msg.replace(/\n/g, '<br>'));
+      await sendBuildingMail(req.user.tenantId, tenant.email, 'הודעה על חוב פתוח — ועד הבית', escHtmlSrv(msg).replace(/\n/g, '<br>'));
     } else if (channel !== 'letter') {
       return res.json({ ok: false, error: 'ערוץ לא מוכר' });
     }
@@ -5783,65 +5890,137 @@ function loadAdmins() {
 // Persist admin users (full replace).
 function saveAdmins(admins) { fs.writeFileSync(ADMIN_USERS_FILE, JSON.stringify(admins, null, 2)); }
 
-// חסום צופים מפעולות כתיבה
-function viewerBlockMiddleware(req, res, next) {
-  const token = (req.headers['x-admin-token'] || '').replace('Bearer ', '');
-  try {
-    const decoded = jwt.verify(token, ADMIN_JWT_SECRET);
-    if (decoded.role === 'viewer') return res.status(403).json({ ok: false, error: 'אין הרשאה — צופה בלבד' });
-    next();
-  } catch(e) { next(); }
-}
+// v2.14.120 — recovery: lost phone AND backup codes → set ADMIN_2FA_RESET=<admin e-mail> in
+// Railway, deploy, sign in with the password only, then DELETE the variable.
+(() => {
+  const who = String(process.env.ADMIN_2FA_RESET || '').toLowerCase().trim(); if (!who) return;
+  const admins = loadAdmins(), a = admins.find(x => (x.email || '').toLowerCase() === who);
+  if (a && a.totp) { delete a.totp; a.tokenVersion = (a.tokenVersion || 0) + 1; saveAdmins(admins); }
+  console.warn('[2fa] ADMIN_2FA_RESET is set — two-step sign-in ' + (a ? 'removed for ' + who : 'NOT changed: no such admin') + '. Delete the variable now.');
+})();
 
 /**
- * Express middleware — require a valid admin JWT. Populates `req.admin`.
- * Allows both 'admin' and 'super' roles; pair with viewerBlockMiddleware to
- * additionally block read-only viewers from write routes.
+ * v2.14.120 — the ONE place an admin token is checked. The account must still exist, the
+ * token must be from after the last password / 2FA change, and the ROLE comes from the
+ * stored account (not from the token). A viewer may only read.
+ * @returns {{admin?:object, status?:number, error?:string}}
  */
+function checkAdmin(req) {
+  const token = String(req.headers['x-admin-token'] || '').replace('Bearer ', '');
+  if (!token) return { status: 401, error: 'לא מחובר' };
+  let dec; try { dec = jwt.verify(token, ADMIN_JWT_SECRET); } catch (e) { return { status: 401, error: 'פג תוקף החיבור' }; }
+  if (!dec.isAdmin) return { status: 403, error: 'אסור' };
+  const a = loadAdmins().find(x => x.email === dec.email);
+  if (!a || (a.tokenVersion || 0) !== (dec.tv || 0)) return { status: 401, error: 'פג תוקף החיבור' };
+  const role = a.role || 'admin';
+  const reads = req.method === 'GET' || req.method === 'HEAD';
+  if (role === 'viewer' && !reads && !/^\/api\/admin\/2fa\//i.test(req.path)) return { status: 403, error: 'אין הרשאה — צופה בלבד' };
+  return { admin: { id: a.id, email: a.email, isAdmin: true, role, name: a.name || '' } };
+}
+function adminToken(a) {
+  return jwt.sign({ email: a.email, isAdmin: true, role: a.role || 'admin', name: a.name || '', tv: a.tokenVersion || 0 }, ADMIN_JWT_SECRET, { expiresIn: '7d' });
+}
+// Kept on the routes that name it; checkAdmin already blocks a viewer on EVERY write.
+function viewerBlockMiddleware(req, res, next) {
+  if (req.adminUser && req.adminUser.role === 'viewer') return res.status(403).json({ ok: false, error: 'אין הרשאה — צופה בלבד' });
+  next();
+}
+
+/** Express middleware — require a valid admin (any role; a viewer only reads). Sets `req.adminUser`. */
 function adminAuthMiddleware(req, res, next) {
-  const token = (req.headers['x-admin-token'] || '').replace('Bearer ', '');
-  if (!token) return res.status(401).json({ error: 'לא מחובר' });
-  try {
-    const decoded = jwt.verify(token, ADMIN_JWT_SECRET);
-    if (!decoded.isAdmin) return res.status(403).json({ error: 'אסור' });
-    req.adminUser = decoded;
-    next();
-  } catch(e) {
-    res.status(401).json({ error: 'פג תוקף החיבור' });
-  }
+  const c = checkAdmin(req);
+  if (!c.admin) return res.status(c.status).json({ ok: false, error: c.error });
+  req.adminUser = c.admin; next();
 }
 
 // Super Admin בלבד
 function superAdminMiddleware(req, res, next) {
-  const token = (req.headers['x-admin-token'] || '').replace('Bearer ', '');
-  if (!token) return res.status(401).json({ error: 'לא מחובר' });
-  try {
-    const decoded = jwt.verify(token, ADMIN_JWT_SECRET);
-    if (!decoded.isAdmin) return res.status(403).json({ error: 'אסור' });
-    if (decoded.role !== 'super') return res.status(403).json({ error: 'נדרשות הרשאות Super Admin' });
-    req.adminUser = decoded;
-    next();
-  } catch(e) {
-    res.status(401).json({ error: 'פג תוקף החיבור' });
-  }
+  const c = checkAdmin(req);
+  if (!c.admin) return res.status(c.status).json({ ok: false, error: c.error });
+  if (c.admin.role !== 'super') return res.status(403).json({ ok: false, error: 'נדרשות הרשאות Super Admin' });
+  req.adminUser = c.admin; next();
 }
 
 // ── Admin Login ──────────────────────────────────────────────────
+// v2.14.120 — with two-step on: right password and no code → {needCode:true}; the page asks
+// for the code and sends everything again. A wrong code counts as a failed sign-in.
 app.post('/api/admin/login', async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) return res.json({ ok: false, error: 'יש למלא אימייל וסיסמה' });
-  const admins = loadAdmins();
-  const admin = admins.find(a => a.email === email.toLowerCase());
+  const guard = loginGuard(req, 'admin', email); if (guard.wait) return rlDeny(res, guard.wait);
+  const found = loadAdmins().find(a => a.email === email.toLowerCase());
+  const ok = await bcrypt.compare(password, found ? found.passHash : DUMMY_HASH);
+  if (!found || !ok) return res.json({ ok: false, error: 'אימייל או סיסמה שגויים' });
+  const admins = loadAdmins(), admin = admins.find(a => a.email === found.email);   // fresh copy after the await
   if (!admin) return res.json({ ok: false, error: 'אימייל או סיסמה שגויים' });
-  const ok = await bcrypt.compare(password, admin.passHash);
-  if (!ok) return res.json({ ok: false, error: 'אימייל או סיסמה שגויים' });
-  const token = jwt.sign({ email: admin.email, isAdmin: true, role: admin.role || 'admin', name: admin.name || '' }, ADMIN_JWT_SECRET, { expiresIn: '7d' });
-  res.json({ ok: true, token, email: admin.email, role: admin.role || 'admin', name: admin.name || '' });
+  if (admin.totp && admin.totp.on) {
+    const code = String(req.body.code || '').slice(0, 20);
+    if (!code) { guard.ok(false); return res.json({ ok: false, needCode: true }); }
+    const wait = rlTake('admin:code:' + admin.email, 10, MIN15); if (wait) return rlDeny(res, wait);
+    if (!use2faCode(admin, code)) return res.json({ ok: false, needCode: true, error: 'קוד שגוי או שכבר נוצל' });
+    rlHits.delete('admin:code:' + admin.email);
+    saveAdmins(admins);
+  }
+  guard.ok(true);
+  res.json({ ok: true, token: adminToken(admin), email: admin.email, role: admin.role || 'admin', name: admin.name || '', twofa: !!(admin.totp && admin.totp.on) });
+});
+
+// ── v2.14.120 — two-step sign-in, each admin for himself ─────────
+app.get('/api/admin/2fa/status', adminAuthMiddleware, (req, res) => {
+  const t = (loadAdmins().find(a => a.email === req.adminUser.email) || {}).totp;
+  res.json({ ok: true, on: !!(t && t.on), backupLeft: t && t.on ? (t.backup || []).length : 0 });
+});
+/** Password again before any change: a borrowed open screen is not enough. */
+async function adminPasswordOk(req, res) {
+  const guard = loginGuard(req, 'admin', req.adminUser.email); if (guard.wait) { rlDeny(res, guard.wait); return false; }
+  const a = loadAdmins().find(x => x.email === req.adminUser.email);
+  if (!a || !await bcrypt.compare(String(req.body.password || ''), a.passHash)) { res.json({ ok: false, error: 'סיסמה שגויה' }); return false; }
+  guard.ok(true); return true;
+}
+app.post('/api/admin/2fa/setup', adminAuthMiddleware, async (req, res) => {
+  if (!await adminPasswordOk(req, res)) return;
+  const secret = b32Encode(crypto2fa.randomBytes(20));
+  const qr = await require('qrcode').toDataURL('otpauth://totp/' + encodeURIComponent('VaadPro:' + req.adminUser.email) + '?secret=' + secret + '&issuer=VaadPro', { margin: 1, width: 220 });
+  const admins = loadAdmins(), a = admins.find(x => x.email === req.adminUser.email);
+  if (a.totp && a.totp.on) return res.json({ ok: false, error: 'האימות כבר פעיל' });
+  a.totp = { on: false, secret };   // not asked at sign-in until a code proves the phone has it
+  saveAdmins(admins);
+  res.json({ ok: true, qr, secret });
+});
+app.post('/api/admin/2fa/enable', adminAuthMiddleware, (req, res) => {
+  const wait = rlTake('admin:code:' + req.adminUser.email, 10, MIN15); if (wait) return rlDeny(res, wait);
+  const admins = loadAdmins(), a = admins.find(x => x.email === req.adminUser.email), t = a.totp;
+  if (!t || !t.secret || t.on) return res.json({ ok: false, error: 'התחילו את ההפעלה מחדש' });
+  const step = totpStep(t.secret, req.body.code, 0);
+  if (!step) return res.json({ ok: false, error: 'קוד שגוי — ודאו שהשעה בטלפון מתעדכנת אוטומטית' });
+  const codes = newBackupCodes();
+  a.totp = { on: true, secret: t.secret, lastStep: step, backup: codes.map(codeHash), at: new Date().toISOString() };
+  a.tokenVersion = (a.tokenVersion || 0) + 1;   // other open sessions must sign in with a code
+  saveAdmins(admins); rlHits.delete('admin:code:' + a.email);
+  console.log('[2fa] enabled for ' + a.email);
+  res.json({ ok: true, codes, token: adminToken(a) });
+});
+app.post('/api/admin/2fa/disable', adminAuthMiddleware, async (req, res) => {
+  if (!await adminPasswordOk(req, res)) return;
+  const wait = rlTake('admin:code:' + req.adminUser.email, 10, MIN15); if (wait) return rlDeny(res, wait);
+  const admins = loadAdmins(), a = admins.find(x => x.email === req.adminUser.email);
+  if (!a.totp || !a.totp.on) return res.json({ ok: false, error: 'האימות לא פעיל' });
+  if (!use2faCode(a, String(req.body.code || '').slice(0, 20))) return res.json({ ok: false, error: 'קוד שגוי או שכבר נוצל' });
+  delete a.totp; a.tokenVersion = (a.tokenVersion || 0) + 1; saveAdmins(admins);
+  console.log('[2fa] disabled for ' + a.email);
+  res.json({ ok: true, token: adminToken(a) });
+});
+// Another admin lost his phone (Super Admin only; not for yourself).
+app.post('/api/admin/admins/:id/2fa-reset', superAdminMiddleware, (req, res) => {
+  const admins = loadAdmins(), a = admins.find(x => x.id === req.params.id);
+  if (!a || a.email === req.adminUser.email) return res.json({ ok: false, error: 'לא נמצא' });
+  delete a.totp; a.tokenVersion = (a.tokenVersion || 0) + 1; saveAdmins(admins);
+  res.json({ ok: true });
 });
 
 // ── Admin: ניהול משתמשי Admin ──────────────────────────────────
 app.get('/api/admin/admins', superAdminMiddleware, (req, res) => {
-  const admins = loadAdmins().map(a => ({ id: a.id, email: a.email, name: a.name, role: a.role }));
+  const admins = loadAdmins().map(a => ({ id: a.id, email: a.email, name: a.name, role: a.role, twofa: !!(a.totp && a.totp.on) }));
   res.json({ admins });
 });
 
@@ -5849,6 +6028,8 @@ app.get('/api/admin/admins', superAdminMiddleware, (req, res) => {
 app.post('/api/admin/admins', superAdminMiddleware, async (req, res) => {
   const { email, password, name, role } = req.body;
   if (!email || !password || !name) return res.json({ ok: false, error: 'חסרים שדות חובה' });
+  if (!validEmail(email)) return res.json({ ok: false, error: 'כתובת המייל לא תקינה' });
+  if (password.length < 10) return res.json({ ok: false, error: 'סיסמת אדמין: לפחות 10 תווים' });   // v2.14.120
   if (!['admin', 'super', 'viewer'].includes(role)) return res.json({ ok: false, error: 'תפקיד לא תקין' });
   const admins = loadAdmins();
   if (admins.find(a => a.email === email.toLowerCase())) return res.json({ ok: false, error: 'אימייל כבר קיים' });
@@ -5872,13 +6053,16 @@ app.delete('/api/admin/admins/:id', superAdminMiddleware, (req, res) => {
 // Reset another admin's password (Super Admin only).
 app.post('/api/admin/admins/:id/password', superAdminMiddleware, async (req, res) => {
   const { password } = req.body;
-  if (!password || password.length < 6) return res.json({ ok: false, error: 'סיסמה קצרה מדי' });
+  if (!password || password.length < 10) return res.json({ ok: false, error: 'סיסמת אדמין: לפחות 10 תווים' });
+  const passHash = await bcrypt.hash(password, 10);
   const admins = loadAdmins();
   const idx = admins.findIndex(a => a.id === req.params.id);
   if (idx < 0) return res.json({ ok: false, error: 'לא נמצא' });
-  admins[idx].passHash = await bcrypt.hash(password, 10);
+  admins[idx].passHash = passHash;
+  admins[idx].tokenVersion = (admins[idx].tokenVersion || 0) + 1;   // v2.14.120 — signs out his open sessions
   saveAdmins(admins);
-  res.json({ ok: true });
+  // my own password: a new token for THIS screen, every other one is out
+  res.json(Object.assign({ ok: true }, admins[idx].email === req.adminUser.email ? { token: adminToken(admins[idx]) } : {}));
 });
 
 // ── Admin: רשימת לקוחות ─────────────────────────────────────────
@@ -6042,6 +6226,8 @@ app.post('/api/admin/msglog/clean', adminAuthMiddleware, (req, res) => {
 app.post('/api/send-email-tenant', authMiddleware, async (req, res) => {
   const { to, subject, body, attachment } = req.body;
   if (!to || !subject || !body) return res.json({ ok: false, error: 'חסרים פרטים' });
+  if (typeof subject !== 'string' || typeof body !== 'string') return res.json({ ok: false, error: 'פרטים לא תקינים' });
+  const noMail = takeMail(req.user.tenantId, to, false); if (noMail) return res.json({ ok: false, error: noMail });   // v2.14.120
   try {
     const fromAddr = SMTP_FROM || 'VaadPro <onboarding@resend.dev>';
     const adminEmail = process.env.ADMIN_EMAIL || '';
@@ -6455,7 +6641,7 @@ app.post('/api/admin/impersonate', superAdminMiddleware, (req, res) => {
   const by = (req.adminUser && req.adminUser.email) || 'admin';
   const token = jwt.sign({
     userId: user.id, tenantId: user.tenantId, email: user.email,
-    buildingName: user.buildingName, fullName: user.fullName || '', imp: by
+    buildingName: user.buildingName, fullName: user.fullName || '', tv: user.tokenVersion || 0, imp: by
   }, JWT_SECRET, { expiresIn: IMPERSONATE_TTL });
   console.log(`[impersonate] ${by} → ${user.email} (${user.tenantId})`);
   try {
@@ -6487,6 +6673,7 @@ app.post('/api/admin/edit-customer', superAdminMiddleware, async (req, res) => {
   if (address !== undefined) users[idx].address = address;
   if (password && password.length >= 6) {
     users[idx].passHash = await bcrypt.hash(password, 10);
+    users[idx].tokenVersion = (users[idx].tokenVersion || 0) + 1;   // v2.14.120
   }
   // billing info (SaaS-level payment tracking)
   if (billing !== undefined) {
@@ -7108,7 +7295,7 @@ app.post('/api/maintenance/:id/alert', authMiddleware, async (req, res) => {
     }
     if ((task.alertMethod || []).includes('email') && email) {
       try {
-        await sendEmailResend(email, `תזכורת תחזוקה: ${task.name}`, msg.replace(/\n/g, '<br>'));
+        await sendBuildingMail(req.user.tenantId, email, `תזכורת תחזוקה: ${task.name}`, escHtmlSrv(msg).replace(/\n/g, '<br>'), true);
         sentEmail++;
       } catch(e) { errors.push(`Email ${name}: ${e.message}`); }
     }
@@ -7909,7 +8096,7 @@ async function runMaintenanceCron() {
               try { await sendWaMsg(user.tenantId, phone, msg); alertsSent++; } catch(e) {}
             }
             if ((task.alertMethod || []).includes('email') && email) {
-              try { await sendEmailResend(email, `תזכורת תחזוקה: ${task.name}`, msg.replace(/\n/g, '<br>')); alertsSent++; } catch(e) {}
+              try { await sendBuildingMail(user.tenantId, email, `תזכורת תחזוקה: ${task.name}`, escHtmlSrv(msg).replace(/\n/g, '<br>'), true); alertsSent++; } catch(e) {}
             }
           }
           task.lastAlertSent = new Date().toISOString();
@@ -7959,7 +8146,7 @@ async function runMeetingReminderCron() {
         for (const tenant of unconfirmed) {
           try {
             if (tenant.phone) await sendWaMsg(user.tenantId, tenant.phone, msg);
-            else if (tenant.email) await sendEmailResend(tenant.email, `תזכורת אישור אסיפת דיירים — ${mtg.date}`, msg.replace(/\n/g,'<br>'));
+            else if (tenant.email) await sendBuildingMail(user.tenantId, tenant.email, `תזכורת אישור אסיפת דיירים — ${mtg.date}`, escHtmlSrv(msg).replace(/\n/g,'<br>'));
             remindersSent++;
           } catch(e) {}
         }
@@ -8182,6 +8369,8 @@ const resetTokens = {}; // token → { email, expires }
 app.post('/api/auth/forgot', async (req, res) => {
   const { email } = req.body;
   if (!email) return res.json({ ok: false, error: 'יש להזין אימייל' });
+  const fWait = rlTake('forgot:ip:' + clientIp(req), 30, HOUR); if (fWait) return rlDeny(res, fWait);   // v2.14.120
+  if (rlTake('forgot:' + email.toLowerCase(), 4, HOUR)) return res.json({ ok: true });   // same answer, no more mails
   const users = loadUsers();
   const user = users.find(u => u.email === email.toLowerCase());
   // Always return ok to prevent email enumeration
@@ -8220,7 +8409,8 @@ app.post('/api/auth/reset', async (req, res) => {
   if (!token || !password) return res.json({ ok: false, error: 'פרמטרים חסרים' });
   if (password.length < 6) return res.json({ ok: false, error: 'סיסמה חייבת להכיל לפחות 6 תווים' });
 
-  const entry = resetTokens[token];
+  const rWait = rlTake('reset:' + clientIp(req), 60, HOUR); if (rWait) return rlDeny(res, rWait);   // v2.14.120
+  const entry = Object.prototype.hasOwnProperty.call(resetTokens, token) ? resetTokens[token] : null;
   if (!entry) return res.json({ ok: false, error: 'הלינק אינו תקין' });
   if (Date.now() > entry.expires) {
     delete resetTokens[token];
@@ -8232,6 +8422,7 @@ app.post('/api/auth/reset', async (req, res) => {
   if (!user) return res.json({ ok: false, error: 'משתמש לא נמצא' });
 
   user.passHash = await bcrypt.hash(password, 10);
+  user.tokenVersion = (user.tokenVersion || 0) + 1;   // v2.14.120 — signs out every open session
   saveUsers(users);
   delete resetTokens[token];
   console.log(`[Reset] password reset for ${entry.email}`);
@@ -8286,6 +8477,7 @@ app.post('/api/admin/reset-password', superAdminMiddleware, async (req, res) => 
   const user  = users.find(u => u.email === email.toLowerCase());
   if (!user) return res.json({ ok: false, error: 'משתמש לא נמצא' });
   user.passHash = await bcrypt.hash(newPassword, 10);
+  user.tokenVersion = (user.tokenVersion || 0) + 1;   // v2.14.120
   saveUsers(users);
   res.json({ ok: true });
 });
@@ -9075,9 +9267,7 @@ app.get('/api/meetings/:id/confirmations', authMiddleware, (req, res) => {
 
 // Read-only diagnostic dump of what the portal computes for one token. No writes.
 app.get('/api/portal/debug/:token', (req, res) => {
-  const adminToken = (req.headers['x-admin-token'] || '').replace('Bearer ', '');
-  let isAdmin = false;
-  try { jwt.verify(adminToken, ADMIN_JWT_SECRET); isAdmin = true; } catch(e) {}
+  const isAdmin = !!checkAdmin(req).admin;
   const tokens = loadPortalTokens();
   const entry = tokens[req.params.token];
   if (!entry) return res.json({ found: false, total: Object.keys(tokens).length });
@@ -9099,6 +9289,7 @@ app.post('/api/portal/ticket', (req, res) => {
   const description = cleanText(req.body.description, 2000), floor = cleanLine(req.body.floor, 20), entrance = cleanLine(req.body.entrance, 20);
   const location = req.body.location === 'דירה' ? 'דירה' : 'כללי', priority = req.body.priority === 'דחוף' ? 'דחוף' : 'רגיל';
   if (!token || !category || !description) return res.json({ ok: false, error: 'חסרים פרטים' });
+  if (rlTake('ticket:' + String(token).slice(0, 40), 15, 24 * HOUR)) return res.json({ ok: false, error: 'נפתחו היום הרבה תקלות מהקישור הזה — פנו לוועד או נסו מחר' });   // v2.14.120
   if (!TICKET_CATEGORIES.includes(category)) return res.json({ ok: false, error: 'קטגוריה לא תקינה' });
   const tokens = loadPortalTokens();
   const entry  = tokens[token];
@@ -9784,10 +9975,10 @@ app.post('/api/meetings/:id/send-summary', authMiddleware, async (req, res) => {
         results.whatsapp++;
       }
       if ((channel === 'email' || channel === 'both') && tenant.email) {
-        await sendEmailResend(
-          tenant.email,
+        await sendBuildingMail(
+          req.user.tenantId, tenant.email,
           `סיכום אסיפת דיירים — ${mtg.date}`,
-          summary.replace(/\n/g, '<br>').replace(portalLink, `<a href="${portalLink}">${portalLink}</a>`)
+          escHtmlSrv(summary).replace(/\n/g, '<br>').replace(portalLink, `<a href="${portalLink}">${portalLink}</a>`)
         );
         results.email++;
       }
@@ -13918,25 +14109,25 @@ scheduleDailyCronWithAccounts();
 
 // ── POST /api/ai-improve ─────────────────────────────────────────
 // Anthropic Claude proxy — ANTHROPIC_API_KEY stays server-side only
+// v2.14.120 — the PROMPT is built here. The page used to send it, so any account could run
+// any request on our key. Now: only "improve this message", capped in length and per day.
+const AI_KINDS = {
+  settings: { sys: 'אתה עוזר למנהלי ועד בית לשפר הודעות WhatsApp בעברית. כללים: כתוב בעברית טבעית ומכובדת. שמור על כל הפלייסהולדרים בפורמט {משתנה} בדיוק. הפלייסהולדרים: {שם} {חודש} {סכום} {שורת_חוב_קודם} {חוב_קודם} {שורת_זכות} {יתרת_זכות} {סה"כ} {סה"כ_כולל} {חשבונות} {יתרה} {לינק_פורטל}', ask: 'תעשה יותר ידידותית ומזמינה לתשלום' },
+  bulletin: { sys: 'אתה עוזר למנהלי ועד בית לשפר הודעות WhatsApp בעברית. כללים: כתוב בעברית טבעית ומכובדת. שמור על כל הפלייסהולדרים בפורמט {משתנה}. הפלייסהולדרים: {שם} {תאריך}', ask: 'תעשה יותר ידידותית ומזמינה' },
+  admin:    { sys: 'אתה עוזר לנציגי VaadPro לשפר הודעות WhatsApp ומייל בעברית. כתוב בעברית טבעית ומקצועית. שמור על כל הפלייסהולדרים בפורמט {משתנה} בדיוק', ask: 'תעשה יותר מקצועית וברורה' }
+};
 app.post('/api/ai-improve', (req, res, next) => {
-  // Accept regular user token (Authorization: Bearer ...) OR admin token (x-admin-token)
-  const userToken = (req.headers['authorization'] || '').replace('Bearer ', '').trim();
-  const adminToken = (req.headers['x-admin-token'] || '').replace('Bearer ', '').trim();
-  if (userToken) {
-    try { jwt.verify(userToken, JWT_SECRET); return next(); } catch(e) {}
-  }
-  if (adminToken) {
-    try {
-      const decoded = jwt.verify(adminToken, ADMIN_JWT_SECRET);
-      if (decoded.isAdmin) return next();
-    } catch(e) {}
-  }
-  return res.status(401).json({ ok: false, error: 'unauthorized' });
+  if (!req.headers['x-admin-token']) return authMiddleware(req, res, next);
+  adminAuthMiddleware(req, res, next);
 }, async (req, res) => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return res.json({ ok: false, error: 'ANTHROPIC_API_KEY not configured on server' });
-  const { system, user } = req.body;
-  if (!user) return res.json({ ok: false, error: 'missing user message' });
+  const text = cleanText(req.body.text, 4000), instruction = cleanLine(req.body.instruction, 300);
+  const kind = req.adminUser ? AI_KINDS.admin : (req.body.context === 'settings' ? AI_KINDS.settings : AI_KINDS.bulletin);
+  if (!text) return res.json({ ok: false, error: 'רעננו את הדף (Ctrl+Shift+R) ונסו שוב' });
+  if (rlTake('ai:' + (req.adminUser ? req.adminUser.email : req.user.tenantId), 40, 24 * HOUR)) return res.json({ ok: false, error: 'הגעתם ל-40 שיפורים ביום — אפשר להמשיך מחר' });
+  const system = kind.sys + '. עסוק רק בשיפור ההודעה. החזר רק את ההודעה המשופרת בלבד, ללא הסברים וללא מרכאות.';
+  const user = (instruction ? 'שפר לפי: "' + instruction + '"' : 'שפר את ההודעה — ' + kind.ask) + '\n\nהודעה:\n' + text;
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',

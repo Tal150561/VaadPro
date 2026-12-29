@@ -101,7 +101,7 @@ async function server() {
     for (const [url, body] of [['/api/auth/login', { email: {}, password: 'x' }], ['/api/auth/login', { email: 'a@b.co', password: ['x'] }], ['/api/auth/register', { email: 'n@t.test', password: 123456 }], ['/api/auth/forgot', { email: [] }], ['/api/auth/reset', { token: {}, password: 'x' }], ['/api/admin/login', { email: 5, password: 'x' }]])
       ok(url + ' ' + JSON.stringify(body) + ' → 400', (await call('POST', url, body)).s === 400);
     const bad = await call('POST', '/api/auth/login', '{bad'); ok('broken JSON → 400 JSON without a stack trace', bad.s === 400 && bad.b.ok === false && !JSON.stringify(bad.b).includes('server.js'), bad);
-    const thrown = await call('POST', '/api/send-email-tenant', { to: 'a@b.co', subject: 's', body: { x: 1 } }, H(A)); ok('an async route that throws → 500, not a crash', thrown.s === 500, thrown);
+    const thrown = await (async () => { const m = await call('POST', '/api/maintenance', { name: 'x', frequencyMonths: 1, alertTo: 5 }, H(A)); return call('POST', '/api/maintenance/' + m.b.task.id + '/alert', {}, H(A)); })(); ok('an async route that throws → 500, not a crash', thrown.s === 500, thrown);
     ok('still alive, login still works', (await call('POST', '/api/auth/login', { email: 'victim@t.test', password: 'secret1' })).b.ok === true && S.p.exitCode === null);
     section('4. portal text: closed lists + caps');
     const pt = (await call('POST', '/api/portal/token', { tenantId: '1' }, H(A))).b.token;
@@ -128,8 +128,100 @@ async function server() {
   } finally { C.stop(); }
 }
 
+// ── v2.14.120 ──────────────────────────────────────────────────
+async function round2() {
+  const crypto = require('crypto'), src = read('server.js');
+  const box = { require, Buffer, Math, String, Array, crypto2fa: crypto, console }; vm.createContext(box);
+  vm.runInContext("const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';\n" + ['b32Encode', 'b32Decode', 'totpAt', 'totpStep', 'mailCap'].map(n => fnSrc(src, n)).join(''), box);
+  section('120 · two-step codes (RFC 6238 vectors)');
+  const RFC = box.b32Encode(Buffer.from('12345678901234567890'));
+  ok('secret coding + the standard test times', RFC === 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' && [[59, '287082'], [1111111109, '081804'], [1234567890, '005924'], [20000000000, '353130']].every(([s, c]) => box.totpAt(RFC, Math.floor(s / 30)) === c));
+  ok('±30s accepted, 90s not, a used step refused', box.totpStep(RFC, '287082', 0, 80000) === 1 && box.totpStep(RFC, '287082', 0, 150000) === 0 && box.totpStep(RFC, '287082', 1, 59000) === 0);
+  ok('mail cap: 300 · large building ×2 · trial 50', box.mailCap({ tenants: [1] }, { plan: 'basic' }) === 300 && box.mailCap({ tenants: Array(200) }, { plan: 'premium' }) === 400 && box.mailCap({}, { plan: 'trial' }) === 50);
+  const otp = (secret, off) => box.totpAt(secret, Math.floor(Date.now() / 30000) + (off || 0));
+
+  const S = boot();
+  try {
+    await S.ready(); const { call } = S; const AT = t => ({ 'x-admin-token': t }), H = t => ({ Authorization: 'Bearer ' + t });
+    const ip = n => ({ 'x-real-ip': '10.0.0.' + n });
+    const login = (body, h) => call('POST', '/api/admin/login', Object.assign({ email: 'admin@t.test', password: 'adminpass' }, body), h);
+    const reg = async n => (await call('POST', '/api/auth/register', { email: n + '@t.test', password: 'secret1', buildingName: n })).b.token;
+    const A = await reg('vaad'), Z = await reg('gone');
+    section('120 · sessions end when they should');
+    let T = (await login()).b.token;
+    ok('customer signed in', (await call('GET', '/api/data', undefined, H(A))).s === 200);
+    await call('POST', '/api/admin/reset-password', { email: 'vaad@t.test', newPassword: 'secret2' }, AT(T));
+    ok('password change → the old session is out', (await call('GET', '/api/data', undefined, H(A))).s === 401);
+    const A2 = (await call('POST', '/api/auth/login', { email: 'vaad@t.test', password: 'secret2' })).b.token;
+    ok('new sign-in works', (await call('GET', '/api/data', undefined, H(A2))).s === 200);
+    const imp = (await call('POST', '/api/admin/impersonate', { email: 'vaad@t.test' }, AT(T))).b.token;
+    ok('↗️ admin entry works after a password change', (await call('GET', '/api/data', undefined, H(imp))).s === 200);
+    await call('POST', '/api/admin/delete-customer', { email: 'gone@t.test' }, AT(T));
+    ok('deleted customer → out, nothing written', (await call('POST', '/api/data', { tenants: [] }, H(Z))).s === 401);
+    section('120 · viewer reads only');
+    ok('short admin password → refused', (await call('POST', '/api/admin/admins', { email: 'v@t.test', name: 'v', role: 'viewer', password: 'short123' }, AT(T))).b.ok === false);
+    await call('POST', '/api/admin/admins', { email: 'v@t.test', name: 'v', role: 'viewer', password: 'viewer-pass-1' }, AT(T));
+    const V = (await login({ email: 'v@t.test', password: 'viewer-pass-1' })).b.token;
+    ok('reads', (await call('GET', '/api/admin/tenants', undefined, AT(V))).s === 200);
+    const writes = [...src.matchAll(/^app\.(post|patch|put|delete)\('(\/api\/admin\/[^']+)', (?:adminAuth|superAdmin)Middleware/gm)].filter(m => !m[2].includes('/2fa/'));
+    const got = []; for (const [, m, u] of writes) got.push((await call(m.toUpperCase(), u.replace(/:\w+/g, 'x'), {}, AT(V))).s);
+    ok('EVERY admin write route refuses a viewer (' + writes.length + ')', writes.length > 25 && got.every(s => s === 403), writes.map((w, i) => w[2] + ' ' + got[i]).filter((x, i) => got[i] !== 403));
+    ok('…also the AI helper', (await call('POST', '/api/ai-improve', { text: 'x' }, AT(V))).s !== 200 || (await call('POST', '/api/ai-improve', { text: 'x' }, AT(V))).b.ok === false);
+    const vid = (await call('GET', '/api/admin/admins', undefined, AT(T))).b.admins.find(a => a.role === 'viewer').id;
+    await call('DELETE', '/api/admin/admins/' + vid, undefined, AT(T));
+    ok('deleted admin → out at once', (await call('GET', '/api/admin/tenants', undefined, AT(V))).s === 401);
+    ok('the last Super Admin still cannot be removed', (await call('DELETE', '/api/admin/admins/super-1', undefined, AT(T))).b.ok === false);
+    section('120 · two-step sign-in, whole life');
+    ok('needs the password again', (await call('POST', '/api/admin/2fa/setup', { password: 'nope' }, AT(T))).b.ok === false);
+    const su = (await call('POST', '/api/admin/2fa/setup', { password: 'adminpass' }, AT(T))).b;
+    ok('setup: QR + secret; sign-in not affected before a code proves it', su.ok && /^data:image\/png/.test(su.qr) && (await login()).b.ok === true);
+    ok('wrong code → not enabled', (await call('POST', '/api/admin/2fa/enable', { code: '000000' }, AT(T))).b.ok === false);
+    const en = (await call('POST', '/api/admin/2fa/enable', { code: otp(su.secret) }, AT(T))).b;
+    ok('enabled: 10 codes; other sessions out, this one continues', en.ok && en.codes.length === 10 && (await call('GET', '/api/admin/tenants', undefined, AT(T))).s === 401 && (await call('GET', '/api/admin/tenants', undefined, AT(en.token))).s === 200);
+    T = en.token;
+    const n1 = (await login()).b; ok('password only → asks for a code, no token', n1.ok === false && n1.needCode === true && !n1.token);
+    ok('wrong password never reveals that a code is needed', !(await login({ password: 'x' })).b.needCode);
+    ok('the code used to enable cannot be used again', (await login({ code: otp(su.secret) })).b.ok === false);
+    const c1 = otp(su.secret, 1), in1 = (await login({ code: c1 })).b; ok('a new code signs in; the same code twice does not', in1.ok === true && (await login({ code: c1 })).b.ok === false);
+    ok('a backup code works once (any case, no dash)', (await login({ code: en.codes[0].toLowerCase().replace('-', '') })).b.ok === true && (await login({ code: en.codes[0] })).b.ok === false && (await call('GET', '/api/admin/2fa/status', undefined, AT(T))).b.backupLeft === 9);
+    const raw = fs.readFileSync(path.join(S.dir, '_admins.json'), 'utf8'); ok('backup codes are stored only as hashes', !en.codes.some(c => raw.includes(c) || raw.includes(c.replace('-', ''))));
+    ok('the list never carries the secret', !JSON.stringify((await call('GET', '/api/admin/admins', undefined, AT(T))).b).includes(su.secret));
+    const own = (await call('POST', '/api/admin/admins/super-1/password', { password: 'adminpass-long' }, AT(T))).b;
+    ok('own password change: this screen gets a new session, the old one is out', own.ok && (await call('GET', '/api/admin/tenants', undefined, AT(own.token))).s === 200 && (await call('GET', '/api/admin/tenants', undefined, AT(T))).s === 401);
+    const off = (await call('POST', '/api/admin/2fa/disable', { password: 'adminpass-long', code: en.codes[1] }, AT(own.token))).b;
+    ok('disable needs password + code; then password alone signs in', off.ok === true && (await login({ password: 'adminpass-long' })).b.ok === true);
+    T = off.token;
+    section('120 · guessing is limited');
+    let blocked = 0; for (let i = 0; i < 12; i++) if ((await call('POST', '/api/auth/login', { email: 'vaad@t.test', password: 'bad' + i }, ip(1))).s === 429) blocked++;
+    ok('8 wrong passwords, then 429', blocked === 4, blocked);
+    ok('the owner from another address is not locked out', (await call('POST', '/api/auth/login', { email: 'vaad@t.test', password: 'secret2' }, ip(2))).b.ok === true);
+    ok('another account from the same address is not blocked', (await call('POST', '/api/auth/login', { email: 'x@t.test', password: 'bad' }, ip(1))).s === 200);
+    let okN = 0; for (let i = 0; i < 30; i++) if ((await call('POST', '/api/auth/login', { email: 'vaad@t.test', password: 'secret2' }, ip(3))).b.ok) okN++;
+    ok('correct sign-ins never count', okN === 30, okN);
+    const par = await Promise.all(Array.from({ length: 30 }, (_, i) => call('POST', '/api/admin/login', { email: 'admin@t.test', password: 'p' + i }, ip(4))));
+    ok('30 guesses at the same moment → only 8 are checked', par.filter(r => r.s !== 429).length === 8);
+    let sp = 0; for (let i = 0; i < 25; i++) if ((await call('POST', '/api/auth/register', { email: 'r' + i + '@t.test', password: 'secret1' }, ip(5))).s === 429) sp++;
+    ok('registrations from one address: 20 an hour', sp === 5, sp);
+    section('120 · mail only to the building list');
+    await call('POST', '/api/data', { tenants: [{ id: 1, name: 'א', phone: '', email: 'Dana@mail.co.il' }] }, H(A2));
+    const mail = async (to, o) => (await call('POST', '/api/send-email-tenant', Object.assign({ to, subject: 's', body: 'b' }, o), H(A2))).b.error || '';
+    const NO = 'רק לכתובת שמופיעה ברשימת הבניין';
+    ok('a stranger / a list / a joined address → refused', (await mail('x@evil.co')).includes(NO) && (await mail(['dana@mail.co.il', 'x@evil.co'])).includes(NO) && (await mail('dana@mail.co.il,x@evil.co')).includes(NO));
+    ok('a member (any case) and the committee itself pass the check', !(await mail('dana@mail.co.il')).includes(NO) && !(await mail('vaad@t.test')).includes(NO));
+    const F = src.slice(src.indexOf('const mailCount'), src.indexOf('async function sendBuildingMail'));
+    const m = vm.runInNewContext('(() => {' + F + fnSrc(src, 'validEmail') + 'return takeMail;})()', { loadTenantData: () => ({ tenants: [{ email: 'a@b.co' }] }), loadUsers: () => [{ tenantId: 'T', plan: 'basic' }], Map, Set, Date, Math });
+    let sent = 0; while (!m('T', 'a@b.co', false) && sent < 1000) sent++; ok('300 a day, then a clear message', sent === 300 && m('T', 'a@b.co', false).includes('מכסת'), sent);
+    let ext = 0; while (!m('U', 'tech@x.co', true) && ext < 100) ext++; ok('saved outside technicians: 20 a day', ext === 20, ext);
+    const direct = [...src.matchAll(/sendEmailResend\(\s*([\w.]+)/g)].map(x => x[1]); ok('no building route sends mail around the check', !direct.some(x => /tenant|^email$/.test(x) && x !== 'email') && direct.filter(x => x === 'email').length === 2 /* welcome + forgot */, direct);
+    ok('guide explains the mail limit', ['id="vpg-mail-limit"', 'עד 300 ביום', 'עד 20 ביום'].every(x => read('public/vaadpro-guide.js').includes(x)));
+    section('120 · AI: the prompt is ours');
+    const ai = src.slice(src.indexOf("app.post('/api/ai-improve'")); ok('nothing from the request but text / instruction / context', !/req\.body\.(system|user)|\{ system, user \} = req\.body/.test(ai));
+    ok('no token → 401', (await call('POST', '/api/ai-improve', { text: 'x' })).s === 401);
+  } finally { S.stop(); }
+}
+
 (async () => {
-  try { pages(); await server(); } catch (e) { failed.push('crash: ' + e.message); console.error(e); }
+  try { pages(); await server(); await round2(); } catch (e) { failed.push('crash: ' + e.message); console.error(e); }
   console.log(failed.length ? `\n  ❌ security: ${failed.length} FAILED (${failed.join(' · ')})` : `\n  ✅ security: ${pass} passed`);
   process.exit(failed.length ? 1 : 0);
 })();

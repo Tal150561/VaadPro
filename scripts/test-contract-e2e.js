@@ -199,7 +199,8 @@ t.eq('no inline reminder chain left outside the two composers',
 // whole-line placeholder mid-substitution. Assert the .replace for the new
 // placeholder textually precedes the bare one in each of the 4 blocks.
 {
-  const blocks = server.match(/\{שורת_חוב_קודם\}[\s\S]{0,120}?\{חוב_קודם\}/g) || [];
+  // v2.14.120 — the AI prompt (AI_KINDS) also lists the placeholders; it is not a composer.
+  const blocks = server.replace(/const AI_KINDS = \{[\s\S]*?\n\};/, '').match(/\{שורת_חוב_קודם\}[\s\S]{0,120}?\{חוב_קודם\}/g) || [];
   t.eq('whole-line placeholder replaced before the bare one (composer + excess)', blocks.length, 2);
 }
 

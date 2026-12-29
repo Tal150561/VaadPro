@@ -420,6 +420,10 @@
       <label>סיסמה</label>
       <input type="password" id="adminPass" placeholder="••••••••" />
     </div>
+    <div class="field" id="adminCodeWrap" style="display:none">
+      <label>קוד מאפליקציית האימות (או קוד גיבוי)</label>
+      <input type="text" id="adminCode" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123456" style="direction:ltr;text-align:center;letter-spacing:3px" />
+    </div>
     <button class="btn-primary" onclick="adminLogin()">כניסה</button>
     <div id="loginError">אימייל או סיסמה שגויים</div>
   </div>
@@ -462,6 +466,7 @@
       <div id="adminRoleDisplay" style="font-size:11px;color:var(--text3);margin-bottom:6px;"></div>
       <button id="btnManageAdmins" style="display:none;width:100%;margin-bottom:6px;background:rgba(99,102,241,.15);color:#818cf8;border:1px solid rgba(99,102,241,.3);border-radius:6px;padding:6px;font-size:12px;cursor:pointer;" onclick="showPage('admins')">👤 ניהול משתמשי Admin</button>
       <button class="pin-btn" id="pinBtn" onclick="togglePin()">📌 קבע תפריט</button>
+      <button class="pin-btn" onclick="open2fa()">🔐 אימות דו-שלבי</button>
       <button class="logout-btn" onclick="logout()">התנתק</button>
     </div>
   </div>
@@ -743,8 +748,8 @@
           <button class="btn btn-green btn-sm" onclick="openAddAdminModal()">➕ הוסף Admin</button>
         </div>
         <table>
-          <thead><tr><th>שם</th><th>אימייל</th><th>תפקיד</th><th>פעולות</th></tr></thead>
-          <tbody id="adminUsersTable"><tr><td colspan="4" style="text-align:center;color:var(--text2);">טוען...</td></tr></tbody>
+          <thead><tr><th>שם</th><th>אימייל</th><th>תפקיד</th><th>אימות דו-שלבי</th><th>פעולות</th></tr></thead>
+          <tbody id="adminUsersTable"><tr><td colspan="5" style="text-align:center;color:var(--text2);">טוען...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -1153,12 +1158,29 @@ window.onload = () => {
   if (adminToken) {
     showApp();
   }
-  document.getElementById('adminPass').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
+  ['adminPass', 'adminCode'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); }));
+  if (!adminToken && adminStore.get('vaadpro_admin_expired')) {
+    adminStore.del('vaadpro_admin_expired');
+    const le = document.getElementById('loginError'); le.style.display = 'block'; le.textContent = 'החיבור הסתיים — היכנסו שוב';
+  }
 };
 
 // ════════════════════════════════════════════
 // AUTH
 // ════════════════════════════════════════════
+// v2.14.120 — a refused session goes back to the sign-in screen. Before: every list just
+// looked empty ("אין משתמשים").
+const _adminFetch = window.fetch.bind(window);
+window.fetch = async (url, opts) => {
+  const res = await _adminFetch(url, opts);
+  if (res.status === 401 && adminToken && /^\/api\//.test(String(url)) && !/\/api\/admin\/login$/.test(String(url))) {
+    adminToken = null; adminStore.del('vaadpro_admin_token'); adminStore.set('vaadpro_admin_expired', '1');
+    location.reload();
+  }
+  return res;
+};
+function setAdminToken(t) { if (t) { adminToken = t; adminStore.set('vaadpro_admin_token', t); } }
+
 async function adminLogin() {
   const email = document.getElementById('adminEmail').value.trim();
   const pass  = document.getElementById('adminPass').value;
@@ -1166,10 +1188,18 @@ async function adminLogin() {
   const res = await fetch('/api/admin/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: pass })
+    body: JSON.stringify({ email, password: pass, code: document.getElementById('adminCode').value.trim() })
   });
   const data = await res.json();
 
+  if (data.needCode) {
+    const first = document.getElementById('adminCodeWrap').style.display === 'none';
+    document.getElementById('adminCodeWrap').style.display = 'block';
+    document.getElementById('adminCode').value = ''; document.getElementById('adminCode').focus();
+    document.getElementById('loginError').style.display = first ? 'none' : 'block';
+    document.getElementById('loginError').textContent = data.error || 'הקלידו את הקוד';
+    return;
+  }
   if (data.ok) {
     adminToken = data.token;
     adminEmailGlobal = email;
@@ -1212,6 +1242,7 @@ function showApp() {
   }
   loadMsgLog();
   loadTrialAlerts();
+  load2fa();
   loadWaitingInstall();
   renderLeads();
   renderRecipients();
@@ -1833,7 +1864,7 @@ async function loadAdminUsers() {
     const tbody = document.getElementById('adminUsersTable');
     if (!tbody) return;
     if (!data.admins || !data.admins.length) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text2);">אין משתמשים</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text2);">אין משתמשים</td></tr>';
       return;
     }
     tbody.innerHTML = data.admins.map(a => {
@@ -1845,8 +1876,10 @@ async function loadAdminUsers() {
         '<td>' + esc(a.name||'') + (isSelf ? ' <span style="font-size:11px;color:var(--text3)">(אתה)</span>' : '') + '</td>' +
         '<td style="direction:ltr;text-align:right;">' + esc(a.email) + '</td>' +
         '<td>' + roleLabel + '</td>' +
+        '<td>' + (a.twofa ? '✅ פעיל' : '⚠️ כבוי') + '</td>' +
         '<td style="white-space:nowrap;">' +
           '<button class="btn btn-sm btn-secondary" onclick="resetAdminPassword(this.dataset.id, this.dataset.n)" data-id="' + esc(a.id) + '" data-n="' + esc(a.name||a.email) + '">🔑 סיסמה</button> ' +
+          (!isSelf && a.twofa ? '<button class="btn btn-sm btn-secondary" title="איבד טלפון: מבטל את האימות הדו-שלבי שלו, והוא יפעיל מחדש" ' + act('reset2faFor', [a.id, a.name||a.email]) + '>🔓 איפוס אימות</button> ' : '') +
           (!isSelf ? '<button class="btn btn-sm btn-danger-soft" onclick="deleteAdminUser(this.dataset.id, this.dataset.n)" data-id="' + esc(a.id) + '" data-n="' + esc(a.name||a.email) + '">🗑️</button>' : '') +
         '</td>' +
       '</tr>';
@@ -1854,35 +1887,84 @@ async function loadAdminUsers() {
   } catch(e) { console.error('loadAdminUsers:', e); }
 }
 
-function openAddAdminModal() {
-  const name = prompt('שם מלא:');
-  if (!name) return;
-  const email = prompt('אימייל:');
-  if (!email) return;
-  const password = prompt('סיסמה (לפחות 6 תווים):');
-  if (!password || password.length < 6) { toast('סיסמה קצרה מדי', 'err'); return; }
-  const roleInput = prompt('תפקיד:\n1 = Super Admin\n2 = Admin רגיל\n3 = צופה בלבד\n\nהכנס 1, 2 או 3:');
-  const role = roleInput === '1' ? 'super' : roleInput === '3' ? 'viewer' : 'admin';
-  fetch('/api/admin/admins', {
-    method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ email, password, name, role })
-  }).then(r => r.json()).then(d => {
-    if (d.ok) { toast('✅ Admin נוסף!', 'ok'); loadAdminUsers(); }
-    else toast(d.error || 'שגיאה', 'err');
-  });
+// v2.14.120 — one window for a new admin and for a password change: hidden typing + repeat.
+let adminUserId = null;   // null = a new user
+function openAdminUser(id, name) {
+  adminUserId = id;
+  document.getElementById('auTitle').textContent = id ? '🔑 סיסמה חדשה — ' + name : '➕ משתמש אדמין חדש';
+  document.getElementById('auNew').style.display = id ? 'none' : 'block';
+  ['auName', 'auEmail', 'auPass', 'auPass2'].forEach(f => { document.getElementById(f).value = ''; });
+  document.getElementById('auErr').textContent = '';
+  openModal('adminUserModal');
 }
-
-async function resetAdminPassword(id, name) {
-  const password = prompt('סיסמה חדשה עבור ' + name + ':');
-  if (!password || password.length < 6) { toast('סיסמה קצרה מדי', 'err'); return; }
-  const res = await fetch('/api/admin/admins/' + id + '/password', {
+function openAddAdminModal() { openAdminUser(null, ''); }
+function resetAdminPassword(id, name) { openAdminUser(id, name); }
+async function saveAdminUser() {
+  const v = f => document.getElementById(f).value;
+  const err = m => { document.getElementById('auErr').textContent = m; };
+  if (v('auPass').length < 10) return err('הסיסמה חייבת להכיל לפחות 10 תווים');
+  if (v('auPass') !== v('auPass2')) return err('הסיסמאות אינן תואמות');
+  if (!adminUserId && (!v('auName').trim() || !v('auEmail').trim())) return err('יש למלא שם ומייל');
+  const res = await fetch(adminUserId ? '/api/admin/admins/' + adminUserId + '/password' : '/api/admin/admins', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ password })
+    body: JSON.stringify(adminUserId ? { password: v('auPass') } : { name: v('auName').trim(), email: v('auEmail').trim(), role: v('auRole'), password: v('auPass') })
   });
   const d = await res.json();
-  if (d.ok) toast('✅ סיסמה עודכנה!', 'ok');
-  else toast(d.error || 'שגיאה', 'err');
+  if (!d.ok) return err(d.error || 'שגיאה');
+  setAdminToken(d.token);   // my own password: this screen stays signed in, all others are out
+  closeModal('adminUserModal');
+  toast(adminUserId ? '✅ סיסמה עודכנה. חיבורים אחרים של המשתמש נותקו' : '✅ המשתמש נוסף', 'ok');
+  loadAdminUsers();
 }
+async function reset2faFor(id, name) {
+  if (!confirm('לבטל את האימות הדו-שלבי של ' + name + '?\nעשו זאת רק אם וידאתם שזה הוא שמבקש.')) return;
+  const d = await (await fetch('/api/admin/admins/' + id + '/2fa-reset', { method: 'POST', headers: adminHeaders(), body: '{}' })).json();
+  toast(d.ok ? '✅ האימות אופס' : (d.error || 'שגיאה'), d.ok ? 'ok' : 'err'); loadAdminUsers();
+}
+
+// ── v2.14.120 — two-step sign-in (my own) ────────────────────────
+let twofa = { on: false, backupLeft: 0 };
+async function load2fa() {
+  try {
+    const d = await (await fetch('/api/admin/2fa/status', { headers: adminHeaders() })).json();
+    if (!d.ok) return; twofa = d;
+    let b = document.getElementById('twofaBanner');
+    if (!d.on && !b) {
+      b = document.createElement('div'); b.id = 'twofaBanner';
+      b.style.cssText = 'background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+      b.innerHTML = '<span style="flex:1">🔐 האימות הדו-שלבי כבוי. בלעדיו, מי שמשיג את הסיסמה נכנס לכל הבניינים.</span><button class="btn btn-sm btn-yellow" onclick="open2fa()">הפעלה (2 דקות)</button>';
+      document.querySelector('.main').prepend(b);
+    } else if (d.on && b) b.remove();
+  } catch (e) {}
+}
+const FIELD = (id, label, type, extra) => '<div class="field"><label>' + label + '</label><input type="' + type + '" id="' + id + '" ' + (extra || '') + ' /></div>';
+const CODE_ATTR = 'inputmode="numeric" autocomplete="one-time-code" maxlength="12" style="direction:ltr;text-align:center;letter-spacing:3px"';
+function show2fa(html) { document.getElementById('twofaBody').innerHTML = html + '<div id="twofaErr" style="color:var(--red);font-size:13px;min-height:18px;margin-top:6px"></div>'; }
+function open2fa() {
+  openModal('twofaModal');
+  show2fa(twofa.on
+    ? '<p style="font-size:14px;margin-bottom:12px">✅ פעיל. נשארו <b>' + (Number(twofa.backupLeft) || 0) + '</b> קודי גיבוי.</p><p style="font-size:13px;color:var(--text2);margin-bottom:12px">להחלפת טלפון או לקודי גיבוי חדשים: כבו כאן, והפעילו מחדש.</p>' +
+      FIELD('tfPass', 'הסיסמה שלך', 'password', 'autocomplete="current-password"') + FIELD('tfCode', 'קוד מהאפליקציה או קוד גיבוי', 'text', CODE_ATTR) + '<button class="btn btn-red" onclick="do2fa(\'disable\')">כיבוי האימות</button>'
+    : '<p style="font-size:14px;margin-bottom:12px"><b>שלב 1 מתוך 3.</b> התקינו בטלפון את Google Authenticator, והקלידו כאן את סיסמת האדמין.</p>' +
+      FIELD('tfPass', 'הסיסמה שלך', 'password', 'autocomplete="current-password"') + '<button class="btn btn-blue" onclick="do2fa(\'setup\')">המשך</button>');
+}
+async function do2fa(op) {
+  const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const d = await (await fetch('/api/admin/2fa/' + op, { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ password: val('tfPass'), code: val('tfCode').trim() }) })).json();
+  if (!d.ok) { document.getElementById('twofaErr').textContent = d.error || 'שגיאה'; return; }
+  setAdminToken(d.token);
+  if (op === 'setup') {
+    show2fa('<p style="font-size:14px;margin-bottom:10px"><b>שלב 2 מתוך 3.</b> באפליקציה: + ← סריקת קוד QR. אחר כך הקלידו את 6 הספרות שמופיעות שם.</p><div style="text-align:center;margin-bottom:8px"><img src="' + esc(d.qr) + '" alt="קוד QR לאפליקציית האימות" width="200" height="200" style="background:#fff;border-radius:8px"></div>' +
+      '<details style="font-size:12px;color:var(--text2);margin-bottom:10px"><summary>אי אפשר לסרוק?</summary>הזנה ידנית באפליקציה: <span style="direction:ltr;unicode-bidi:isolate;word-break:break-all">' + esc(d.secret) + '</span></details>' +
+      FIELD('tfCode', 'הקוד מהאפליקציה', 'text', CODE_ATTR) + '<button class="btn btn-green" onclick="do2fa(\'enable\')">הפעלה</button>');
+    document.getElementById('tfCode').focus();
+  } else if (op === 'enable') {
+    await load2fa();
+    show2fa('<p style="font-size:14px;margin-bottom:10px"><b>שלב 3 מתוך 3.</b> ✅ הופעל. שמרו את קודי הגיבוי מחוץ לטלפון. כל קוד עובד פעם אחת, והם לא יוצגו שוב.</p><pre id="tfCodes" style="direction:ltr;text-align:center;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:15px;line-height:1.8">' + d.codes.map(esc).join('\n') + '</pre>' +
+      '<button class="btn btn-blue" onclick="copy2faCodes()">📋 העתקה</button> <button class="btn btn-ghost" onclick="closeModal(\'twofaModal\')">שמרתי, סגירה</button>');
+  } else { await load2fa(); closeModal('twofaModal'); toast('האימות הדו-שלבי כבוי', 'ok'); }
+}
+function copy2faCodes() { navigator.clipboard.writeText(document.getElementById('tfCodes').textContent).then(() => toast('הועתק', 'ok'), () => toast('ההעתקה נכשלה — סמנו והעתיקו', 'err')); }
 
 async function deleteAdminUser(id, name) {
   if (!confirm('למחוק את ' + name + '?')) return;
@@ -2987,7 +3069,7 @@ document.querySelectorAll('.modal-bg').forEach(m => m.addEventListener('click', 
 document.addEventListener('click', e => {
   const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!b) return;
-  const fns = { openCustomerSystem, openPlanModal, editCustomer, openLabelsModal, msgCustomer, openCRM, resetBuildingFull, deleteCustomer, editLead, deleteLead, deleteCRMItem };
+  const fns = { openCustomerSystem, openPlanModal, editCustomer, openLabelsModal, msgCustomer, openCRM, resetBuildingFull, deleteCustomer, editLead, deleteLead, deleteCRMItem, reset2faFor };
   const fn = Object.prototype.hasOwnProperty.call(fns, b.dataset.act) ? fns[b.dataset.act] : null;
   if (fn) fn(...JSON.parse(b.dataset.args || '[]'));
 });
@@ -3050,16 +3132,11 @@ async function adminAiImprove() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ חושב...'; }
   if (statusEl) statusEl.textContent = '';
 
-  const systemPrompt = 'אתה עוזר לנציגי VaadPro לשפר הודעות WhatsApp ומייל בעברית. כתוב בעברית טבעית ומקצועית. שמור על כל הפלייסהולדרים בפורמט {משתנה}. הפלייסהולדרים: {שם} {בניין}. החזר רק את ההודעה המשופרת, ללא הסברים וללא מרכאות.';
-  const userMsg = instruction
-    ? ('שפר לפי: "' + instruction + '"\n\nהודעה:\n' + ta.value)
-    : ('שפר את ההודעה — תעשה יותר מקצועית וברורה:\n\n' + ta.value);
-
     try {
     const r = await fetch('/api/ai-improve', {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, adminHeaders()),
-      body: JSON.stringify({ system: systemPrompt, user: userMsg })
+      body: JSON.stringify({ text: ta.value, instruction })
     });
     const d = await r.json();
     if (d.ok && d.result) {
@@ -3076,6 +3153,29 @@ async function adminAiImprove() {
 }
 
 </script>
+
+<!-- v2.14.120 — admin user / password -->
+<div class="modal-bg" id="adminUserModal">
+  <div class="modal" style="max-width:420px;">
+    <h2 id="auTitle"></h2>
+    <div id="auNew">
+      <div class="field"><label>שם מלא</label><input type="text" id="auName" /></div>
+      <div class="field"><label>אימייל</label><input type="email" id="auEmail" autocomplete="off" /></div>
+      <div class="field"><label>תפקיד</label><select id="auRole" style="width:100%"><option value="admin">👤 Admin — עבודה עם לקוחות</option><option value="viewer">👁️ צופה — רק לראות</option><option value="super">⭐ Super Admin — הכול</option></select></div>
+    </div>
+    <div class="field"><label>סיסמה (לפחות 10 תווים)</label><input type="password" id="auPass" autocomplete="new-password" /></div>
+    <div class="field"><label>אימות סיסמה</label><input type="password" id="auPass2" autocomplete="new-password" /></div>
+    <div id="auErr" aria-live="polite" style="color:var(--red);font-size:13px;min-height:18px"></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-blue" onclick="saveAdminUser()">שמירה</button><button class="btn btn-ghost" onclick="closeModal('adminUserModal')">ביטול</button></div>
+  </div>
+</div>
+<!-- v2.14.120 — two-step sign-in -->
+<div class="modal-bg" id="twofaModal">
+  <div class="modal" style="max-width:420px;">
+    <h2>🔐 אימות דו-שלבי</h2>
+    <div id="twofaBody"></div>
+  </div>
+</div>
 
 <!-- Reset Password Modal -->
 <div class="modal-bg" id="resetPassModal">

@@ -8148,7 +8148,7 @@ function v2_14_115() {
   t.eq('admin entry, suspended → allowed', call({ userId: 'u2', tenantId: 'T2', imp: 'tal@admin' }).next, true);
   t.eq('customer login, active trial → allowed (unchanged)', call({ userId: 'u4', tenantId: 'T4' }).next, true);
   t.eq('admin entry for a deleted user → 401', [call({ userId: 'gone', tenantId: 'TX', imp: 'tal@admin' }).status, call({ userId: 'gone', tenantId: 'TX', imp: 'tal@admin' }).next], [401, false]);
-  t.eq('a deleted user with a normal token → allowed as before (unchanged)', call({ userId: 'gone', tenantId: 'TX' }).next, true);
+  t.eq('v2.14.120: a deleted user with a normal token → 401 (was allowed; changed ON PURPOSE)', [call({ userId: 'gone', tenantId: 'TX' }).status, call({ userId: 'gone', tenantId: 'TX' }).next], [401, false]);
 }
 
 v2_14_115();

@@ -1414,7 +1414,7 @@ t.section('app.html — tenant CSV import (v2.14.6)');
   t.eq('hint explains the bare variant yields 0', app.includes('המספר בלבד (0 כשאין)'), true);
   // AI-improve preserve list includes the new placeholder
   t.eq('AI-improve preserves {שורת_חוב_קודם}',
-    /הפלייסהולדרים: \{שם\}[^']*\{שורת_חוב_קודם\}[^']*\{חוב_קודם\}/.test(app), true);
+    /הפלייסהולדרים: \{שם\}[^']*\{שורת_חוב_קודם\}[^']*\{חוב_קודם\}/.test(readSource('server.js')), true);
 
   // PREVIEW ORDERING GUARD — the whole-line replacement must run before the
   // bare one, or /{חוב_קודם}/g would eat the substring inside {שורת_חוב_קודם}.
@@ -1454,7 +1454,7 @@ t.section('app.html — tenant CSV import (v2.14.6)');
   t.eq('chip inserts {יתרת_זכות}', app.includes("insertVar('{יתרת_זכות}')"), true);
   t.eq('hint explains the whole-line credit variant', app.includes('שורה שלמה "יתרת זכות'), true);
   t.eq('AI-improve preserves credit placeholders',
-    /\{שורת_זכות\}[^']*\{יתרת_זכות\}/.test(app), true);
+    /\{שורת_זכות\}[^']*\{יתרת_זכות\}/.test(readSource('server.js')), true);
 
   // COLLISION SAFETY — the critical one: {יתרה} (existing) must NOT be a
   // substring of {יתרת_זכות}, or /{יתרה}/g would corrupt the credit placeholder.
@@ -3864,7 +3864,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('sendOne / sendAll / sendUnpaidOnly / sendAccountDebtors ask confirmAccountsGap after confirmManualSend',
       ['sendOne', 'sendAll', 'sendUnpaidOnly', 'sendAccountDebtors'].every(n => { const b = body(n); return b.indexOf('confirmAccountsGap(') > b.indexOf('confirmManualSend()') && b.indexOf('confirmManualSend()') > 0; }), true);
     t.eq('markup: warning box under the template + {סה"כ_כולל} chip + hint', app.includes('id="tplAccWarn"') && app.includes("insertVar('{סה&quot;כ_כולל}')") && app.includes('{סה״כ_כולל} = {סה״כ} + כל החשבונות הנוספים'), true);
-    t.eq('AI improver keeps {סה"כ_כולל}', app.includes('{סה"כ} {סה"כ_כולל} {חשבונות}'), true);
+    t.eq('AI improver keeps {סה"כ_כולל}', readSource('server.js').includes('{סה"כ} {סה"כ_כולל} {חשבונות}'), true);
   }
 
   t.section('v2.14.79 (1ו) — preview sample (EXECUTED updatePreview)');

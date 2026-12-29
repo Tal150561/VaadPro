@@ -2135,7 +2135,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.119';
+const HTML_VERSION = '2.14.120';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -4896,7 +4896,7 @@ async function sendEmailToTenants(unpaidOnly) {
   }
 
   statusEl.textContent = 'שולח...';
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, lastErr = '';
   const token = vpToken();
 
   for (const t of targets) {
@@ -4913,12 +4913,12 @@ async function sendEmailToTenants(unpaidOnly) {
       });
       const d = await r.json();
       if (d.ok) sent++;
-      else { console.error('email failed:', d.error); failed++; }
+      else { console.error('email failed:', d.error); failed++; lastErr = d.error || lastErr; }
     } catch(e) { failed++; }
   }
 
   statusEl.textContent = '';
-  toast('נשלחו ' + sent + ' מיילים' + (failed ? ' | נכשלו ' + failed : ''), sent ? 'success' : 'error');
+  toast('נשלחו ' + sent + ' מיילים' + (failed ? ' | נכשלו ' + failed + (lastErr ? ' — ' + lastErr : '') : ''), sent ? 'success' : 'error');
 }
 
 function toggleResetWa() {
@@ -14475,20 +14475,11 @@ async function aiImprove(textareaId, instructionId, statusId, context) {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ חושב...'; }
   if (statusEl) statusEl.textContent = '';
 
-  const placeholderNote = context === 'settings'
-    ? 'שמור על כל הפלייסהולדרים בפורמט {משתנה} בדיוק. הפלייסהולדרים: {שם} {חודש} {סכום} {שורת_חוב_קודם} {חוב_קודם} {שורת_זכות} {יתרת_זכות} {סה"כ} {סה"כ_כולל} {חשבונות} {יתרה} {לינק_פורטל}'
-    : 'שמור על כל הפלייסהולדרים בפורמט {משתנה}. הפלייסהולדרים: {שם} {תאריך}';
-
-  const systemPrompt = 'אתה עוזר למנהלי ועד בית לשפר הודעות WhatsApp בעברית. כללים: כתוב בעברית טבעית ומכובדת. ' + placeholderNote + '. החזר רק את ההודעה המשופרת בלבד, ללא הסברים וללא מרכאות.';
-  const userMsg = instruction
-    ? ('שפר לפי: "' + instruction + '"\n\nהודעה:\n' + ta.value)
-    : ('שפר את ההודעה — תעשה יותר ידידותית ומזמינה לתשלום:\n\n' + ta.value);
-
     try {
     const r = await fetch(API + '/ai-improve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ system: systemPrompt, user: userMsg })
+      body: JSON.stringify({ text: ta.value, instruction, context })   // v2.14.120 — the prompt is built on the server
     });
     const d = await r.json();
     if (d.ok && d.result) {
