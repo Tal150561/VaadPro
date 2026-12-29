@@ -74,7 +74,7 @@ function boot(extra) {
     const text = await r.text(); let b; try { b = JSON.parse(text); } catch (e) { b = text; } return { s: r.status, b };
   };
   const ready = async () => { for (let i = 0; i < 100; i++) { try { await call('GET', '/api/maps-key'); return; } catch (e) { await new Promise(r => setTimeout(r, 150)); } } throw new Error('server did not start\n' + log.slice(-1500)); };
-  return { p, call, ready, dir, log: () => log, stop: () => { p.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} } };
+  return { p, call, ready, dir, port, log: () => log, stop: () => { p.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} } };
 }
 async function server() {
   const S = boot();
@@ -220,8 +220,80 @@ async function round2() {
   } finally { S.stop(); }
 }
 
+// ── v2.14.121 ──────────────────────────────────────────────────
+async function round3() {
+  const src = read('server.js'), app = read('public/app.html'), J = JSON.stringify, dirs = [];
+  const { spawnSync } = require('child_process'), base = Object.assign({}, process.env); ['RAILWAY_ENVIRONMENT', 'RAILWAY_PROJECT_ID', 'NODE_ENV', 'BACKUP_KEY'].forEach(k => delete base[k]);
+  section('121 · encrypted off-site backup');
+  const D = require('./decrypt-backup');
+  const enc = vm.runInNewContext('(() => {' + fnSrc(src, 'encryptBackup') + 'return encryptBackup;})()', { require, Buffer });
+  const zip = Buffer.from('PK\x03\x04 _users.json passHash'), box = enc(zip, 'a-long-backup-key-1');
+  ok('nothing readable in the file; opens with the key', !box.includes('passHash') && box.subarray(0, 5).toString() === 'VPBK1' && D.decryptBackup(box, 'a-long-backup-key-1').equals(zip));
+  const refuses = (b, k) => { try { D.decryptBackup(b, k); return false; } catch (e) { return true; } };
+  const bent = Buffer.from(box); bent[bent.length - 1] ^= 1;
+  ok('wrong key / changed file / plain ZIP → refused', refuses(box, 'other') && refuses(bent, 'a-long-backup-key-1') && refuses(zip, 'x'));
+  ok('two copies of the same data differ', !enc(zip, 'k').equals(enc(zip, 'k')));
+  {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vpdec-')), f = path.join(d, 'b.zip.enc'); fs.writeFileSync(f, box);
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'decrypt-backup.js'), f], { env: Object.assign({}, base, { BACKUP_KEY: 'a-long-backup-key-1' }) });
+    ok('decrypt-backup.js from the command line', r.status === 0 && fs.readFileSync(path.join(d, 'b.zip')).equals(zip), String(r.stderr)); dirs.push(d);
+  }
+  section('121 · no secret in the code');
+  const d0 = fs.mkdtempSync(path.join(os.tmpdir(), 'vpsec-')); dirs.push(d0);
+  const noKey = spawnSync(process.execPath, ['server.js'], { cwd: ROOT, timeout: 20000, env: Object.assign({}, base, { RAILWAY_ENVIRONMENT: 'production', JWT_SECRET: '', DATA_DIR: d0, PORT: '0' }) });
+  ok('production without JWT_SECRET → stops with a clear line', noKey.status === 1 && /JWT_SECRET is not set/.test(String(noKey.stderr)), noKey.status);
+  ok('the old defaults are gone', !/vaadpro-secret-change|vaadpro-bridge-secret|VaadPro2025/.test(src));
+  const S = boot({ BACKUP_KEY: '' });
+  try {
+    await S.ready(); const { call } = S, U = path.join(S.dir, '_users.json');
+    const users = fs.existsSync(U) ? U : path.join(S.dir, fs.readdirSync(S.dir).find(f => /users\.json$/.test(f) && !/admin/.test(f)) || '_users.json');
+    const reg = n => call('POST', '/api/auth/register', { email: n + '@t.test', password: 'secret1', buildingName: n }), H = t => ({ Authorization: 'Bearer ' + t });
+    section('121 · the users file');
+    const many = await Promise.all(Array.from({ length: 8 }, (_, i) => reg('p' + i)));
+    const file = fs.existsSync(U) ? U : users, list = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    ok('8 sign-ups at the same moment → 8 customers', many.every(r => r.b.ok) && list().length === 8, list().length);
+    const T = many[0].b.token;
+    fs.writeFileSync(file, '[{"broken'); 
+    ok('broken file → read from .bak; customers still signed in', (await call('GET', '/api/data', undefined, H(T))).s === 200);
+    ok('the broken file is kept aside', fs.readdirSync(S.dir).some(f => f.startsWith(path.basename(file) + '.corrupt-')));
+    fs.writeFileSync(file, '[{"broken'); fs.writeFileSync(file + '.bak', '');
+    const r1 = await reg('late'), r2 = await call('GET', '/api/data', undefined, H(T));
+    ok('both broken → an error, and the file is NOT replaced by an empty list', r1.s === 500 && r2.s === 503 && fs.readFileSync(file, 'utf8') === '[{"broken', [r1.s, r2.s]);
+    ok('and the server is still up', S.p.exitCode === null);
+    section('121 · browser protections');
+    const root = 'http://127.0.0.1:' + S.port;
+    const h = (await fetch(root + '/app.html')).headers, csp = h.get('content-security-policy') || '';
+    ok('no frames, no outside scripts, no x-powered-by', h.get('x-frame-options') === 'DENY' && /frame-ancestors 'none'/.test(csp) && /script-src 'self' 'unsafe-inline';/.test(csp) && !h.get('x-powered-by'), csp);
+    const cors = async o => (await fetch(root + '/api/maps-key', { headers: { Origin: o } })).headers.get('access-control-allow-origin');
+    ok('another site cannot read the API; ours can', !(await cors('https://evil.co')) && await cors('https://vaadpro.org') === 'https://vaadpro.org');
+    ok('HSTS only behind https', !h.get('strict-transport-security') && !!(await fetch(root + '/', { headers: { 'x-forwarded-proto': 'https' } })).headers.get('strict-transport-security'));
+    const big = { email: 'x@t.test', password: 'x', pad: 'a'.repeat(200 * 1024) };
+    ok('200KB without a sign-in → 413', (await call('POST', '/api/auth/login', big)).s === 413 && (await call('POST', '/api/auth/login', big, H('fake.token.here'))).s === 413);
+    ok('every page loads scripts only from us', ['app', 'admin', 'index', 'tenant-portal', 'pricing', 'reset-password'].every(p => !/<script[^>]+src=["'](https?:)?\/\//.test(read('public/' + p + '.html'))));
+    ok('xlsx + Chart.js are in public/vendor', (await fetch(root + '/vendor/xlsx.full.min.js')).status === 200 && (await fetch(root + '/vendor/chart.umd.js')).status === 200 && app.includes('/vendor/xlsx.full.min.js'));
+  } finally { S.stop(); }
+  const S2 = boot();
+  try {
+    await S2.ready(); const { call } = S2, H = t => ({ Authorization: 'Bearer ' + t });
+    section('121 · backups cannot fill the disk');
+    const t = (await call('POST', '/api/auth/register', { email: 'a@t.test', password: 'secret1', buildingName: 'a' })).b.token, t2 = (await call('POST', '/api/auth/register', { email: 'b@t.test', password: 'secret1', buildingName: 'b' })).b.token;
+    ok('a signed-in customer may still send a large body', (await call('POST', '/api/data', { tenants: [{ id: 1, name: 'x', phone: '', notes: 'a'.repeat(300 * 1024) }] }, H(t))).s === 200);
+    let n = 0; for (let i = 0; i < 33; i++) if ((await call('POST', '/api/backup-now', {}, H(t))).b.ok) n++;
+    ok('30 a day per building; another building is not affected', n === 30 && (await call('POST', '/api/backup-now', {}, H(t2))).b.ok === true, n);
+    await call('POST', '/api/data', { importedBankFingerprints: ['x'] }, H(t));
+    const c = await call('POST', '/api/clear-import-fingerprints', { dryRun: false }, H(t));
+    ok('at the limit the action is refused, not done without a copy', c.s === 429 && /גיבוי/.test(c.b.error) && ((src.match(/if \(backupDenied\(req, res\)\) return;/g) || []).length === 4), c);
+    ok('page: restore stops when the safety copy was refused', /snap\.status === 429[\s\S]{0,120}return;/.test(app));
+    const B = fs.mkdtempSync(path.join(os.tmpdir(), 'vpcap-')); dirs.push(B);
+    for (let i = 0; i < 70; i++) for (const k of ['manual', 'daily']) { const f = path.join(B, 'backup-' + k + '-2026-01-01_' + String(100000 + i) + '.zip'); fs.writeFileSync(f, ''); if (i < 65) fs.utimesSync(f, 1, 1); }
+    vm.runInNewContext('const BACKUP_MAX_PER_KIND = 60, HOUR = 3600000;' + fnSrc(src, 'capBackups') + 'capBackups();', { fs, path, BACKUPS_DIR: B, console, Date });
+    const cnt = k => fs.readdirSync(B).filter(f => f.includes(k)).length; ok('old extra copies are removed, daily ones are not touched', cnt('manual') === 60 && cnt('daily') === 70, [cnt('manual'), cnt('daily')]);
+  } finally { S2.stop(); }
+  dirs.forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} });
+}
+
 (async () => {
-  try { pages(); await server(); await round2(); } catch (e) { failed.push('crash: ' + e.message); console.error(e); }
+  try { pages(); await server(); await round2(); await round3(); } catch (e) { failed.push('crash: ' + e.message); console.error(e); }
   console.log(failed.length ? `\n  ❌ security: ${failed.length} FAILED (${failed.join(' · ')})` : `\n  ✅ security: ${pass} passed`);
   process.exit(failed.length ? 1 : 0);
 })();

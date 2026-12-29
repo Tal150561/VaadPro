@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VaadPro – ניהול ועד הבית</title>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<!-- v2.14.121 — our own copies (public/vendor), not a CDN: nobody else can change code that runs here -->
+<script src="/vendor/xlsx.full.min.js"></script>
+<script src="/vendor/chart.umd.js"></script>
 <style>
   :root { --bg:#0d1117;--surface:#161b22;--surface2:#1c2330;--border:#30363d;--accent:#25D366;--accent3:#075E54;--text:#e6edf3;--text2:#8b949e;--danger:#f85149;--warn:#e3b341;--info:#58a6ff;--radius:12px; }
   *{box-sizing:border-box;margin:0;padding:0;}
@@ -2135,7 +2136,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.120';
+const HTML_VERSION = '2.14.121';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -9885,11 +9886,12 @@ function restoreData(event) {
       }
       // שכבה 2: צור snapshot של המצב הנוכחי לפני הדריסה (ניתן לחזרה אם השחזור שגוי)
       try {
-        await fetch(API + '/backup-now', {
+        const snap = await fetch(API + '/backup-now', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reason: 'pre-restore' })
         });
+        if (snap.status === 429) { toast('❌ ' + ((await snap.json()).error || 'השחזור לא בוצע'), 'error'); return; }   // v2.14.121 — no safety copy → no restore
       } catch(e) { /* גיבוי-טרום-שחזור הוא best-effort — לא לחסום את השחזור */ }
       // Save to server
       try {

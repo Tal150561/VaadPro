@@ -340,6 +340,7 @@ function loadResetPayments(building, reqBody) {
     loadTenantData: () => building,
     saveTenantData: (id, patch) => { saved.push({ id, patch }); Object.assign(building, patch); },
     createBackup: () => { backupCalled++; return '/x/backup-pre-restore-test.zip'; },
+    backupDenied: () => false,   // v2.14.121 — the per-building limit is tested in test-security
     path: { basename: (p) => String(p).split('/').pop() },
     console,
     req: { user: { tenantId: 'T1' }, body: reqBody || {} },
@@ -380,6 +381,7 @@ function loadResetBuildingFull(building, reqBody, users) {
     loadTenantData: () => building,
     saveTenantData: (id, patch) => { saved.push({ id, patch }); Object.assign(building, patch); },
     createBackup: () => { backupCalled++; return '/x/backup-pre-restore-test.zip'; },
+    backupDenied: () => false,   // v2.14.121 — the per-building limit is tested in test-security
     path: { basename: (p) => String(p).split('/').pop() },
     Set,
     console,
@@ -417,6 +419,7 @@ function loadUndoRoute(building, reqBody) {
     loadTenantData: () => building,
     saveTenantData: (id, patch) => { saved.push({ id, patch }); Object.assign(building, patch); },
     createBackup: () => { backupCalled++; return '/x/backup-pre-restore-test.zip'; },
+    backupDenied: () => false,   // v2.14.121 — the per-building limit is tested in test-security
     path: { basename: (p) => String(p).split('/').pop() },
     Set, console,
     req: { user: { tenantId: 'T1' }, body: reqBody || {} },

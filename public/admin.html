@@ -2608,6 +2608,7 @@ async function loadBackupSettings() {
       } else {
         eStatus.textContent = 'טרם נשלח גיבוי off-site';
       }
+      eStatus.textContent += data.encrypted ? ' · 🔒 מוצפן' : ' · ⚠️ לא מוצפן — הגדירו BACKUP_KEY ב-Railway';   // v2.14.121
     }
     const list = document.getElementById('backupList');
     const hint = document.getElementById('backupLastHint');

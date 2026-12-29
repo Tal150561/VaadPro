@@ -97,7 +97,16 @@ const BRIDGE_START_SH = '#!/bin/bash\nBRIDGE_DIR="$(cd "$(dirname "$0")" && pwd)
 
 const VAADPRO_START_BAT = Buffer.from("406563686f206f66660a7365746c6f63616c20656e61626c6564656c61796564657870616e73696f6e0a7469746c65205661616450726f20427269646765204c61756e636865720a0a736574204252494447455f4449523d257e6470300a69662022254252494447455f4449523a7e2d3125223d3d225c2220736574204252494447455f4449523d254252494447455f4449523a7e302c2d31250a0a73657420424a544d503d255553455250524f46494c45255c7661616470726f5f6272696467655f746d702e6a730a736574204e4d544d503d255553455250524f46494c45255c7661616470726f5f6e6d5f746d702e7a69700a0a3a3a20446f776e6c6f6164206272696467652e6a73206966206d697373696e670a6966206e6f742065786973742022254252494447455f444952255c6272696467652e6a732220280a202020206563686f2020446f776e6c6f6164696e67206272696467652e6a732e2e2e0a20202020706f7765727368656c6c202d4e6f50726f66696c65202d457865637574696f6e506f6c69637920427970617373202d436f6d6d616e642022496e766f6b652d57656252657175657374202768747470733a2f2f7661616470726f2e6f72672f6170692f6272696467652f6272696467652d6a732d7075626c696327202d4f757446696c65202725424a544d502527202d557365426173696350617273696e67220a202020206966206578697374202225424a544d502522206d6f7665202f79202225424a544d5025222022254252494447455f444952255c6272696467652e6a7322203e6e756c20323e26310a290a0a6966206e6f742065786973742022254252494447455f444952255c6272696467652e6a732220280a202020206563686f20204552524f523a206272696467652e6a73206e6f7420666f756e642e0a20202020706175736520262065786974202f6220310a290a0a3a3a20436865636b204e6f64652e6a730a736574204e4f44455f4558453d0a7768657265206e6f6465203e6e756c20323e263120262620736574204e4f44455f4558453d6e6f64650a6966206e6f7420646566696e6564204e4f44455f4558452069662065786973742022433a5c50726f6772616d2046696c65735c6e6f64656a735c6e6f64652e657865222073657420224e4f44455f4558453d433a5c50726f6772616d2046696c65735c6e6f64656a735c6e6f64652e657865220a6966206e6f7420646566696e6564204e4f44455f4558452069662065786973742022433a5c50726f6772616d2046696c65732028783836295c6e6f64656a735c6e6f64652e657865222073657420224e4f44455f4558453d433a5c50726f6772616d2046696c65732028783836295c6e6f64656a735c6e6f64652e657865220a0a3a3a20496e7374616c6c204e6f64652e6a73206966206e6f7420666f756e640a6966206e6f7420646566696e6564204e4f44455f45584520280a202020206563686f2e0a202020206563686f20204e6f64652e6a73206e6f7420666f756e642e20446f776e6c6f6164696e6720616e6420696e7374616c6c696e67206175746f6d61746963616c6c792e2e2e0a202020206563686f202054686973206d61792074616b6520322d33206d696e757465732e20506c6561736520776169742e0a202020206563686f2e0a20202020706f7765727368656c6c202d4e6f50726f66696c65202d457865637574696f6e506f6c69637920427970617373202d436f6d6d616e642022496e766f6b652d57656252657175657374202768747470733a2f2f6e6f64656a732e6f72672f646973742f7632302e31312e312f6e6f64652d7632302e31312e312d7836342e6d736927202d4f757446696c652027255553455250524f46494c45255c6e6f64655f73657475702e6d736927202d557365426173696350617273696e673b2053746172742d50726f63657373206d736965786563202d417267756d656e744c69737420272f6920255553455250524f46494c45255c6e6f64655f73657475702e6d7369202f7175696574202f6e6f7265737461727427202d576169743b2052656d6f76652d4974656d2027255553455250524f46494c45255c6e6f64655f73657475702e6d736927202d466f726365220a2020202073657420224e4f44455f4558453d433a5c50726f6772616d2046696c65735c6e6f64656a735c6e6f64652e657865220a202020206563686f2e0a202020206563686f20204e6f64652e6a7320696e7374616c6c65642120506c65617365207265737461727420796f757220636f6d707574657220616e642072756e205661616450726f2042726964676520616761696e2e0a2020202070617573650a2020202065786974202f6220300a290a0a3a3a20446f776e6c6f616420616e642065787472616374206e6f64655f6d6f64756c6573206966206d697373696e670a6966206e6f742065786973742022254252494447455f444952255c6e6f64655f6d6f64756c65732220280a202020206563686f2e0a202020206563686f20203d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d0a202020206563686f202020446f776e6c6f6164696e672042726964676520646570656e64656e636965732e2e2e0a202020206563686f202020506c656173652077616974205e287e3330207365636f6e64735e292e0a202020206563686f20203d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d0a202020206563686f2e0a20202020706f7765727368656c6c202d4e6f50726f66696c65202d457865637574696f6e506f6c69637920427970617373202d436f6d6d616e642022496e766f6b652d57656252657175657374202768747470733a2f2f7661616470726f2e6f72672f6170692f6272696467652f6e6f64652d6d6f64756c657327202d4f757446696c652027254e4d544d502527202d557365426173696350617273696e67220a2020202069662065786973742022254e4d544d50252220280a20202020202020206563686f202045787472616374696e672e2e2e0a2020202020202020706f7765727368656c6c202d4e6f50726f66696c65202d457865637574696f6e506f6c69637920427970617373202d436f6d6d616e6420225b53797374656d2e494f2e436f6d7072657373696f6e2e5a697046696c655d3a3a45787472616374546f4469726563746f72792827254e4d544d5025272c2027254252494447455f444952252729220a202020202020202064656c2022254e4d544d502522203e6e756c20323e26310a20202020202020206563686f2020446f6e65210a20202020202020206563686f2e0a20202020290a290a0a3a3a2046616c6c6261636b20746f206e706d20696e7374616c6c206966207374696c6c206d697373696e670a6966206e6f742065786973742022254252494447455f444952255c6e6f64655f6d6f64756c65732220280a202020206563686f2e0a202020206563686f2020547279696e67206e706d20696e7374616c6c2061732066616c6c6261636b2e2e2e0a2020202070757368642022254252494447455f44495225220a202020206e706d20696e7374616c6c0a20202020706f70640a290a0a3a3a2046696e616c20636865636b0a6966206e6f742065786973742022254252494447455f444952255c6e6f64655f6d6f64756c65732220280a202020206563686f2e0a202020206563686f20204552524f523a204661696c656420746f20696e7374616c6c20646570656e64656e63696573210a2020202070617573650a2020202065786974202f6220310a290a0a3a3a204175746f2d757064617465206272696467652e6a732066726f6d207365727665720a706f7765727368656c6c202d4e6f50726f66696c65202d457865637574696f6e506f6c69637920427970617373202d436f6d6d616e642022496e766f6b652d57656252657175657374202768747470733a2f2f7661616470726f2e6f72672f6170692f6272696467652f6272696467652d6a732d7075626c696327202d4f757446696c65202725424a544d502527202d557365426173696350617273696e6722203e6e756c20323e26310a6966206578697374202225424a544d502522206d6f7665202f79202225424a544d5025222022254252494447455f444952255c6272696467652e6a7322203e6e756c20323e26310a0a3a3a20437265617465204465736b746f702073686f7274637574202866697273742074696d65290a736574202253484f52544355543d255553455250524f46494c45255c4465736b746f705c5661616450726f204272696467652e6c6e6b220a6966206e6f7420657869737420222553484f5254435554252220280a20202020706f7765727368656c6c202d4e6f50726f66696c65202d457865637574696f6e506f6c69637920427970617373202d436f6d6d616e6420222477733d4e65772d4f626a656374202d436f6d4f626a65637420575363726970742e5368656c6c3b2024733d2477732e43726561746553686f727463757428272553484f52544355542527293b2024732e546172676574506174683d27254252494447455f444952255c5661616450726f2d53746172742e626174273b2024732e576f726b696e674469726563746f72793d27254252494447455f44495225273b2024732e4465736372697074696f6e3d275661616450726f20427269646765273b2024732e536176652829220a290a0a3a3a20436865636b20696620616c72656164792072756e6e696e670a7461736b6c697374202f4649202257494e444f575449544c45206571205661616450726f204272696467652a2220323e6e756c207c2066696e64202f492022636d642e65786522203e6e756c0a696620256572726f726c6576656c253d3d3020280a202020206563686f20205661616450726f2042726964676520697320616c72656164792072756e6e696e672e20436865636b20796f7572207461736b6261722e0a20202020706175736520262065786974202f6220300a290a0a3a3a205374617274204272696467650a737461727420225661616450726f204272696467652220636d64202f6b20226364202f642022254252494447455f4449522522202626206563686f2e202626206563686f20203d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d202626206563686f2020205661616450726f20427269646765202d2052756e6e696e67202626206563686f202020446f204e4f5420636c6f736520746869732077696e646f7721202626206563686f20203d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d202626206563686f2e2026262022254e4f44455f4558452522206272696467652e6a73220a65786974202f6220300a", "hex").toString("utf8");
 const VAADPRO_START_SH = '#!/bin/bash\nBRIDGE_DIR="$(cd "$(dirname "$0")" && pwd)"\n\necho ""\necho " ========================================"\necho "   VaadPro Bridge Launcher"\necho " ========================================"\necho ""\n\n# Check Node.js\nif ! command -v node &>/dev/null; then\n    echo " ERROR: Node.js is not installed."\n    echo " Go to https://nodejs.org and install the LTS version."\n    echo ""\n    exit 1\nfi\n\n# Download bridge.js if missing\nif [ ! -f "$BRIDGE_DIR/bridge.js" ]; then\n    echo " Downloading bridge.js..."\n    curl -s "https://vaadpro.org/api/bridge/bridge-js-public" -o "$BRIDGE_DIR/bridge.js"\nfi\n\nif [ ! -f "$BRIDGE_DIR/bridge.js" ]; then\n    echo " ERROR: bridge.js not found in $BRIDGE_DIR"\n    exit 1\nfi\n\n# Install node_modules if needed\nif [ ! -d "$BRIDGE_DIR/node_modules" ]; then\n    echo " Downloading dependencies..."\n    curl -s "https://vaadpro.org/api/bridge/node-modules" -o /tmp/vaadpro_nm.zip\n    if [ -f /tmp/vaadpro_nm.zip ]; then\n        unzip -o /tmp/vaadpro_nm.zip -d "$BRIDGE_DIR" && rm /tmp/vaadpro_nm.zip\n    else\n        cd "$BRIDGE_DIR" && npm install\n    fi\nfi\n\n# Auto-update bridge.js\ncurl -s "https://vaadpro.org/api/bridge/bridge-js-public" -o /tmp/vaadpro_bridge.js 2>/dev/null\nif [ -f /tmp/vaadpro_bridge.js ]; then\n    mv /tmp/vaadpro_bridge.js "$BRIDGE_DIR/bridge.js"\nfi\n\n# Create Desktop shortcut (Mac only, one-time)\nSHORTCUT="$HOME/Desktop/VaadPro Bridge.command"\nif [ ! -f "$SHORTCUT" ]; then\n    echo "#!/bin/bash" > "$SHORTCUT"\n    echo "cd \\"$BRIDGE_DIR\\" && ./VaadPro-Start.sh" >> "$SHORTCUT"\n    chmod +x "$SHORTCUT"\nfi\n\n# Start Bridge\necho " Starting VaadPro Bridge..."\necho " Do NOT close this window!"\necho ""\n\ncd "$BRIDGE_DIR"\nnode bridge.js\n\necho ""\necho " Bridge stopped. Press Enter to restart or Ctrl+C to exit."\nread\nexec "$0"\n';
-const JWT_SECRET = process.env.JWT_SECRET || 'vaadpro-secret-change-in-production';
+// v2.14.121 — no secret is written in the code any more. On Railway a missing JWT_SECRET stops
+// the boot (a known default = anyone can sign himself in); on a dev machine a random one is used.
+const IS_PROD = !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID || process.env.NODE_ENV === 'production');
+if (!process.env.JWT_SECRET && IS_PROD) {
+  console.error('❌ JWT_SECRET is not set. Add it in Railway → Variables (64 random characters) and deploy again.');
+  process.exit(1);
+}
+const randomSecret = () => require('crypto').randomBytes(32).toString('hex');
+const JWT_SECRET = process.env.JWT_SECRET || randomSecret();
+if (JWT_SECRET.length < 24) console.warn('⚠️ JWT_SECRET is short — use at least 32 random characters.');
 
 // ── Directories ──────────────────────────────────────────────────
 const DATA_DIR  = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -154,9 +163,34 @@ function getPlanMaxTenants(user) {
 }
 
 // ── Middleware ───────────────────────────────────────────────────
-app.use(cors());
-app.use(express.json({ limit: '25mb' }));
-app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+app.disable('x-powered-by');
+// v2.14.121 — browser protections. The pages use inline scripts, so 'unsafe-inline' stays; what
+// this blocks is code from other sites, sending data out with fetch, and showing the site in a
+// frame. ⚠️ A new outside script / font / image host must be added here (Google Places on the
+// sign-up page is off — REG_PLACES_WIDGET; turning it on needs https://maps.googleapis.com).
+const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob:", "connect-src 'self'", "object-src 'none'",
+  "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+app.use((req, res, next) => {
+  res.set({ 'Content-Security-Policy': CSP, 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+  if (req.headers['x-forwarded-proto'] === 'https') res.set('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
+// Only our own pages call the API from a browser. (BankSync sends from Node — CORS does not apply.)
+const OWN_ORIGINS = ['https://vaadpro.org', 'https://www.vaadpro.org'];
+try { if (process.env.APP_URL) OWN_ORIGINS.push(new URL(process.env.APP_URL).origin); } catch (e) {}
+app.use(cors({ origin: OWN_ORIGINS }));
+// A large body (backup restore, attachment) is read only for a signed-in user or admin; before
+// this, anyone could make the server hold 25MB per request.
+const smallJson = express.json({ limit: '100kb' }), bigJson = express.json({ limit: '25mb' });
+function hasValidToken(req) {
+  const u = String(req.headers['authorization'] || '').split(' ')[1], a = String(req.headers['x-admin-token'] || '').replace('Bearer ', '');
+  try { if (u) { jwt.verify(u, JWT_SECRET); return true; } } catch (e) {}
+  try { if (a) { jwt.verify(a, ADMIN_JWT_SECRET); return true; } } catch (e) {}
+  return false;
+}
+app.use((req, res, next) => (hasValidToken(req) ? bigJson : smallJson)(req, res, next));
+app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── v2.14.119 — input checks for PUBLIC routes (before any lookup) ──────────────
@@ -275,10 +309,33 @@ function hasUnsafeId(list) {
 // users.json: accounts, plans, tenantId → building mapping.
 // ====================================================================
 // ── Users store ──────────────────────────────────────────────────
-function loadUsers() {
-  if (!fs.existsSync(USERS_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch(e) { return []; }
+// v2.14.121 — one safe way to keep a JSON file, the same as the buildings' files:
+// write .tmp → keep the previous version as .bak → rename.
+function writeStore(file, value) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8');
+  if (fs.existsSync(file)) { try { fs.copyFileSync(file, file + '.bak'); } catch (e) { /* best effort */ } }
+  fs.renameSync(tmp, file);
 }
+const keptCorrupt = new Set();
+/** Unreadable file: put a copy aside (once per run) so the next save cannot erase the evidence. */
+function keepCorrupt(file) {
+  if (keptCorrupt.has(file)) return; keptCorrupt.add(file);
+  try { fs.copyFileSync(file, file + '.corrupt-' + Date.now()); } catch (e) {}
+}
+/**
+ * Read a JSON file; unreadable → its .bak. Both unreadable → `empty`, or with strict an
+ * error: an "empty" users list would be saved over every customer at the next sign-up.
+ */
+function readStore(file, empty, strict) {
+  if (!fs.existsSync(file)) return empty;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { console.error('[Store] unreadable: ' + path.basename(file), e.message); }
+  keepCorrupt(file);
+  try { const v = JSON.parse(fs.readFileSync(file + '.bak', 'utf8')); console.warn('[Store] recovered from .bak: ' + path.basename(file)); return v; } catch (e) {}
+  if (strict) throw Object.assign(new Error('store unreadable: ' + path.basename(file)), { code: 'STORE' });
+  return empty;
+}
+function loadUsers() { return readStore(USERS_FILE, [], true); }
 
 /**
  * Persist the whole users array to USERS_FILE (full overwrite, not a patch).
@@ -286,7 +343,7 @@ function loadUsers() {
  * @param {object[]} users
  */
 function saveUsers(users) {
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+  writeStore(USERS_FILE, users);
 }
 
 // ====================================================================
@@ -326,6 +383,7 @@ function loadTenantData(tenantId) {
         return recovered;
       } catch(e2) { console.error('[Data] .bak for ' + tenantId + ' also unreadable:', e2.message); }
     }
+    keepCorrupt(f);   // v2.14.121
     return empty();
   }
 }
@@ -519,7 +577,7 @@ function collectAllDataFiles() {
   for (const ent of entries) {
     if (!ent.isFile()) continue;                 // skip dirs (_backups, wa_sessions)
     const name = ent.name;
-    if (name.endsWith('.tmp') || name.endsWith('.bak')) continue;  // transient
+    if (name.endsWith('.tmp') || name.endsWith('.bak') || name.includes('.corrupt-')) continue;  // transient
     if (name === 'bridge-node-modules.zip') continue;              // huge, regenerable
     try {
       const data = fs.readFileSync(path.join(DATA_DIR, name));
@@ -544,11 +602,40 @@ function createBackup(reason) {
     const sizeKb = Math.round(fs.statSync(outPath).size / 1024);
     console.log(`[Backup] created ${path.basename(outPath)} — ${files.length} files, ${sizeKb}KB`);
     pruneOldBackups();
+    capBackups();
     return outPath;
   } catch(e) {
     console.error('[Backup] createBackup failed:', e.message);
     return null;  // never throw — a backup failure must not break the caller
   }
+}
+
+// v2.14.121 — a customer's action (restore / reset / undo import) takes a snapshot of the WHOLE
+// system, so it is limited per building; otherwise a loop fills the volume. The action is refused
+// at the limit rather than done without a snapshot. Old ones above the cap go before the
+// keep-days, but nothing from the last 7 days: one building must not push out another's undo copy.
+const BACKUPS_PER_BUILDING_DAY = 30, BACKUP_MAX_PER_KIND = 60;
+function backupDenied(req, res) {
+  if (!rlTake('backup:' + req.user.tenantId, BACKUPS_PER_BUILDING_DAY, 24 * HOUR)) return false;
+  res.status(429).json({ ok: false, error: 'הפעולה יוצרת גיבוי, ונוצרו כבר ' + BACKUPS_PER_BUILDING_DAY + ' ביממה האחרונה — נסו שוב מחר' });
+  return true;
+}
+function capBackups() {
+  try {
+    const weekAgo = Date.now() - 7 * 24 * HOUR, kinds = {};
+    fs.readdirSync(BACKUPS_DIR).forEach(f => { const m = /^backup-(.+)-\d{4}-\d{2}-\d{2}_\d{6}\.zip$/.exec(f); if (m && m[1] !== 'daily') (kinds[m[1]] = kinds[m[1]] || []).push(f); });
+    Object.values(kinds).forEach(l => l.sort().slice(0, -BACKUP_MAX_PER_KIND).map(f => path.join(BACKUPS_DIR, f)).filter(p => fs.statSync(p).mtimeMs < weekAgo).forEach(p => fs.unlinkSync(p)));
+  } catch (e) { console.error('[Backup] cap failed:', e.message); }
+}
+
+// v2.14.121 — the copy that leaves by mail is encrypted with BACKUP_KEY (Railway variable, kept
+// ALSO outside Railway). File: "VPBK1" · salt 16 · iv 12 · tag 16 · data (AES-256-GCM, key by
+// scrypt). Open it on any computer: node scripts/decrypt-backup.js <file>
+function backupKeyOk() { return String(process.env.BACKUP_KEY || '').length >= 16; }
+function encryptBackup(buf, pass) {
+  const c = require('crypto'), salt = c.randomBytes(16), iv = c.randomBytes(12);
+  const x = c.createCipheriv('aes-256-gcm', c.scryptSync(pass, salt, 32), iv), data = Buffer.concat([x.update(buf), x.final()]);
+  return Buffer.concat([Buffer.from('VPBK1'), salt, iv, x.getAuthTag(), data]);
 }
 
 // Delete snapshots older than BACKUP_KEEP_DAYS (by mtime). Best-effort.
@@ -601,7 +688,10 @@ async function sendBackupEmail(zipPath, reason) {
     } catch(e) {}
     return false;
   }
-  const fname = path.basename(zipPath);
+  const enc = backupKeyOk();
+  if (enc) buf = encryptBackup(buf, process.env.BACKUP_KEY);
+  else console.warn('[Backup] BACKUP_KEY is missing or shorter than 16 characters — the off-site mail is NOT encrypted');
+  const fname = path.basename(zipPath) + (enc ? '.enc' : '');
   const ilNow = new Date().toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
   let tenantCount = 0;
   try { tenantCount = (loadUsers() || []).length; } catch(e) {}
@@ -614,7 +704,7 @@ async function sendBackupEmail(zipPath, reason) {
 <strong>לקוחות במערכת:</strong> ${tenantCount}<br>
 <strong>גודל הגיבוי:</strong> ${Math.round(buf.length/1024)}KB<br>
 <strong>קובץ:</strong> ${fname}<br><br>
-<em style="color:#666;font-size:13px;">שמור הודעה זו — זהו עותק off-site של כל נתוני המערכת, מחוץ לשרת. לשחזור: פתח את ה-ZIP והעלה את הקובץ הרצוי דרך "שחזור מגיבוי".</em>
+<em style="color:#666;font-size:13px;">שמור הודעה זו — זהו עותק off-site של כל נתוני המערכת, מחוץ לשרת. ${enc ? 'הקובץ מוצפן. לפתיחה, מתיקיית הפרויקט: <span dir="ltr">node scripts/decrypt-backup.js ' + fname + '</span> עם המפתח BACKUP_KEY. אחר כך ' : '⚠️ הקובץ אינו מוצפן — הגדירו BACKUP_KEY ב-Railway. לשחזור: '}פתח את ה-ZIP והעלה את הקובץ הרצוי דרך "שחזור מגיבוי".</em>
 <hr style="margin:20px 0;border:none;border-top:1px solid #eee;">
 <p style="font-size:12px;color:#999;">VaadPro — גיבוי אוטומטי (שכבה 3)</p>
 </div>`;
@@ -691,12 +781,13 @@ function authMiddleware(req, res, next) {
     req.user = decoded;
     next();
   } catch(e) {
+    if (e.code === 'STORE') return res.status(503).json({ error: 'תקלה זמנית בשרת — נסו שוב' });   // v2.14.121 — not a sign-out
     res.status(401).json({ error: 'פג תוקף החיבור – התחבר מחדש' });
   }
 }
 
 const WA_MODE = process.env.WA_MODE || 'server'; // 'server' (Baileys on Railway) | 'cloud' (external Bridge) | 'local' (legacy)
-const BRIDGE_SECRET = process.env.BRIDGE_SECRET || 'vaadpro-bridge-secret';
+const BRIDGE_SECRET = process.env.BRIDGE_SECRET || randomSecret();
 
 // ====================================================================
 // SECTION 6 — WHATSAPP ENGINE (Baileys, server mode)
@@ -2056,6 +2147,7 @@ app.post('/api/auth/register', async (req, res) => {
   if (!validEmail(email)) return res.json({ ok: false, error: 'כתובת המייל לא תקינה' });
   if (password.length < 6) return res.json({ ok: false, error: 'סיסמה חייבת להכיל לפחות 6 תווים' });
 
+  const passHash = await bcrypt.hash(password, 10);   // v2.14.121 — before the read: nothing may run between loadUsers and saveUsers
   const users = loadUsers();
   if (users.find(u => u.email === email.toLowerCase())) return res.json({ ok: false, error: 'אימייל זה כבר רשום' });
 
@@ -2063,7 +2155,6 @@ app.post('/api/auth/register', async (req, res) => {
   const displayName = registerDisplayName(buildingName, address, fullName);
 
   const tenantId  = uuidv4();
-  const passHash  = await bcrypt.hash(password, 10);
   const trialEnd  = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(); // 30 יום
 
   const user = { id: uuidv4(), email: email.toLowerCase(), passHash, tenantId, buildingName: displayName, address: String(address||'').trim(), buildingPlaceId: placeId||'', phone: phone||'', fullName: fullName||'', plan: 'trial', trialEnd, createdAt: new Date().toISOString() };
@@ -3098,6 +3189,7 @@ app.post('/api/undo-last-import', authMiddleware, (req, res) => {
     return res.json(Object.assign({ ok: false, blocked: true }, plan));
   }
   if (dryRun) return res.json({ ok: true, dryRun: true, summary: plan.summary });
+  if (backupDenied(req, res)) return;   // v2.14.121
   const backupFile = createBackup('pre-restore');
   saveTenantData(req.user.tenantId, plan.patch);
   console.log(`[undo-last-import] tenant=${req.user.tenantId} DONE. backup=${backupFile ? path.basename(backupFile) : '(failed)'}`, plan.summary);
@@ -3174,6 +3266,7 @@ app.post('/api/reset-building-payments', authMiddleware, (req, res) => {
   }
 
   // ── Real run — back up FIRST, then wipe. ──────────────────────────
+  if (backupDenied(req, res)) return;   // v2.14.121
   const backupFile = createBackup('pre-restore');
 
   // v2.14.43 — openingDebt is intentionally NOT touched here (moved to the
@@ -3335,6 +3428,7 @@ app.post('/api/clear-import-fingerprints', authMiddleware, (req, res) => {
     console.log(`[clear-import-fingerprints] tenant=${req.user.tenantId} DRY RUN — ${count} fingerprints`);
     return res.json({ ok: true, dryRun: true, fingerprints: count });
   }
+  if (backupDenied(req, res)) return;   // v2.14.121
   const backupFile = createBackup('pre-clear-fingerprints');
   saveTenantData(req.user.tenantId, { importedBankFingerprints: [], importedBankFingerprintsAcc: {} });
   console.log(`[clear-import-fingerprints] tenant=${req.user.tenantId} DONE — cleared ${count}. backup=${backupFile ? path.basename(backupFile) : '(failed)'}`);
@@ -3346,6 +3440,7 @@ app.post('/api/clear-import-fingerprints', authMiddleware, (req, res) => {
 // so an accidental restore from a wrong/old file is itself recoverable.
 // System-wide snapshot (not per-tenant) — same artifact as the daily cron.
 app.post('/api/backup-now', authMiddleware, (req, res) => {
+  if (backupDenied(req, res)) return;   // v2.14.121
   const reason = (req.body && req.body.reason === 'pre-restore') ? 'pre-restore' : 'manual';
   const p = createBackup(reason);
   res.json({ ok: !!p, file: p ? path.basename(p) : null });
@@ -5796,31 +5891,28 @@ const INSTALL_STATUS_FILE = path.join(DATA_DIR, '_install_status.json');
 /**
  * Read the installer status map. Missing/corrupt file yields {}. @returns {object} */
 function loadInstallStatus() {
-  if (!fs.existsSync(INSTALL_STATUS_FILE)) return {};
-  try { return JSON.parse(fs.readFileSync(INSTALL_STATUS_FILE, 'utf8')); } catch(e) { return {}; }
+  return readStore(INSTALL_STATUS_FILE, {});
 }
 // Persist the installer status map (full replace).
-function saveInstallStatus(s) { fs.writeFileSync(INSTALL_STATUS_FILE, JSON.stringify(s, null, 2)); }
+function saveInstallStatus(s) { writeStore(INSTALL_STATUS_FILE, s); }
 
 /**
  * Read the CRM leads array. Missing/corrupt file yields []. @returns {object[]} */
 function loadLeads() {
-  if (!fs.existsSync(LEADS_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(LEADS_FILE, 'utf8')); } catch(e) { return []; }
+  return readStore(LEADS_FILE, []);
 }
 // Persist the CRM leads array (full replace).
-function saveLeads(leads) { fs.writeFileSync(LEADS_FILE, JSON.stringify(leads, null, 2)); }
+function saveLeads(leads) { writeStore(LEADS_FILE, leads); }
 const CRM_FILE = path.join(DATA_DIR, '_crm.json');
 
 /**
  * Read the whole CRM store (id → card). Missing/corrupt file yields {}.
  * @returns {Object<string,{notes:object[],tasks:object[],status:string,calls:object[]}>} */
 function loadCRM() {
-  if (!fs.existsSync(CRM_FILE)) return {};
-  try { return JSON.parse(fs.readFileSync(CRM_FILE, 'utf8')); } catch(e) { return {}; }
+  return readStore(CRM_FILE, {});
 }
 // Persist the whole CRM store (full replace).
-function saveCRM(data) { fs.writeFileSync(CRM_FILE, JSON.stringify(data, null, 2)); }
+function saveCRM(data) { writeStore(CRM_FILE, data); }
 // Read one CRM card, returning an empty card shape when absent (never undefined).
 function getCRMCard(id) { const c = loadCRM(); return c[id] || { notes: [], tasks: [], status: '', calls: [] }; }
 // Write one CRM card back into the store (read-modify-write of the whole file).
@@ -5830,17 +5922,15 @@ const MSG_LOG_FILE = path.join(DATA_DIR, '_msglog.json');
 /**
  * Read saved admin message templates. Missing/corrupt file yields []. @returns {object[]} */
 function loadTemplates() {
-  if (!fs.existsSync(TEMPLATES_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(TEMPLATES_FILE, 'utf8')); } catch(e) { return []; }
+  return readStore(TEMPLATES_FILE, []);
 }
 // Persist admin message templates (full replace).
-function saveTemplates(t) { fs.writeFileSync(TEMPLATES_FILE, JSON.stringify(t, null, 2)); }
+function saveTemplates(t) { writeStore(TEMPLATES_FILE, t); }
 
 /**
  * Read the admin outbound-message log. Missing/corrupt file yields []. @returns {object[]} */
 function loadMsgLog() {
-  if (!fs.existsSync(MSG_LOG_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(MSG_LOG_FILE, 'utf8')); } catch(e) { return []; }
+  return readStore(MSG_LOG_FILE, []);
 }
 /**
  * Append one entry to the admin message log (capped — oldest trimmed).
@@ -5853,7 +5943,7 @@ function addMsgLog(entry) {
   // מחיקה אוטומטית: שמור רק 90 ימים אחרונים (מקסימום 1000 רשומות)
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
   const cleaned = log.filter(e => new Date(e.ts) > cutoff).slice(0, 1000);
-  fs.writeFileSync(MSG_LOG_FILE, JSON.stringify(cleaned, null, 2));
+  writeStore(MSG_LOG_FILE, cleaned);
 }
 const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || JWT_SECRET + '-admin';
 
@@ -5864,18 +5954,20 @@ const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || JWT_SECRET + '-admin';
  */
 function loadAdmins() {
   if (!fs.existsSync(ADMIN_USERS_FILE)) {
+    const firstPass = process.env.ADMIN_PASSWORD || randomSecret().slice(0, 16);   // v2.14.121 — was a password written in the code
+    if (!process.env.ADMIN_PASSWORD) console.warn('[admin] first Super Admin created. Password: ' + firstPass + '  ← sign in and change it now');
     const defaultAdmin = [{
       id: 'super-1',
       email: process.env.ADMIN_EMAIL || 'admin@vaadpro.co.il',
       name: 'Super Admin',
       role: 'super',
-      passHash: bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'VaadPro2025!', 10)
+      passHash: bcrypt.hashSync(firstPass, 10)
     }];
-    fs.writeFileSync(ADMIN_USERS_FILE, JSON.stringify(defaultAdmin, null, 2));
+    writeStore(ADMIN_USERS_FILE, defaultAdmin);
     return defaultAdmin;
   }
   try {
-    const admins = JSON.parse(fs.readFileSync(ADMIN_USERS_FILE, 'utf8'));
+    const admins = readStore(ADMIN_USERS_FILE, [], true);
     // מיגרציה — הוסף role=super לadmins ישנים
     let changed = false;
     admins.forEach(a => {
@@ -5883,12 +5975,12 @@ function loadAdmins() {
       if (!a.id) { a.id = require('uuid').v4(); changed = true; }
       if (!a.name) { a.name = a.email.split('@')[0]; changed = true; }
     });
-    if (changed) fs.writeFileSync(ADMIN_USERS_FILE, JSON.stringify(admins, null, 2));
+    if (changed) writeStore(ADMIN_USERS_FILE, admins);
     return admins;
   } catch(e) { return []; }
 }
 // Persist admin users (full replace).
-function saveAdmins(admins) { fs.writeFileSync(ADMIN_USERS_FILE, JSON.stringify(admins, null, 2)); }
+function saveAdmins(admins) { writeStore(ADMIN_USERS_FILE, admins); }
 
 // v2.14.120 — recovery: lost phone AND backup codes → set ADMIN_2FA_RESET=<admin e-mail> in
 // Railway, deploy, sign in with the password only, then DELETE the variable.
@@ -6031,9 +6123,9 @@ app.post('/api/admin/admins', superAdminMiddleware, async (req, res) => {
   if (!validEmail(email)) return res.json({ ok: false, error: 'כתובת המייל לא תקינה' });
   if (password.length < 10) return res.json({ ok: false, error: 'סיסמת אדמין: לפחות 10 תווים' });   // v2.14.120
   if (!['admin', 'super', 'viewer'].includes(role)) return res.json({ ok: false, error: 'תפקיד לא תקין' });
+  const passHash = await bcrypt.hash(password, 10);
   const admins = loadAdmins();
   if (admins.find(a => a.email === email.toLowerCase())) return res.json({ ok: false, error: 'אימייל כבר קיים' });
-  const passHash = await bcrypt.hash(password, 10);
   admins.push({ id: require('uuid').v4(), email: email.toLowerCase(), name, role, passHash });
   saveAdmins(admins);
   res.json({ ok: true });
@@ -6218,7 +6310,7 @@ app.post('/api/admin/msglog/clean', adminAuthMiddleware, (req, res) => {
   const cutoff = new Date(Date.now() - d * 24 * 60 * 60 * 1000);
   const before = log.length;
   const cleaned = log.filter(e => new Date(e.ts) > cutoff);
-  fs.writeFileSync(MSG_LOG_FILE, JSON.stringify(cleaned, null, 2));
+  writeStore(MSG_LOG_FILE, cleaned);
   res.json({ ok: true, removed: before - cleaned.length, remaining: cleaned.length });
 });
 
@@ -6590,6 +6682,13 @@ async function sendTrialEmail(user, type) {
  * those past it. Idempotent per day — safe to re-run manually from the admin
  * panel. Never throws; per-user failures are logged and skipped.
  */
+// v2.14.121 — marked on a FRESH list: saving the one read before the mails went out would undo
+// a sign-up or a password change made meanwhile.
+function markTrialMail(id, kind, now) {
+  const users = loadUsers(), u = users.find(x => x.id === id); if (!u) return;
+  u._trialEmailSent = { ...(u._trialEmailSent || {}), [kind]: now.toISOString() };
+  saveUsers(users);
+}
 async function runTrialCheck() {
   const users = loadUsers();
   const now   = new Date();
@@ -6603,17 +6702,16 @@ async function runTrialCheck() {
 
     if (daysLeft <= 0 && !lastSent.expired) {
       await sendTrialEmail(user, 'expired');
-      user._trialEmailSent = { ...lastSent, expired: now.toISOString() };
+      markTrialMail(user.id, 'expired', now);
       expired++;
     } else if (daysLeft <= 3 && daysLeft > 0 && !lastSent.warning) {
       await sendTrialEmail(user, 'warning');
-      user._trialEmailSent = { ...lastSent, warning: now.toISOString() };
+      markTrialMail(user.id, 'warning', now);
       warned++;
     }
   }
 
   if (warned > 0 || expired > 0) {
-    saveUsers(users);
     console.log(`[Trial] check done: ${warned} warnings, ${expired} expired emails sent`);
   }
   return { warned, expired };
@@ -6656,6 +6754,7 @@ app.post('/api/admin/impersonate', superAdminMiddleware, (req, res) => {
 app.post('/api/admin/edit-customer', superAdminMiddleware, async (req, res) => {
   const { oldEmail, newEmail, fullName, phone, buildingName, address, password, billing } = req.body;
   if (!oldEmail || !newEmail) return res.json({ ok: false, error: 'חסר אימייל' });
+  const newHash = password && password.length >= 6 ? await bcrypt.hash(password, 10) : null;   // v2.14.121 — before the read
   const users = loadUsers();
   const idx = users.findIndex(u => u.email === oldEmail.toLowerCase());
   if (idx < 0) return res.json({ ok: false, error: 'לקוח לא נמצא' });
@@ -6671,8 +6770,8 @@ app.post('/api/admin/edit-customer', superAdminMiddleware, async (req, res) => {
   if (phone !== undefined) users[idx].phone = phone;
   if (buildingName) users[idx].buildingName = buildingName;
   if (address !== undefined) users[idx].address = address;
-  if (password && password.length >= 6) {
-    users[idx].passHash = await bcrypt.hash(password, 10);
+  if (newHash) {
+    users[idx].passHash = newHash;
     users[idx].tokenVersion = (users[idx].tokenVersion || 0) + 1;   // v2.14.120
   }
   // billing info (SaaS-level payment tracking)
@@ -6901,6 +7000,7 @@ app.get('/api/admin/backup-settings', superAdminMiddleware, (req, res) => {
     emailFreq: cfg.emailFreq,
     lastEmailSent: cfg.lastEmailSent || null,
     adminEmailSet: !!(process.env.ADMIN_EMAIL),
+    encrypted: backupKeyOk(),   // v2.14.121
     count: backups.length,
     backups: backups.slice(0, 30)
   });
@@ -8417,14 +8517,15 @@ app.post('/api/auth/reset', async (req, res) => {
     return res.json({ ok: false, error: 'הלינק פג תוקף — בקש לינק חדש' });
   }
 
+  delete resetTokens[token];   // one use, also for two requests at once
+  const passHash = await bcrypt.hash(password, 10);
   const users = loadUsers();
   const user  = users.find(u => u.email === entry.email);
   if (!user) return res.json({ ok: false, error: 'משתמש לא נמצא' });
 
-  user.passHash = await bcrypt.hash(password, 10);
+  user.passHash = passHash;
   user.tokenVersion = (user.tokenVersion || 0) + 1;   // v2.14.120 — signs out every open session
   saveUsers(users);
-  delete resetTokens[token];
   console.log(`[Reset] password reset for ${entry.email}`);
   res.json({ ok: true });
 });
@@ -8473,10 +8574,11 @@ app.post('/api/admin/reset-password', superAdminMiddleware, async (req, res) => 
   const { email, newPassword } = req.body;
   if (!email || !newPassword) return res.json({ ok: false, error: 'פרמטרים חסרים' });
   if (newPassword.length < 6) return res.json({ ok: false, error: 'סיסמה חייבת להכיל לפחות 6 תווים' });
+  const passHash = await bcrypt.hash(newPassword, 10);
   const users = loadUsers();
   const user  = users.find(u => u.email === email.toLowerCase());
   if (!user) return res.json({ ok: false, error: 'משתמש לא נמצא' });
-  user.passHash = await bcrypt.hash(newPassword, 10);
+  user.passHash = passHash;
   user.tokenVersion = (user.tokenVersion || 0) + 1;   // v2.14.120
   saveUsers(users);
   res.json({ ok: true });
@@ -9670,14 +9772,13 @@ function ticketsFile(tenantDataId) {
  * @param {string} tenantDataId @returns {object[]} */
 function loadTickets(tenantDataId) {
   const f = ticketsFile(tenantDataId);
-  if (!fs.existsSync(f)) return [];
-  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch(e) { return []; }
+  return readStore(f, []);
 }
 /**
  * Persist a building's tickets (full replace).
  * @param {string} tenantDataId @param {object[]} tickets */
 function saveTickets(tenantDataId, tickets) {
-  fs.writeFileSync(ticketsFile(tenantDataId), JSON.stringify(tickets, null, 2));
+  writeStore(ticketsFile(tenantDataId), tickets);
 }
 /**
  * Next free numeric ticket id (max existing + 1, 1 when empty).
@@ -9798,14 +9899,13 @@ function meetingsFile(tenantId) {
  * @param {string} tenantId @returns {object[]} */
 function loadMeetings(tenantId) {
   const f = meetingsFile(tenantId);
-  if (!fs.existsSync(f)) return [];
-  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch(e) { return []; }
+  return readStore(f, []);
 }
 /**
  * Persist a building's meetings (full replace).
  * @param {string} tenantId @param {object[]} meetings */
 function saveMeetings(tenantId, meetings) {
-  fs.writeFileSync(meetingsFile(tenantId), JSON.stringify(meetings, null, 2));
+  writeStore(meetingsFile(tenantId), meetings);
 }
 /**
  * Next free numeric meeting id (max existing + 1, 1 when empty).
@@ -14203,7 +14303,6 @@ app.listen(PORT, () => {
     console.log('WhatsApp: Baileys runs on Railway — customers scan QR in browser');
   } else if (WA_MODE === 'cloud') {
     console.log('WhatsApp: cloud mode – waiting for WA Bridge connections');
-    console.log('Bridge secret:', BRIDGE_SECRET);
   } else {
     console.log('WhatsApp: local mode (legacy)');
   }
