@@ -61,6 +61,24 @@ const { Boom } = require('@hapi/boom');
 const qrcode    = require('qrcode');
 
 const app  = express();
+// ── v2.14.119 — a rejected async route must answer 500, never kill the process ──
+// Express 4 ignores the promise an async handler returns, so ONE malformed request
+// (e.g. login with email:{}) was an unhandled rejection → Node exits → every building
+// and every WhatsApp session goes down. Wrapped here once, for every route below.
+function asyncSafe(h) {
+  if (typeof h !== 'function' || h.length > 3) return h;   // not a handler / error middleware
+  return function (req, res, next) {
+    const p = h.call(this, req, res, next);
+    if (p && typeof p.catch === 'function') p.catch(next);
+    return p;
+  };
+}
+['get', 'post', 'put', 'patch', 'delete'].forEach(m => {
+  const orig = app[m].bind(app);
+  app[m] = (route, ...handlers) => handlers.length ? orig(route, ...handlers.map(asyncSafe)) : orig(route);   // app.get('setting') has no handlers
+});
+// Background promises (WhatsApp, mail): log and go on. Real exceptions still crash (state unknown).
+process.on('unhandledRejection', e => console.error('[unhandledRejection]', e && e.stack ? e.stack : e));
 
 // v2.14.37 — single source of truth for the running server version. Read from
 // package.json so the boot banner and the /api/data stamp can NEVER drift from
@@ -140,6 +158,39 @@ app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+// ── v2.14.119 — input checks for PUBLIC routes (before any lookup) ──────────────
+// Credentials must be plain strings: an object / array / number here reached
+// email.toLowerCase() and bcrypt and threw.
+function authStringsMiddleware(req, res, next) {
+  const b = req.body || {};
+  for (const k of ['email', 'password', 'token', 'newPassword', 'oldEmail', 'newEmail']) {
+    if (b[k] != null && (typeof b[k] !== 'string' || b[k].length > 400)) return res.status(400).json({ ok: false, error: 'פרטים לא תקינים' });
+  }
+  next();
+}
+app.use(['/api/auth', '/api/admin'], authStringsMiddleware);
+
+/** One line of plain text: no < > or control characters, trimmed, capped. */
+function cleanLine(v, max) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).replace(/[<>\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 120);
+}
+/** Free text written by a resident: a string, line breaks kept, capped. Escaped by the pages. */
+function cleanText(v, max) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max || 1000);
+}
+function validEmail(v) {
+  return typeof v === 'string' && v.length <= 200 && /^[^\s@<>()"'`\\,;:&]+@[^\s@<>()"'`\\,;:&]+\.[^\s@<>()"'`\\,;:&.]{2,}$/.test(v);
+}
+function escHtmlSrv(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/** Ids are written into onclick="fn(<id>)" by the page → refuse any that could leave it. */
+function hasUnsafeId(list) {
+  return Array.isArray(list) && list.some(x => x && x.id != null && (typeof x.id === 'object' || /[\s<>"'`()&;\\]/.test(String(x.id))));
+}
 
 
 // ====================================================================
@@ -1137,6 +1188,16 @@ async function sendWaGroupMsg(tenantId, group, message) {
 const sendQueue  = {}; // tenantId → [{msgId, phone, message, resolve, reject}]
 const bridgeCmds = {}; // tenantId → ['reset-auth', ...]
 
+// ── v2.14.119 — Bridge + installer are OFF in server mode (Baileys on Railway) ──
+// BRIDGE_SECRET is ONE secret for all buildings and /api/bridge/config gave it to any
+// customer; with it, /api/bridge/status could show a forged QR to another building.
+// Nothing in server mode uses these routes. Kept for WA_MODE=cloud only.
+const LEGACY_BRIDGE_PATHS = ['/api/bridge', '/api/installer', '/api/admin/init-modules', '/vaadpro-start.bat', '/vaadpro-setup.bat', '/vaadpro-setup.sh', '/vaadpro-setup.ps1'];
+app.use(LEGACY_BRIDGE_PATHS, (req, res, next) => {
+  if (WA_MODE === 'cloud') return next();
+  res.status(410).json({ ok: false, error: 'לא זמין — ווטסאפ מתחבר ישירות מהאתר' });
+});
+
 // ── Bridge API routes (נקראים מה-WA Bridge על המחשב המקומי) ────
 
 // Bridge: עדכון סטטוס WA
@@ -1794,7 +1855,7 @@ async function sendWelcomeEmail(email, buildingName, tenantId) {
 שלום,
 
 תודה שנרשמת ל-VaadPro! 🎉
-החשבון עבור <strong>${buildingName}</strong> נוצר בהצלחה.
+החשבון עבור <strong>${escHtmlSrv(buildingName)}</strong> נוצר בהצלחה.
 יש לך <strong>30 יום ניסיון חינם</strong> עם כל הפיצ'רים פתוחים.
 
 <hr style="margin:16px 0;border:none;border-top:1px solid #eee;">
@@ -1878,9 +1939,14 @@ function registerDisplayName(buildingName, address, fullName) {
 }
 
 app.post('/api/auth/register', async (req, res) => {
-  const { email, password, buildingName, address, placeId, phone, fullName } = req.body;
+  const { email: rawEmail, password } = req.body;
+  const email = typeof rawEmail === 'string' ? rawEmail.trim() : '';
+  // v2.14.119 — shown in the admin panel and in mails: plain text only.
+  const buildingName = cleanLine(req.body.buildingName, 120), address = cleanLine(req.body.address, 200);
+  const fullName = cleanLine(req.body.fullName, 100), phone = cleanLine(req.body.phone, 30), placeId = cleanLine(req.body.placeId, 300);
   // v2.14.83 — כתובת ושם בניין אופציונליים (טקסט חופשי). חובה: מייל + סיסמה.
   if (!email || !password) return res.json({ ok: false, error: 'יש למלא מייל וסיסמה' });
+  if (!validEmail(email)) return res.json({ ok: false, error: 'כתובת המייל לא תקינה' });
   if (password.length < 6) return res.json({ ok: false, error: 'סיסמה חייבת להכיל לפחות 6 תווים' });
 
   const users = loadUsers();
@@ -2440,6 +2506,7 @@ app.post('/api/data', authMiddleware, (req, res) => {
   if (req.body && 'lastBankFile' in req.body) delete req.body.lastBankFile;             // v2.14.104 — display-only, built by GET /api/data
   if (req.body && 'projectLedgers' in req.body) delete req.body.projectLedgers;         // v2.14.109 — server-owned (POST /api/project-ledger only)
   if (req.body && 'waGroups' in req.body) delete req.body.waGroups;                     // v2.14.118 — server-owned (POST /api/wa/groups only)
+  if (req.body && (hasUnsafeId(req.body.tenants) || hasUnsafeId(req.body.reports) || hasUnsafeId(req.body.blMessages))) return res.status(400).json({ ok: false, error: 'מזהה לא תקין בנתונים' });   // v2.14.119
   // v2.14.88 (P2) — the project part of combined transfers (manual import / manual mark).
   // Never persisted; checked and written inside the sentLog sync below (same save).
   // (kept on `req`, not in a local: the sync block below is also run standalone by the tests)
@@ -8683,7 +8750,7 @@ async function ensureNodeModulesZip() {
     console.error('[modules] Download failed:', e.message);
   }
 }
-ensureNodeModulesZip();
+if (WA_MODE === 'cloud') ensureNodeModulesZip();   // v2.14.119 — Bridge only
 
 // Admin endpoint to re-download manually
 app.get('/api/admin/init-modules', async (req, res) => {
@@ -8946,7 +9013,8 @@ app.get('/api/portal/meetings', (req, res) => {
 
 // POST /api/portal/meetings/:id/confirm — tenant confirms meeting
 app.post('/api/portal/meetings/:id/confirm', async (req, res) => {
-  const { token, type, note } = req.body; // type: 'agree' | 'disagree'
+  const { token } = req.body;
+  const type = req.body.type === 'disagree' ? 'disagree' : 'agree', note = cleanText(req.body.note, 1000);   // v2.14.119
   if (!token) return res.status(401).json({ ok: false });
   const tokens = loadPortalTokens();
   const entry  = tokens[token];
@@ -8974,7 +9042,7 @@ app.post('/api/portal/meetings/:id/confirm', async (req, res) => {
       if (user && d.config && d.config.vaadPhone) {
         await sendWaMsg(entry.tenantDataId, d.config.vaadPhone, msg);
       } else if (user && user.email) {
-        await sendEmailResend(user.email, `אי-הסכמה לאסיפה — ${mtg.date}`, msg.replace(/\n/g,'<br>'));
+        await sendEmailResend(user.email, `אי-הסכמה לאסיפה — ${mtg.date}`, escHtmlSrv(msg).replace(/\n/g,'<br>'));
       }
     } catch(e) { /* התראה נכשלה — לא קריטי */ }
   }
@@ -9002,82 +9070,8 @@ app.get('/api/meetings/:id/confirmations', authMiddleware, (req, res) => {
 //    the wildcard GET /api/portal/:token, otherwise Express will match
 //    e.g. "tickets" as the :token param and return "לינק לא תקין".
 
-// ── one-time fix: תקן תשלום אפריל לדייר ספציפי ──
-app.get('/api/admin/fix-payment', (req, res) => {
-  const { token, tenantId, month, paid } = req.query;
-  if (!token) return res.status(401).json({ error: 'חסר token' });
-  try { jwt.verify(token, JWT_SECRET); } catch(e) { return res.status(401).json({ error: 'token לא תקין' }); }
-  const users = loadUsers();
-  let fixed = false;
-  for (const user of users) {
-    if (!user.tenantId) continue;
-    try {
-      const d = loadTenantData(user.tenantId);
-      if (!d.paymentHistory || !d.paymentHistory[tenantId]) continue;
-      const rec = d.paymentHistory[tenantId].find(r => r.month === month);
-      if (rec) {
-        rec.paid = paid !== 'false';
-        if (rec.paid && !rec.date) rec.date = '2026-04-29';
-        saveTenantData(user.tenantId, { paymentHistory: d.paymentHistory });
-        fixed = true;
-        break;
-      }
-    } catch(e) {}
-  }
-  res.json({ ok: fixed, message: fixed ? `עודכן` : `לא נמצאה רשומה` });
-});
-// ── one-time fix: מחק רשומות חודש שגויות שנוצרו ע"י BankSync ──
-app.get('/api/admin/fix-month', (req, res) => {
-  const { token, month } = req.query;
-  if (!token) return res.status(401).json({ error: 'חסר token' });
-  try { jwt.verify(token, JWT_SECRET); } catch(e) { return res.status(401).json({ error: 'token לא תקין' }); }
-  const targetMonth = month || '2026-05';
-  const users = loadUsers();
-  let fixed = 0;
-  for (const user of users) {
-    if (!user.tenantId) continue;
-    try {
-      const d = loadTenantData(user.tenantId);
-      if (!d.paymentHistory) continue;
-      let changed = false;
-      Object.keys(d.paymentHistory).forEach(tid => {
-        const before = d.paymentHistory[tid].length;
-        d.paymentHistory[tid] = d.paymentHistory[tid].filter(r => r.month !== targetMonth);
-        if (d.paymentHistory[tid].length < before) { fixed += before - d.paymentHistory[tid].length; changed = true; }
-      });
-      if (changed) saveTenantData(user.tenantId, { paymentHistory: d.paymentHistory });
-    } catch(e) {}
-  }
-  res.json({ ok: true, fixed, message: `נמחקו ${fixed} רשומות ${targetMonth}` });
-});
-
-// One-off data-repair endpoint kept for historical incidents. Not part of normal flow.
-app.get('/api/admin/fix-wasent', (req, res) => {
-  const token = req.query.token || (req.headers.authorization || '').replace('Bearer ', '');
-  if (!token) return res.status(401).json({ error: 'חסר token' });
-  try { jwt.verify(token, JWT_SECRET); } catch(e) { return res.status(401).json({ error: 'token לא תקין' }); }
-  const users = loadUsers();
-  let fixed = 0;
-  for (const user of users) {
-    if (!user.tenantId) continue;
-    try {
-      const d = loadTenantData(user.tenantId);
-      if (!d.paymentHistory) continue;
-      let changed = false;
-      Object.keys(d.paymentHistory).forEach(tid => {
-        d.paymentHistory[tid].forEach(r => {
-          if (r.type === 'wa_sent' && r.paid === true) {
-            r.paid = false;
-            fixed++;
-            changed = true;
-          }
-        });
-      });
-      if (changed) saveTenantData(user.tenantId, { paymentHistory: d.paymentHistory });
-    } catch(e) {}
-  }
-  res.json({ ok: true, fixed, message: `תוקנו ${fixed} רשומות wa_sent` });
-});
+// v2.14.119 — GET /api/admin/fix-payment, fix-month and fix-wasent were REMOVED: they accepted any
+// customer's token and wrote paymentHistory in EVERY building. One building → POST /api/fix-payment-history.
 
 // Read-only diagnostic dump of what the portal computes for one token. No writes.
 app.get('/api/portal/debug/:token', (req, res) => {
@@ -9100,8 +9094,12 @@ app.get('/api/portal/debug/:token', (req, res) => {
 
 // POST /api/portal/ticket — tenant opens ticket via portal
 app.post('/api/portal/ticket', (req, res) => {
-  const { token, category, description, location, floor, entrance, priority } = req.body;
+  const { token, category } = req.body;
+  // v2.14.119 — closed lists + length caps: this text comes from a public link.
+  const description = cleanText(req.body.description, 2000), floor = cleanLine(req.body.floor, 20), entrance = cleanLine(req.body.entrance, 20);
+  const location = req.body.location === 'דירה' ? 'דירה' : 'כללי', priority = req.body.priority === 'דחוף' ? 'דחוף' : 'רגיל';
   if (!token || !category || !description) return res.json({ ok: false, error: 'חסרים פרטים' });
+  if (!TICKET_CATEGORIES.includes(category)) return res.json({ ok: false, error: 'קטגוריה לא תקינה' });
   const tokens = loadPortalTokens();
   const entry  = tokens[token];
   if (!entry || Date.now() > entry.expires) return res.status(401).json({ ok: false, error: 'לינק לא תקין' });
@@ -9165,7 +9163,7 @@ app.patch('/api/portal/ticket/:id/close', (req, res) => {
   const ticket  = tickets.find(t => t.id === req.params.id && String(t.tenantId) === entry.tenantId);
   if (!ticket) return res.status(404).json({ ok: false, error: 'טיקט לא נמצא' });
   ticket.status    = 'נסגר';
-  ticket.lastNote  = req.body.note || 'נסגר על ידי הדייר';
+  ticket.lastNote  = cleanText(req.body.note, 500) || 'נסגר על ידי הדייר';
   ticket.updatedAt = new Date().toISOString();
   ticket.history.push({ status: 'נסגר', note: ticket.lastNote, ts: new Date().toISOString(), by: entry.tenantId });
   saveTickets(entry.tenantDataId, tickets);
@@ -13990,6 +13988,14 @@ function reconnectExistingSessions() {
     }, i * 4000);
   });
 }
+
+// ── v2.14.119 — last middleware: every route error ends here (JSON, no stack to the client) ──
+app.use((err, req, res, next) => {
+  const status = (err && err.status >= 400 && err.status < 500) ? err.status : 500;
+  if (status === 500) console.error('[route error]', req.method, req.path, err && err.stack ? err.stack : err);
+  if (res.headersSent) return next(err);
+  res.status(status).json({ ok: false, error: status === 413 ? 'הקובץ גדול מדי' : status < 500 ? 'בקשה לא תקינה' : 'שגיאת שרת' });
+});
 
 app.listen(PORT, () => {
   console.log('');

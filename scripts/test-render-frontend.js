@@ -419,7 +419,7 @@ t.section('app.html — extra accounts survive the async race (v2.13.33)');
 {
   const app = readSource('public/app.html');
   const fns = 'const VP_MONTHS=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];\n'
-    + extractFunctions(app, ['offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'buildTenantStatusRows', 'showTenantStatusList']);
+    + extractFunctions(app, ['offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'buildTenantStatusRows', 'showTenantStatusList', 'esc']);
 
   // Real building, verbatim from /api/data
   const REAL = [
@@ -1859,7 +1859,7 @@ t.section('v2.14.43 — reset split (client) + admin openingDebt reset');
   t.eq('admin handler previews with dryRun first', /dryRun:\s*true/.test(adm.slice(adm.indexOf('function resetBuildingFull'))), true);
   t.eq('admin handler calls the endpoint', adm.includes("'/api/admin/reset-building-full'"), true);
   t.eq('admin handler confirm says irreversible', adm.slice(adm.indexOf('function resetBuildingFull')).includes('בלתי-הפיכה'), true);
-  t.eq('admin 🧨 tooltip describes full wipe', /resetBuildingFull\([^\n]*title="ניקוי מלא של הבניין/.test(adm), true);
+  t.eq('admin 🧨 tooltip describes full wipe', /act\('resetBuildingFull'[^\n]*title="ניקוי מלא של הבניין/.test(adm), true);
 
   // v2.14.52 — manual bank import + tenant edit reload server-computed fields (no F5).
   {
@@ -1921,7 +1921,7 @@ t.section('v2.14.43 — reset split (client) + admin openingDebt reset');
   t.eq('guide: clean slate BEFORE tenants import', guide2.includes('קודם 🧹 התחלה נקייה, ורק אחר כך ייבוא קובץ החברים'), true);
 
   // TOOLTIPS: every customer-row action button has a title=.
-  const rowStart = adm.indexOf('<button class="btn btn-sm btn-blue" onclick=\'openPlanModal');
+  const rowStart = adm.indexOf('<button class="btn btn-sm btn-blue" ${act(\'openPlanModal');
   const rowBlock = adm.slice(rowStart, rowStart + 1900);
   const btnCount = (rowBlock.match(/<button /g) || []).length;
   const titleCount = (rowBlock.match(/title="/g) || []).length;
@@ -4724,7 +4724,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
       { id: 1, name: 'לימור', suspended: true, currentBalance: { status: 'exempt', shortfall: 0, expected: 0, paidAmount: 0 }, owedCurrent: 0, owedPrior: 2760 },
       { id: 2, name: 'מירי', currentBalance: { status: 'paid', shortfall: 0, expected: 250, paidAmount: 250 }, owedCurrent: 0, owedPrior: 100 },
       { id: 3, name: 'ארז', suspended: true, currentBalance: { status: 'paid', shortfall: 0, expected: 250, paidAmount: 250 }, owedCurrent: 0, owedPrior: 50 } ];
-    const F = run89(['buildTenantStatusRows', 'offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'showTenantStatusList'], {
+    const F = run89(['esc', 'buildTenantStatusRows', 'offsetLastClosed', 'offsetNoteFromHistory', 'tenantOffsetNote', 'tenantOffsetNotes', 'showTenantStatusList'], {
       data: { tenants, paymentHistory: {} }, accountsStatus: {}, document: doc, getEffectiveMonth: () => 'נובמבר', VP_MONTHS: [] });
     const rows = F.buildTenantStatusRows();
     t.eq('row flag: exempt for the suspended + unpaid; a suspended member who PAID is not', rows.map(r => r.exempt), [true, false, false]);
@@ -6045,7 +6045,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
       });
     }));
   }
-  t.eq('admin ↗️ button only for Super Admin and a customer with a building', adm.includes("${adminRole === 'super' && u.tenantId ? `<button class=\"btn btn-sm btn-ghost\" onclick='openCustomerSystem(\"${u.email}\")'"), true);
+  t.eq('admin ↗️ button only for Super Admin and a customer with a building', adm.includes("${adminRole === 'super' && u.tenantId ? `<button class=\"btn btn-sm btn-ghost\" ${act('openCustomerSystem', [u.email])}"), true);
 }
 
 // ════════════════════════════════════════════════════════════════

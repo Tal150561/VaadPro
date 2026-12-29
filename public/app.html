@@ -351,6 +351,9 @@
   var impTok = null;
   try { impTok = sessionStorage.getItem('vp_imp_token'); } catch (e) {}
   window._vpImp = !!impTok;
+  // v2.14.119 — a tab opened from the admin panel starts with a COPY of its sessionStorage:
+  // drop the admin session here, so nothing in a customer's building can read it.
+  try { ['token','email','role','name'].forEach(function(k){ sessionStorage.removeItem('vaadpro_admin_' + k); }); } catch (e) {}
   const token = impTok || localStorage.getItem('vp_token');
   if (!token) { window.location.href = '/index.html'; return; }
 
@@ -2132,7 +2135,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.118';
+const HTML_VERSION = '2.14.119';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -4126,14 +4129,14 @@ function startEdit(id) {
   const row=document.getElementById('row-'+id); if(!row) return;
   isEditing = true;
   const cells=row.querySelectorAll('td');
-  cells[0].innerHTML='<input id="epl-'+id+'" value="'+(t.propertyLabel||'').replace(/"/g,'&quot;')+'" style="width:100%;margin-bottom:4px;font-size:0.79rem;" placeholder="תווית נכס (אופציונלי)"><input id="en-'+id+'" value="'+t.name+'" style="width:100%;" placeholder="שם איש קשר">';
+  cells[0].innerHTML='<input id="epl-'+id+'" value="'+esc(t.propertyLabel||'')+'" style="width:100%;margin-bottom:4px;font-size:0.79rem;" placeholder="תווית נכס (אופציונלי)"><input id="en-'+id+'" value="'+esc(t.name)+'" style="width:100%;" placeholder="שם איש קשר">';
   var _isKibbutz = (data.config && data.config.orgType === 'kibbutz');
-  var _aptEdit = '<input id="eapt-'+id+'" type="number" value="'+(t.aptNumber||'')+'" style="width:100%;font-size:0.79rem;" placeholder="מספר דירה (לזיהוי הערה)" min="1">';
-  var _gushEdit = '<input id="egush-'+id+'" type="text" value="'+(t.gushChelka||'').replace(/"/g,'&quot;')+'" style="width:100%;font-size:0.79rem;" placeholder="גוש/חלקה (לדוגמה: 1234/56)">';
-  cells[1].innerHTML='<input id="ek-'+id+'" value="'+(t.keywords||'')+'" style="width:100%;font-size:0.79rem;margin-bottom:4px;" placeholder="מילות חיפוש">' + (_isKibbutz ? _gushEdit : _aptEdit);
-  cells[2].innerHTML='<input id="ep-'+id+'" value="'+t.phone+'" style="width:100%;direction:ltr;" placeholder="טלפון">';
-  cells[3].innerHTML='<input id="ee-'+id+'" value="'+(t.email||'')+'" style="width:100%;direction:ltr;font-size:0.82rem;" placeholder="email@example.com">';
-  cells[4].innerHTML='<input id="ea-'+id+'" type="number" value="'+(t.customAmount||'')+'" style="width:80px;" placeholder="ברירת מחדל" min="1"> <span style="font-size:0.75rem;color:var(--text3);">סכום</span> <input id="eod-'+id+'" type="number" value="'+(t.openingDebt||0)+'" style="width:80px;margin-right:8px;" placeholder="0"> <span style="font-size:0.75rem;color:var(--text3);">יתרת פתיחה (חוב/זכות)</span><br><label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;"><input id="esusp-'+id+'" type="checkbox" '+(t.suspended===true?'checked':'')+'> ⏸ השהה מגבייה (פטור מדמי ועד)</label> <label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;" title="מאיזה חודש הדייר פטור. חודשים שלפני כן נספרים בדוח הגבייה כחיוב רגיל.">מחודש <input id="esuspfrom-'+id+'" type="month" value="'+suspOpenFrom(t)+'" style="width:150px;"></label>';
+  var _aptEdit = '<input id="eapt-'+id+'" type="number" value="'+esc(t.aptNumber||'')+'" style="width:100%;font-size:0.79rem;" placeholder="מספר דירה (לזיהוי הערה)" min="1">';
+  var _gushEdit = '<input id="egush-'+id+'" type="text" value="'+esc(t.gushChelka||'')+'" style="width:100%;font-size:0.79rem;" placeholder="גוש/חלקה (לדוגמה: 1234/56)">';
+  cells[1].innerHTML='<input id="ek-'+id+'" value="'+esc(t.keywords||'')+'" style="width:100%;font-size:0.79rem;margin-bottom:4px;" placeholder="מילות חיפוש">' + (_isKibbutz ? _gushEdit : _aptEdit);
+  cells[2].innerHTML='<input id="ep-'+id+'" value="'+esc(t.phone)+'" style="width:100%;direction:ltr;" placeholder="טלפון">';
+  cells[3].innerHTML='<input id="ee-'+id+'" value="'+esc(t.email||'')+'" style="width:100%;direction:ltr;font-size:0.82rem;" placeholder="email@example.com">';
+  cells[4].innerHTML='<input id="ea-'+id+'" type="number" value="'+esc(t.customAmount||'')+'" style="width:80px;" placeholder="ברירת מחדל" min="1"> <span style="font-size:0.75rem;color:var(--text3);">סכום</span> <input id="eod-'+id+'" type="number" value="'+(t.openingDebt||0)+'" style="width:80px;margin-right:8px;" placeholder="0"> <span style="font-size:0.75rem;color:var(--text3);">יתרת פתיחה (חוב/זכות)</span><br><label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;"><input id="esusp-'+id+'" type="checkbox" '+(t.suspended===true?'checked':'')+'> ⏸ השהה מגבייה (פטור מדמי ועד)</label> <label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;" title="מאיזה חודש הדייר פטור. חודשים שלפני כן נספרים בדוח הגבייה כחיוב רגיל.">מחודש <input id="esuspfrom-'+id+'" type="month" value="'+suspOpenFrom(t)+'" style="width:150px;"></label>';
   cells[5].innerHTML='<button class="btn btn-green btn-sm" onclick="saveEdit('+id+')">💾 שמור</button> <button class="btn btn-secondary btn-sm" onclick="cancelEdit()">✕</button>';
   document.getElementById('en-'+id).focus();
 }
@@ -5401,7 +5404,7 @@ function showPayersReport() {
   if (unpaid.length) {
     h += '<div style="margin-bottom:8px;font-weight:700;color:var(--danger);">⏳ טרם שילמו ('+unpaid.length+'):</div>';
     h += '<ul style="margin:0 0 16px;padding-right:20px;font-size:0.88rem;line-height:1.7;">';
-    unpaid.forEach(function(u){ h += '<li>'+u.name+' <span style="color:var(--text3);">— '+u.amount.toLocaleString()+'₪</span></li>'; });
+    unpaid.forEach(function(u){ h += '<li>'+esc(u.name)+' <span style="color:var(--text3);">— '+u.amount.toLocaleString()+'₪</span></li>'; });
     h += '</ul>';
   } else {
     h += '<div style="color:var(--accent);font-weight:700;margin-bottom:16px;">✅ כל הדיירים שילמו!</div>';
@@ -5410,7 +5413,7 @@ function showPayersReport() {
   if (paid.length) {
     h += '<div style="margin-bottom:8px;font-weight:700;color:var(--accent);">✓ שילמו ('+paid.length+'):</div>';
     h += '<ul style="margin:0;padding-right:20px;font-size:0.88rem;line-height:1.7;">';
-    paid.forEach(function(p){ h += '<li>'+p.name+' <span style="color:var(--text3);">— '+p.amount.toLocaleString()+'₪ ('+p.via+')</span></li>'; });
+    paid.forEach(function(p){ h += '<li>'+esc(p.name)+' <span style="color:var(--text3);">— '+p.amount.toLocaleString()+'₪ ('+p.via+')</span></li>'; });
     h += '</ul>';
   }
 
@@ -5832,9 +5835,9 @@ function render() {
       else sb='<span class="badge badge-pending">⏳ ממתין</span>';
       h+='<tr id="row-'+t.id+'">';
       h+='<td>'+tenantNameCellHtml(t)+'</td>';
-      h+='<td style="font-size:0.77rem;color:var(--text2);">'+(t.keywords||'<span style="opacity:.4;">—</span>')+'</td>';
-      h+='<td style="direction:ltr;text-align:right;font-family:monospace;font-size:0.81rem;">'+t.phone+'</td>';
-      h+='<td style="font-size:0.78rem;color:var(--text2);direction:ltr;">'+(t.email||'<span style="opacity:.35;">—</span>')+'</td>';
+      h+='<td style="font-size:0.77rem;color:var(--text2);">'+(t.keywords?esc(t.keywords):'<span style="opacity:.4;">—</span>')+'</td>';
+      h+='<td style="direction:ltr;text-align:right;font-family:monospace;font-size:0.81rem;">'+esc(t.phone)+'</td>';
+      h+='<td style="font-size:0.78rem;color:var(--text2);direction:ltr;">'+(t.email?esc(t.email):'<span style="opacity:.35;">—</span>')+'</td>';
       // v2.14.68 — an explicit ₪0 fee IS charged the default everywhere (customAmount ||
       // config.amount, incl. month-close) — so "ברירת מחדל" is the truth; say why.
       const zeroFee = t.customAmount === 0;   // a STRING '0' is truthy → shown as ₪0, and the server also charges 0 for it
@@ -5991,7 +5994,7 @@ function render() {
       }
       if (_mainLbl) debtCell = _mainLbl + debtCell;
             h+='<tr>';
-      h+='<td><input type="checkbox" class="pay-select" data-id="'+t.id+'" data-name="'+t.name.replace(/"/g,'&quot;')+'" data-phone="'+t.phone+'"'+(histView?' disabled':'')+'></td>';
+      h+='<td><input type="checkbox" class="pay-select" data-id="'+t.id+'" data-name="'+esc(t.name)+'" data-phone="'+esc(t.phone)+'"'+(histView?' disabled':'')+'></td>';
       h+='<td>'+tenantNameCellHtml(t)+'</td>';
       h+='<td>'+debtCell+'</td>';
       h+='<td>'+sb+'</td>';
@@ -6005,7 +6008,7 @@ function render() {
         h+='<td style="font-size:0.75rem;color:var(--text3);">🔒 לקריאה בלבד</td><td></td>';
       } else {
         h+='<td><button id="send-btn-'+t.id+'" class="btn btn-green btn-sm" onclick="sendOne('+t.id+')"'+(_accN?' title="'+esc(paySendTitle(paySendTargets(t,_accN),_accN))+'"':'')+'>'+paySendBtnHtml(t)+'</button></td>'
-          + '<td><button class="btn btn-sm" style="background:rgba(99,102,241,.12);color:#818cf8;border:1px solid rgba(99,102,241,.2);" onclick="sendPortalLink('+t.id+',\''+t.name.replace(/'/g,"\'")+'\')" title="שלח לינק פורטל אישי">🔗</button></td>';
+          + '<td><button class="btn btn-sm" style="background:rgba(99,102,241,.12);color:#818cf8;border:1px solid rgba(99,102,241,.2);" data-n="'+esc(t.name)+'" onclick="sendPortalLink('+t.id+',this.dataset.n)" title="שלח לינק פורטל אישי">🔗</button></td>';
       }
       h+='</tr>';
     });
@@ -9107,8 +9110,8 @@ function rptToggleSendList() {
     let h = '';
     data.tenants.forEach(function(t) {
       h += '<div class="send-list-row">';
-      h += '<span style="flex:1;font-weight:600;">'+t.name+'</span>';
-      h += '<span style="font-size:0.79rem;color:var(--text2);font-family:monospace;">'+t.phone+'</span>';
+      h += '<span style="flex:1;font-weight:600;">'+esc(t.name)+'</span>';
+      h += '<span style="font-size:0.79rem;color:var(--text2);font-family:monospace;">'+esc(t.phone)+'</span>';
       h += '<button id="rptSend-'+t.id+'" class="btn btn-green btn-sm" style="margin-right:10px;" onclick="rptSendOne('+t.id+')">📱 שלח</button>';
       h += '</div>';
     });
@@ -9319,8 +9322,8 @@ function blRenderTenantGrid() {
   grid.innerHTML = data.tenants.map(function(t) {
     return '<label class="tenant-chip" id="blChip-'+t.id+'">' +
       '<input type="checkbox" id="blCb-'+t.id+'" onchange="blChipToggle('+t.id+',this)">' +
-      '<span style="flex:1;">'+t.name+'</span>' +
-      '<span style="font-size:0.73rem;color:var(--text2);font-family:monospace;">'+t.phone+'</span>' +
+      '<span style="flex:1;">'+esc(t.name)+'</span>' +
+      '<span style="font-size:0.73rem;color:var(--text2);font-family:monospace;">'+esc(t.phone)+'</span>' +
     '</label>';
   }).join('');
   blUpdateSelectedCount();
@@ -9703,7 +9706,7 @@ function blRenderHistory() {
     return '<div class="bulletin-item">' +
       '<div class="bulletin-item-header">' +
         '<div>' +
-          (msg.subject ? '<div style="font-weight:700;margin-bottom:3px;">'+msg.subject+'</div>' : '') +
+          (msg.subject ? '<div style="font-weight:700;margin-bottom:3px;">'+esc(msg.subject)+'</div>' : '') +
           '<div class="bulletin-status-row">'+statusLine+'</div>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-shrink:0;">' +
@@ -9711,7 +9714,7 @@ function blRenderHistory() {
           '<button class="btn btn-danger-soft" onclick="blDeleteMessage('+msg.id+')">🗑️</button>' +
         '</div>' +
       '</div>' +
-      '<div class="bulletin-item-text">'+preview+'</div>' +
+      '<div class="bulletin-item-text">'+esc(preview)+'</div>' +
       (recipientTags ? '<div class="bulletin-recipients">'+recipientTags+'</div>' : '') +
     '</div>';
   }).join('');
@@ -9732,7 +9735,7 @@ async function repairTariffs(dryRun) {
       body: JSON.stringify({ dryRun: !!dryRun })
     });
     const d = await r.json();
-    if (!d.ok) { if (out) out.innerHTML = '<span style="color:var(--danger);font-size:0.83rem;">❌ ' + (d.error || 'שגיאה') + '</span>'; return; }
+    if (!d.ok) { if (out) out.innerHTML = '<span style="color:var(--danger);font-size:0.83rem;">❌ ' + esc(d.error || 'שגיאה') + '</span>'; return; }
     if (!d.count) {
       if (out) out.innerHTML = '<span style="color:var(--accent);font-size:0.85rem;">✅ לא נמצאו סכומים שגויים — הכל תקין.</span>';
       return;
@@ -9742,7 +9745,7 @@ async function repairTariffs(dryRun) {
           + '</div><div style="display:grid;gap:5px;">';
     d.changes.forEach(function(c) {
       h += '<div style="font-size:0.79rem;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;">'
-         + '<strong>' + c.tenant + '</strong> · ' + c.month + ' — '
+         + '<strong>' + esc(c.tenant) + '</strong> · ' + esc(c.month) + ' — '
          + 'סכום צפוי: <span style="color:var(--danger);text-decoration:line-through;">₪' + c.from + '</span> '
          + '→ <span style="color:var(--accent);font-weight:700;">₪' + c.to + '</span>'
          + (c.paidAmount != null ? ' <span style="color:var(--text3);">(שילם בפועל ₪' + c.paidAmount + ')</span>' : '')
@@ -9767,7 +9770,7 @@ async function undoLastImport(dryRun) {
     if (d.reason === 'none') return box('var(--text3)', 'ℹ️ <strong>אין ייבוא לביטול.</strong> ביטול אפשרי רק לייבוא האחרון שרשם תשלומים חדשים מאז עדכון המערכת (גרסה 2.14.53). ייבוא שכל התנועות בו כבר יובאו בעבר אינו נחשב.<br>אם הייבוא האחרון כבר בוטל, או שבוצעה "התחלה נקייה" מאז — גם אז אין מה לבטל.');
     if (d.reason === 'closed') return box('#e5484d', '⛔ <strong>הביטול חסום:</strong> אחרי הייבוא נסגר חודש (' + (d.months || []).join(', ') + '), והתשלומים כבר נכנסו ליתרות הדיירים.<br>לתיקון דייר בודד — ערוך את "יתרת הפתיחה" שלו. לתיקון כללי — פנה לתמיכה.');
     return box('#e5484d', '⛔ <strong>הביטול חסום:</strong> אחרי הייבוא בוצע שינוי ידני בנתונים שהייבוא רשם' +
-      ((d.names || []).length ? ' — אצל: <strong>' + d.names.join(', ') + '</strong>' : '') +
+      ((d.names || []).length ? ' — אצל: <strong>' + esc(d.names.join(', ')) + '</strong>' : '') +
       (d.queueConflict ? ' (וגם ברשימת התשלומים הממתינים להכרעה)' : '') +
       '.<br><strong>מה עושים:</strong> החזר את השינוי הידני ונסה שוב — <strong>או</strong> השתמש ב-🧹 "התחלה נקייה" (למטה) ואז ייבא מחדש את קבצי הבנק הנכונים.');
   };
@@ -9776,8 +9779,8 @@ async function undoLastImport(dryRun) {
     const src = sm.source === 'agent' ? '🤖 אוטומטי (BankSync)' : '🖱️ ידני';
     return box(done ? 'var(--accent)' : '#e3b341',
       (done ? '✅ <strong>הייבוא בוטל.</strong>' : '🔍 <strong>ייבוא שיבוטל:</strong>') + '<br>' +
-      'מתי: ' + when + ' · מקור: ' + src + (sm.month ? ' · חודש: ' + sm.month : '') + '<br>' +
-      'דיירים: <strong>' + (sm.tenants || 0) + '</strong>' + ((sm.names || []).length ? ' — ' + sm.names.join(', ') : '') + '<br>' +
+      'מתי: ' + when + ' · מקור: ' + src + (sm.month ? ' · חודש: ' + esc(sm.month) : '') + '<br>' +
+      'דיירים: <strong>' + (sm.tenants || 0) + '</strong>' + ((sm.names || []).length ? ' — ' + esc(sm.names.join(', ')) : '') + '<br>' +
       'רישומי תשלום: ' + (sm.sentLogKeys || 0) + ' · זיכרון ייבוא: ' + (sm.fingerprints || 0));
   };
   if (!dryRun) {
@@ -9791,7 +9794,7 @@ async function undoLastImport(dryRun) {
     });
     const d = await r.json();
     if (d.blocked) { if (out) out.innerHTML = blockedHtml(d); return; }
-    if (!d.ok) { if (out) out.innerHTML = box('#e5484d', '❌ ' + (d.error || 'שגיאה')); return; }
+    if (!d.ok) { if (out) out.innerHTML = box('#e5484d', '❌ ' + esc(d.error || 'שגיאה')); return; }
     let h = infoHtml(d.summary || {}, !dryRun);
     if (!dryRun && d.backupFile) h += '<div class="hint" style="margin-top:8px;">💾 גיבוי נשמר: ' + d.backupFile + '</div>';
     if (out) out.innerHTML = h;
@@ -9820,7 +9823,7 @@ async function resetBuildingPayments(dryRun) {
       body: JSON.stringify({ dryRun: !!dryRun })
     });
     const d = await r.json();
-    if (!d.ok) { if (out) out.innerHTML = '<span style="color:var(--danger);font-size:0.83rem;">❌ ' + (d.error || 'שגיאה') + '</span>'; return; }
+    if (!d.ok) { if (out) out.innerHTML = '<span style="color:var(--danger);font-size:0.83rem;">❌ ' + esc(d.error || 'שגיאה') + '</span>'; return; }
     const s = d.summary || {};
     const phTotal = (s.paymentHistoryRecordsMain || 0) + (s.paymentHistoryRecordsExtra || 0);
     const slTotal = (s.sentLogMain || 0) + (s.sentLogExtra || 0);
@@ -10367,9 +10370,9 @@ function trendRenderSaved() {
 
   el.innerHTML = savedReports.map(function(r) {
     return '<div class="saved-report-item">' +
-      '<div class="sri-name">📊 ' + r.label + '</div>' +
+      '<div class="sri-name">📊 ' + esc(r.label) + '</div>' +
       '<div class="sri-meta">' + r.dateFrom + ' → ' + r.dateTo + ' | סה"כ: ' + r.total.toLocaleString() + '₪</div>' +
-      '<button class="btn btn-danger-soft" onclick="trendDeleteReport('+r.id+')">🗑️</button>' +
+      '<button class="btn btn-danger-soft" onclick="trendDeleteReport('+(Number(r.id)||0)+')">🗑️</button>' +
     '</div>';
   }).join('');
 
@@ -10397,7 +10400,7 @@ function trendBuildSelects() {
   const base    = document.getElementById('trendBase');
   const compare = document.getElementById('trendCompare');
   const opts = groups.map(function(g){
-    return '<option value="'+g.key+'">'+g.label+'</option>';
+    return '<option value="'+esc(g.key)+'">'+esc(g.label)+'</option>';
   }).join('');
   base.innerHTML    = opts;
   compare.innerHTML = opts;
@@ -10859,7 +10862,7 @@ async function trendExportHTML() {
   const diffColor = td_total > 0 ? '#c0392b' : td_total < 0 ? '#27ae60' : '#555';
 
   const html = '<!DOCTYPE html><html dir="rtl" lang="he"><head><meta charset="UTF-8">' +
-    '<title>דוח השוואת הוצאות — ' + base.label + ' vs ' + cmp.label + '</title>' +
+    '<title>דוח השוואת הוצאות — ' + escHtml(base.label) + ' vs ' + escHtml(cmp.label) + '</title>' +
     '<style>' +
     'body{font-family:Arial,sans-serif;margin:0;padding:24px;background:#f5f5f5;color:#222;}' +
     '.report{max-width:900px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 2px 12px rgba(0,0,0,.1);}' +
@@ -10893,14 +10896,14 @@ async function trendExportHTML() {
     '</style></head><body>' +
     '<div class="report">' +
     '<h1>דוח השוואת הוצאות</h1>' +
-    '<div class="subtitle">הופק ב-' + new Date().toLocaleDateString('he-IL') + ' | ' + base.label + ' לעומת ' + cmp.label + '</div>' +
+    '<div class="subtitle">הופק ב-' + new Date().toLocaleDateString('he-IL') + ' | ' + escHtml(base.label) + ' לעומת ' + escHtml(cmp.label) + '</div>' +
     '<div class="summary">' +
-    '<div class="sum-card"><div class="val">' + base.total.toLocaleString() + ' ₪</div><div class="lbl">' + base.label + '</div></div>' +
-    '<div class="sum-card"><div class="val">' + cmp.total.toLocaleString() + ' ₪</div><div class="lbl">' + cmp.label + '</div></div>' +
+    '<div class="sum-card"><div class="val">' + base.total.toLocaleString() + ' ₪</div><div class="lbl">' + escHtml(base.label) + '</div></div>' +
+    '<div class="sum-card"><div class="val">' + cmp.total.toLocaleString() + ' ₪</div><div class="lbl">' + escHtml(cmp.label) + '</div></div>' +
     '<div class="sum-card"><div class="val" style="color:' + diffColor + '">' + (td_total>0?'+':'') + td_total.toLocaleString() + ' ₪</div><div class="lbl">שינוי (' + (td_total>0?'+':'') + pct_total + '%)</div></div>' +
     '</div>' +
     '<div class="section"><h2>פירוט לפי קטגוריה</h2>' +
-    '<table><thead><tr><th>קטגוריה</th><th>' + base.label + '</th><th>' + cmp.label + '</th><th>שינוי</th><th>שינוי %</th><th>מגמה</th></tr></thead>' +
+    '<table><thead><tr><th>קטגוריה</th><th>' + escHtml(base.label) + '</th><th>' + escHtml(cmp.label) + '</th><th>שינוי</th><th>שינוי %</th><th>מגמה</th></tr></thead>' +
     '<tbody>' + tableRows +
     '<tr><td>סה"כ</td><td style="text-align:left">' + base.total.toLocaleString() + ' ₪</td><td style="text-align:left">' + cmp.total.toLocaleString() + ' ₪</td>' +
     '<td style="text-align:left;color:' + diffColor + ';font-weight:bold">' + (td_total>0?'+':'') + td_total.toLocaleString() + ' ₪</td>' +
@@ -10961,7 +10964,7 @@ async function tktLoad(btnEl) {
     if (nc) { nc.innerHTML = '<option value="">בחר קטגוריה</option>' + tktCategories.map(c => '<option>'+c+'</option>').join(''); }
     // Populate tenant select
     const ts = document.getElementById('tktTenantId');
-    if (ts) { ts.innerHTML = '<option value="">ועד הבית</option>' + (data.tenants||[]).map(t => '<option value="'+t.id+'">'+t.name+'</option>').join(''); }
+    if (ts) { ts.innerHTML = '<option value="">ועד הבית</option>' + (data.tenants||[]).map(t => '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join(''); }
     tktRender();
     // Update badge
     const open = tktData.filter(t => t.status !== 'נסגר' && t.status !== 'לא רלוונטי').length;
@@ -10986,20 +10989,20 @@ function tktRender() {
   el.innerHTML = list.map(function(t) {
     var color = TKT_STATUS_COLOR[t.status] || '#818cf8';
     var urgent = t.priority === 'דחוף' ? '<span style="color:#f85149;font-weight:700;font-size:0.72rem;margin-left:6px;">🔴 דחוף</span>' : '';
-    var costStr = (t.cost !== null && t.cost !== '') ? ' · עלות: ₪'+t.cost : '';
-    var loc = t.location === 'דירה' ? 'קומה '+(t.floor||'?')+(t.entrance?' כניסה '+t.entrance:'') : 'בניין כללי';
+    var costStr = (t.cost !== null && t.cost !== '') ? ' · עלות: ₪'+esc(t.cost) : '';
+    var loc = t.location === 'דירה' ? 'קומה '+esc(t.floor||'?')+(t.entrance?' כניסה '+esc(t.entrance):'') : 'בניין כללי';
     var d = new Date(t.createdAt).toLocaleDateString('he-IL');
-    var who = t.tenantName ? ' · 👤 '+t.tenantName : '';
-    var vendor = t.vendor ? ' · 🔧 '+t.vendor : '';
+    var who = t.tenantName ? ' · 👤 '+esc(t.tenantName) : '';
+    var vendor = t.vendor ? ' · 🔧 '+esc(t.vendor) : '';
     var canClose = false;
     return [
-      '<div style="border:1px solid var(--border);border-right:3px solid '+color+';border-radius:8px;padding:12px 14px;margin-bottom:8px;cursor:pointer;background:var(--surface);" onclick="tktOpenEdit(\''+t.id+'\')">',
+      '<div style="border:1px solid var(--border);border-right:3px solid '+color+';border-radius:8px;padding:12px 14px;margin-bottom:8px;cursor:pointer;background:var(--surface);" data-id="'+esc(t.id)+'" onclick="tktOpenEdit(this.dataset.id)">',
         '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">',
-          '<span style="font-size:0.75rem;font-weight:700;color:'+color+';">'+t.status+'</span>',
+          '<span style="font-size:0.75rem;font-weight:700;color:'+color+';">'+esc(t.status)+'</span>',
           urgent,
-          '<span style="font-size:0.75rem;color:var(--text3);margin-right:auto;">#'+t.id+' · '+d+'</span>',
+          '<span style="font-size:0.75rem;color:var(--text3);margin-right:auto;">#'+esc(t.id)+' · '+d+'</span>',
         '</div>',
-        '<div style="font-weight:700;font-size:0.9rem;margin-bottom:2px;">'+t.category+' — '+t.description.substring(0,60)+(t.description.length>60?'...':'')+'</div>',
+        '<div style="font-weight:700;font-size:0.9rem;margin-bottom:2px;">'+esc(t.category)+' — '+esc(String(t.description||'').substring(0,60))+(String(t.description||'').length>60?'...':'')+'</div>',
         '<div style="font-size:0.78rem;color:var(--text3);">📍 '+loc+who+vendor+costStr+'</div>',
       '</div>'
     ].join('');
@@ -11023,7 +11026,7 @@ function tktOpenNew() {
   document.getElementById('tktTenantId').value = '';
   // Repopulate tenants
   const ts = document.getElementById('tktTenantId');
-  ts.innerHTML = '<option value="">ועד הבית</option>' + (data.tenants||[]).map(t => '<option value="'+t.id+'">'+t.name+'</option>').join('');
+  ts.innerHTML = '<option value="">ועד הבית</option>' + (data.tenants||[]).map(t => '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('');
   openModal('tktNewModal');
 }
 
@@ -11062,11 +11065,11 @@ function tktOpenEdit(elOrId) {
   document.getElementById('tktEditNote').value = '';
   document.getElementById('tktEditSendWa').checked = !!t.tenantPhone;
   const d = new Date(t.createdAt).toLocaleDateString('he-IL');
-  const loc = t.location === 'דירה' ? 'קומה '+(t.floor||'?')+(t.entrance?' כניסה '+t.entrance:'') : 'בניין כללי';
+  const loc = t.location === 'דירה' ? 'קומה '+esc(t.floor||'?')+(t.entrance?' כניסה '+esc(t.entrance):'') : 'בניין כללי';
   document.getElementById('tktEditInfo').innerHTML =
-    '<strong>'+t.category+'</strong> · '+t.description+'<br>'+
-    '📍 '+loc+(t.tenantName?' · 👤 '+t.tenantName:'')+' · 📅 '+d+
-    (t.lastNote?'<br>💬 הערה אחרונה: '+t.lastNote:'');
+    '<strong>'+esc(t.category)+'</strong> · '+esc(t.description)+'<br>'+
+    '📍 '+loc+(t.tenantName?' · 👤 '+esc(t.tenantName):'')+' · 📅 '+d+
+    (t.lastNote?'<br>💬 הערה אחרונה: '+esc(t.lastNote):'');
   openModal('tktEditModal');
 }
 
@@ -13441,7 +13444,7 @@ function addTenantAccountRow() {
 
     const freqLabel = { monthly: 'חודשי', bimonthly: 'דו-חודשי', quarterly: 'רבעוני', yearly: 'שנתי' };   // v2.14.80 + bimonthly
     const opts = availableTemplates.map((t, i) =>
-      `<option value="${i}">${t.label} — ₪${t.amount} (${freqLabel[t.frequency] || ''})</option>`
+      `<option value="${i}">${esc(t.label)} — ₪${t.amount} (${freqLabel[t.frequency] || ''})</option>`
     ).join('');
 
     const bar = document.createElement('div');
@@ -14237,7 +14240,7 @@ function showTenantStatusList(bucket) {
       });
 
       h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);">'
-         + '<div style="min-width:0;"><div style="font-size:0.9rem;font-weight:600;">' + r.name + '</div>'
+         + '<div style="min-width:0;"><div style="font-size:0.9rem;font-weight:600;">' + esc(r.name) + '</div>'
          + (parts.length ? '<div style="font-size:0.72rem;color:var(--text3);margin-top:3px;line-height:1.7;">' + parts.join('<br>') + '</div>' : '')
          + '</div>'
          + '<div style="font-weight:700;font-size:0.95rem;white-space:nowrap;color:' + (isPending ? 'var(--danger)' : '#22c55e') + ';">'
@@ -14336,37 +14339,37 @@ function renderExtraAccountsCell(tenantId) {
     const cred = (acc.creditLeft || 0) > 0 ? ` · <span style="color:var(--accent);">זכות: ₪${acc.creditLeft}</span>` : '';
     if (acc.suspended === true) {
       html += `<div style="font-size:0.74rem;display:flex;align-items:center;gap:6px;">
-        <span style="color:var(--text2);">⏸ ${acc.label} — מושהה${debt}</span>
+        <span style="color:var(--text2);">⏸ ${esc(acc.label)} — מושהה${debt}</span>
       </div>`;
       continue;
     }
     if (acc.status === 'partial') {
       html += `<div style="font-size:0.74rem;display:flex;align-items:center;gap:6px;">
-        <span style="color:var(--warn);">🟡 ${acc.label} — שולם ₪${acc.paidNow}, נותר ₪${acc.owedCurrent}${debt}${cred}</span>
+        <span style="color:var(--warn);">🟡 ${esc(acc.label)} — שולם ₪${acc.paidNow}, נותר ₪${acc.owedCurrent}${debt}${cred}</span>
         <button class="btn btn-sm" style="font-size:0.68rem;padding:1px 6px;background:rgba(248,81,73,.1);color:var(--danger);border:1px solid rgba(248,81,73,.2);" onclick="markAccountUnpaid('${tenantId}','${acc.id}')">בטל</button>
       </div>`;
       continue;
     }
     if (!paid && acc.status === 'covered') {
       html += `<div style="font-size:0.74rem;display:flex;align-items:center;gap:6px;">
-        <span style="color:var(--accent);">✓ ${acc.label} — מכוסה מזכות${cred}</span>
+        <span style="color:var(--accent);">✓ ${esc(acc.label)} — מכוסה מזכות${cred}</span>
       </div>`;
       continue;
     }
     if (!paid && acc.status === 'notBilling') {
       html += `<div style="font-size:0.74rem;display:flex;align-items:center;gap:6px;">
-        <span style="color:var(--text2);">— ${acc.label} — אין חיוב החודש${debt}${cred}</span>
+        <span style="color:var(--text2);">— ${esc(acc.label)} — אין חיוב החודש${debt}${cred}</span>
       </div>`;
       continue;
     }
     if (paid) {
       html += `<div style="font-size:0.74rem;display:flex;align-items:center;gap:6px;">
-        <span style="color:var(--accent);">✓ ${acc.label}${cred}</span>
+        <span style="color:var(--accent);">✓ ${esc(acc.label)}${cred}</span>
         <button class="btn btn-sm" style="font-size:0.68rem;padding:1px 6px;background:rgba(248,81,73,.1);color:var(--danger);border:1px solid rgba(248,81,73,.2);" onclick="markAccountUnpaid('${tenantId}','${acc.id}')">בטל</button>
       </div>`;
     } else {
       html += `<div style="font-size:0.74rem;display:flex;align-items:center;gap:6px;">
-        <span style="color:var(--warn);">⏳ ${acc.label} — ₪${(acc.owedCurrent !== undefined) ? acc.owedCurrent : acc.amount}${debt}${cred}</span>
+        <span style="color:var(--warn);">⏳ ${esc(acc.label)} — ₪${(acc.owedCurrent !== undefined) ? acc.owedCurrent : acc.amount}${debt}${cred}</span>
         <button class="btn btn-sm" style="font-size:0.68rem;padding:1px 6px;background:var(--surface2);color:var(--text2);border:1px solid var(--border);" onclick="promptAccountPaid('${tenantId}','${acc.id}',${acc.amount})">סמן ששילם</button>
       </div>`;
     }
@@ -14648,8 +14651,8 @@ function mntRender() {
                      mntGetStatus(task) === 'soon'    ? 'background:rgba(245,158,11,0.07);' : '';
     return '<tr style="' + rowColor + '">' +
       '<td>' + mntStatusLabel(task) + '</td>' +
-      '<td><strong>' + (task.icon||'🔧') + ' ' + task.name + '</strong>' +
-        (task.notes ? '<div style="font-size:0.75rem;color:var(--text2);margin-top:2px;">' + task.notes + '</div>' : '') +
+      '<td><strong>' + esc(task.icon||'🔧') + ' ' + esc(task.name) + '</strong>' +
+        (task.notes ? '<div style="font-size:0.75rem;color:var(--text2);margin-top:2px;">' + esc(task.notes) + '</div>' : '') +
       '</td>' +
       '<td>' + mntFreqLabel(task.frequencyMonths) + '</td>' +
       '<td>' + (task.lastDone || '<span style="color:var(--text2);">—</span>') + '</td>' +
@@ -14751,8 +14754,8 @@ function mntRenderRecipients(selectedIds) {
   if (!tenants.length) { el.innerHTML = '<div style="color:var(--text2);font-size:0.82rem;">אין דיירים רשומים</div>'; return; }
   el.innerHTML = tenants.map(t =>
     '<label style="display:flex;align-items:center;gap:8px;padding:4px;cursor:pointer;border-radius:4px;">'+
-    '<input type="checkbox" class="mntRecipCheck" value="' + t.id + '" ' + (selectedIds.map(String).includes(String(t.id)) ? 'checked' : '') + '> ' +
-    t.name + (t.phone ? ' <span style="color:var(--text2);font-size:0.78rem;">(' + t.phone + ')</span>' : '') +
+    '<input type="checkbox" class="mntRecipCheck" value="' + esc(t.id) + '" ' + (selectedIds.map(String).includes(String(t.id)) ? 'checked' : '') + '> ' +
+    esc(t.name) + (t.phone ? ' <span style="color:var(--text2);font-size:0.78rem;">(' + esc(t.phone) + ')</span>' : '') +
     '</label>'
   ).join('');
 }
@@ -14779,7 +14782,7 @@ function mntRenderExternalList() {
   if (!el) return;
   el.innerHTML = mntExternalRecipients.map((r,i) =>
     '<div style="display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--card2);border-radius:4px;">' +
-    '<span style="flex:1;font-size:0.82rem;">' + r.name + (r.phone ? ' 📱'+r.phone : '') + (r.email ? ' 📧'+r.email : '') + '</span>' +
+    '<span style="flex:1;font-size:0.82rem;">' + esc(r.name) + (r.phone ? ' 📱'+esc(r.phone) : '') + (r.email ? ' 📧'+esc(r.email) : '') + '</span>' +
     '<button class="btn btn-danger btn-sm" style="padding:2px 6px;" onclick="mntRemoveExternal(' + i + ')">✕</button></div>'
   ).join('');
 }
@@ -14940,8 +14943,8 @@ function mtgRender() {
       const pending = (m.decisions||[]).filter(d => d.status !== 'בוצע').length;
       const pendingBadge = pending > 0 ? `<span style="background:var(--warn);color:#000;border-radius:20px;padding:1px 8px;font-size:0.78rem;font-weight:700;">${pending}</span>` : '<span style="color:var(--accent)">✅</span>';
       return `<tr>
-        <td style="font-weight:600;">${m.date || ''}</td>
-        <td>${m.type || 'אסיפה כללית'}</td>
+        <td style="font-weight:600;">${esc(m.date || '')}</td>
+        <td>${esc(m.type || 'אסיפה כללית')}</td>
         <td>${(m.attendees||[]).length}</td>
         <td>${(m.decisions||[]).length}</td>
         <td>${pendingBadge}</td>
@@ -15017,7 +15020,7 @@ function mtgRenderDecisions() {
         oninput="mtgDecisions[${i}].dueDate=this.value"
         title="תאריך יעד"
         style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.82rem;" />
-      <input type="text" value="${(d.assignee||'').replace(/"/g,'&quot;')}" placeholder="אחראי"
+      <input type="text" value="${esc(d.assignee||'')}" placeholder="אחראי"
         oninput="mtgDecisions[${i}].assignee=this.value"
         style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.82rem;width:110px;" />
       <select onchange="mtgDecisions[${i}].status=this.value"
@@ -15186,34 +15189,34 @@ async function mtgOpenConfirmations(id) {
         <div style="font-weight:700;font-size:0.85rem;margin-bottom:8px;color:var(--accent);">✅ מסכימים (${agreeList.length})</div>
         ${agreeList.map(c => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--surface2);border-radius:8px;margin-bottom:6px;font-size:0.84rem;">
-            <span style="font-weight:600;">${c.name}</span>
+            <span style="font-weight:600;">${esc(c.name)}</span>
             <div style="text-align:left;">
               <div style="color:var(--text2);font-size:0.78rem;">${new Date(c.confirmation.confirmedAt).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
-              ${c.confirmation.note ? '<div style="color:#f0a500;font-size:0.76rem;margin-top:2px;">הערה: '+c.confirmation.note+'</div>' : ''}
+              ${c.confirmation.note ? '<div style="color:#f0a500;font-size:0.76rem;margin-top:2px;">הערה: '+esc(c.confirmation.note)+'</div>' : ''}
             </div>
           </div>`).join('')}` : '') +
       (disagreeList.length ? `
         <div style="font-weight:700;font-size:0.85rem;margin:14px 0 8px;color:#f85149;">❌ לא מסכימים (${disagreeList.length})</div>
         ${disagreeList.map(c => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(248,81,73,.07);border:1px solid rgba(248,81,73,.15);border-radius:8px;margin-bottom:6px;font-size:0.84rem;">
-            <span style="font-weight:600;">${c.name}</span>
+            <span style="font-weight:600;">${esc(c.name)}</span>
             <div style="text-align:left;">
               <div style="color:#f85149;font-size:0.78rem;">${new Date(c.confirmation.confirmedAt).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
-              ${c.confirmation.note ? '<div style="color:#f0a500;font-size:0.76rem;margin-top:2px;">הערה: '+c.confirmation.note+'</div>' : ''}
+              ${c.confirmation.note ? '<div style="color:#f0a500;font-size:0.76rem;margin-top:2px;">הערה: '+esc(c.confirmation.note)+'</div>' : ''}
             </div>
           </div>`).join('')}` : '') +
       (readList.length ? `
         <div style="font-weight:700;font-size:0.85rem;margin:14px 0 8px;color:var(--text2);">📖 קראו ולא הגיבו (${readList.length})</div>
         ${readList.map(c => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--surface2);border-radius:8px;margin-bottom:6px;font-size:0.84rem;">
-            <span style="font-weight:600;">${c.name}</span>
+            <span style="font-weight:600;">${esc(c.name)}</span>
             <div style="color:var(--text2);font-size:0.78rem;text-align:left;">${new Date(c.confirmation.confirmedAt).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
           </div>`).join('')}` : '') +
       (pendingList.length ? `
         <div style="font-weight:700;font-size:0.85rem;margin:14px 0 8px;color:#f0a500;">⏳ טרם הגיבו (${pendingList.length})</div>
         ${pendingList.map(c => `
           <div style="padding:8px 12px;background:var(--surface2);border-radius:8px;margin-bottom:6px;font-size:0.84rem;color:var(--text2);">
-            ${c.name}
+            ${esc(c.name)}
           </div>`).join('')}` : '');
   } catch(e) { document.getElementById('mtgConfList').innerHTML = '<div style="color:#f85149;">שגיאת תקשורת</div>'; }
 }

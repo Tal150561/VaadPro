@@ -1119,10 +1119,26 @@
 // CONFIG
 // ════════════════════════════════════════════
 const API = ''; // same origin
-let adminToken = localStorage.getItem('vaadpro_admin_token');
-let adminEmailGlobal = localStorage.getItem('vaadpro_admin_email');
-let adminRole = localStorage.getItem('vaadpro_admin_role') || 'admin';
-let adminName = localStorage.getItem('vaadpro_admin_name') || '';
+// v2.14.119 — every text that reaches innerHTML goes through esc(): names, phones and
+// addresses come from the PUBLIC registration form, so they are hostile until escaped.
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"'`]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;', '`':'&#96;' }[c]));
+}
+// v2.14.119 — a button that carries data: actBtn('openCRM', [id, name]) → data-act / data-args
+// (escaped JSON), run by ONE delegated listener. Never build onclick="fn('<data>')".
+function act(fn, args) { return `data-act="${esc(fn)}" data-args="${esc(JSON.stringify(args || []))}"`; }
+// v2.14.119 — the admin session lives in sessionStorage (this tab only). It used to be in
+// localStorage, readable by every page of the site — incl. a customer's building opened with ↗️.
+const adminStore = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+};
+['vaadpro_admin_token', 'vaadpro_admin_email', 'vaadpro_admin_role', 'vaadpro_admin_name'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+let adminToken = adminStore.get('vaadpro_admin_token');
+let adminEmailGlobal = adminStore.get('vaadpro_admin_email');
+let adminRole = adminStore.get('vaadpro_admin_role') || 'admin';
+let adminName = adminStore.get('vaadpro_admin_name') || '';
 let allCustomers = [];
 let allLeads = [];
 let currentChannel = 'wa';
@@ -1159,10 +1175,10 @@ async function adminLogin() {
     adminEmailGlobal = email;
     adminRole = data.role || 'admin';
     adminName = data.name || '';
-    localStorage.setItem('vaadpro_admin_token', adminToken);
-    localStorage.setItem('vaadpro_admin_email', email);
-    localStorage.setItem('vaadpro_admin_role', adminRole);
-    localStorage.setItem('vaadpro_admin_name', adminName);
+    adminStore.set('vaadpro_admin_token', adminToken);
+    adminStore.set('vaadpro_admin_email', email);
+    adminStore.set('vaadpro_admin_role', adminRole);
+    adminStore.set('vaadpro_admin_name', adminName);
     document.getElementById('loginError').style.display = 'none';
     showApp();
   } else {
@@ -1211,7 +1227,7 @@ async function loadBridges() {
     if (data.bridges && data.bridges.length > 0) {
       const current = sel.value;
       sel.innerHTML = data.bridges.map(b =>
-        `<option value="${b.tenantId}">${b.buildingName || b.email} (${b.phone || 'מחובר'})</option>`
+        `<option value="${esc(b.tenantId)}">${esc(b.buildingName || b.email)} (${esc(b.phone || 'מחובר')})</option>`
       ).join('');
       if (current) sel.value = current;
     } else {
@@ -1256,10 +1272,10 @@ document.querySelectorAll('.nav-item').forEach(item => {
 });
 
 function logout() {
-  localStorage.removeItem('vaadpro_admin_token');
-  localStorage.removeItem('vaadpro_admin_email');
-  localStorage.removeItem('vaadpro_admin_role');
-  localStorage.removeItem('vaadpro_admin_name');
+  adminStore.del('vaadpro_admin_token');
+  adminStore.del('vaadpro_admin_email');
+  adminStore.del('vaadpro_admin_role');
+  adminStore.del('vaadpro_admin_name');
   location.reload();
 }
 
@@ -1275,7 +1291,9 @@ function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + name).classList.add('active');
-  event.currentTarget.classList.add('active');
+  // v2.14.119 — from a data-act button currentTarget is the document (no classList)
+  const src = typeof event !== 'undefined' && event ? event.currentTarget : null;
+  if (src && src.classList && src.classList.contains('nav-item')) src.classList.add('active');
   if (window.innerWidth <= 900 && !sidebarPinned) closeSidebar();
 }
 
@@ -1310,10 +1328,10 @@ async function loadDashboard() {
   const recent = [...users].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)).slice(0,8);
   document.getElementById('recentSignups').innerHTML = recent.map(u => `
     <tr>
-      <td><b>${u.fullName||'—'}</b></td>
-      <td style="font-size:12px">${u.email}</td>
-      <td>${u.buildingName||'—'}</td>
-      <td><span class="badge badge-${u.plan}">${planLabel(u.plan)}</span></td>
+      <td><b>${esc(u.fullName||'—')}</b></td>
+      <td style="font-size:12px">${esc(u.email)}</td>
+      <td>${esc(u.buildingName||'—')}</td>
+      <td><span class="badge badge-${esc(u.plan)}">${esc(planLabel(u.plan))}</span></td>
       <td>${formatDate(u.createdAt)}</td>
     </tr>
   `).join('') || '<tr><td colspan="5" class="empty-state">אין נרשמים</td></tr>';
@@ -1341,23 +1359,23 @@ function renderCustomers(users) {
     const planExtra = daysLeft !== null && !isExpired ? ' (' + daysLeft + 'd)' : '';
     return `
     <tr>
-      <td><b>${u.fullName||'—'}</b></td>
-      <td style="font-size:12px">${u.email}</td>
-      <td>${u.buildingName||'—'}</td>
-      <td style="color:var(--text2);font-size:12px">${u.phone||'—'}</td>
+      <td><b>${esc(u.fullName||'—')}</b></td>
+      <td style="font-size:12px">${esc(u.email)}</td>
+      <td>${esc(u.buildingName||'—')}</td>
+      <td style="color:var(--text2);font-size:12px">${esc(u.phone||'—')}</td>
       <td><span class="badge badge-${planBadge}">${planLabel(planBadge)}${planExtra}</span></td>
       <td style="font-size:12px">${formatDate(u.createdAt)}</td>
       <td style="font-size:12px">${u.plan==='trial' ? formatDate(u.trialEnd) : '∞'}</td>
       <td>
         <div style="display:flex;gap:6px">
-          ${adminRole === 'super' && u.tenantId ? `<button class="btn btn-sm btn-ghost" onclick='openCustomerSystem("${u.email}")' title="פתח את המערכת של הלקוח בלשונית חדשה — נכנס כמנהל-על (בלי סיסמה), לשעתיים. הכניסה נרשמת ב-CRM. פעולות שתבצע שם נשמרות אצל הלקוח.">↗️</button>` : ''}
-          <button class="btn btn-sm btn-blue" onclick='openPlanModal("${u.email}","${u.plan}")' title="מסלול ותוקף — שנה תוכנית (ניסיון/בתשלום/ללא הגבלה) והארך/קצר את תאריך התפוגה">Plan</button>
-          <button class="btn btn-sm btn-ghost" onclick='editCustomer("${u.email}")' title="עריכת פרטי לקוח — שם, טלפון, אימייל וסיסמה">✏️</button>
-          <button class="btn btn-sm btn-ghost" onclick='openLabelsModal("${u.email}","${(u.buildingName||u.email).replace(/"/g,"&quot;")}")' title="מונחים / סוג ארגון — התאם את שמות הכינויים (ועד בית / חברה / עמותה) והמונחים שהלקוח רואה">🏷️</button>
-          <button class="btn btn-sm btn-ghost" onclick='msgCustomer("${u.email}","${u.buildingName||''}")' title="שלח הודעה — פותח את מסך ההודעות עם הלקוח כנמען (WhatsApp / מייל)">📨</button>
-          <button class="btn btn-sm btn-ghost" onclick='openCRM("${u.tenantId}","${u.fullName||u.buildingName||u.email}","customer")' title="כרטיס CRM — היסטוריית קשר, שיחות, משימות ותמונת מצב של הבניין">📋</button>
-          <button class="btn btn-sm btn-ghost" onclick='resetBuildingFull("${u.tenantId}","${(u.buildingName||u.fullName||u.email).replace(/"/g,"&quot;")}")' title="ניקוי מלא של הבניין — מוחק חוב התחלתי, סטטוסי תשלום, היסטוריה, זיכרון ייבוא, חודשים סגורים ותעריפים אישיים (נבנים מחדש מהתשלום החודשי). רשימת הדיירים וההגדרות נשמרות. בלתי-הפיך — אחריו מייבאים קובץ חברים. מציג קודם 'מה יימחק'">🧨</button>
-          <button class="btn btn-sm btn-red" onclick='deleteCustomer("${u.email}")' title="מחיקת לקוח — מוחק את הלקוח ואת כל הנתונים שלו לצמיתות">🗑</button>
+          ${adminRole === 'super' && u.tenantId ? `<button class="btn btn-sm btn-ghost" ${act('openCustomerSystem', [u.email])} title="פתח את המערכת של הלקוח בלשונית חדשה — נכנס כמנהל-על (בלי סיסמה), לשעתיים. הכניסה נרשמת ב-CRM. פעולות שתבצע שם נשמרות אצל הלקוח.">↗️</button>` : ''}
+          <button class="btn btn-sm btn-blue" ${act('openPlanModal', [u.email, u.plan])} title="מסלול ותוקף — שנה תוכנית (ניסיון/בתשלום/ללא הגבלה) והארך/קצר את תאריך התפוגה">Plan</button>
+          <button class="btn btn-sm btn-ghost" ${act('editCustomer', [u.email])} title="עריכת פרטי לקוח — שם, טלפון, אימייל וסיסמה">✏️</button>
+          <button class="btn btn-sm btn-ghost" ${act('openLabelsModal', [u.email, u.buildingName||u.email])} title="מונחים / סוג ארגון — התאם את שמות הכינויים (ועד בית / חברה / עמותה) והמונחים שהלקוח רואה">🏷️</button>
+          <button class="btn btn-sm btn-ghost" ${act('msgCustomer', [u.email, u.buildingName||''])} title="שלח הודעה — פותח את מסך ההודעות עם הלקוח כנמען (WhatsApp / מייל)">📨</button>
+          <button class="btn btn-sm btn-ghost" ${act('openCRM', [u.tenantId, u.fullName||u.buildingName||u.email, 'customer'])} title="כרטיס CRM — היסטוריית קשר, שיחות, משימות ותמונת מצב של הבניין">📋</button>
+          <button class="btn btn-sm btn-ghost" ${act('resetBuildingFull', [u.tenantId, u.buildingName||u.fullName||u.email])} title="ניקוי מלא של הבניין — מוחק חוב התחלתי, סטטוסי תשלום, היסטוריה, זיכרון ייבוא, חודשים סגורים ותעריפים אישיים (נבנים מחדש מהתשלום החודשי). רשימת הדיירים וההגדרות נשמרות. בלתי-הפיך — אחריו מייבאים קובץ חברים. מציג קודם 'מה יימחק'">🧨</button>
+          <button class="btn btn-sm btn-red" ${act('deleteCustomer', [u.email])} title="מחיקת לקוח — מוחק את הלקוח ואת כל הנתונים שלו לצמיתות">🗑</button>
         </div>
       </td>
     </tr>`;
@@ -1470,18 +1488,18 @@ function renderLeads(filter = '') {
   document.getElementById('leadsCount').textContent = `לידים (${leads.length})`;
   document.getElementById('leadsBody').innerHTML = leads.map(l => `
     <tr>
-      <td><input type="checkbox" class="lead-check" value="${l.id}"></td>
-      <td><b>${l.name||'—'}</b></td>
-      <td style="font-size:12px">${l.email||'—'}</td>
-      <td style="font-size:12px">${l.phone||'—'}</td>
-      <td style="font-size:12px">${l.source||'—'}</td>
-      <td><span class="badge badge-lead">${l.status||'חדש'}</span></td>
-      <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.notes||'—'}</td>
+      <td><input type="checkbox" class="lead-check" value="${esc(l.id)}"></td>
+      <td><b>${esc(l.name||'—')}</b></td>
+      <td style="font-size:12px">${esc(l.email||'—')}</td>
+      <td style="font-size:12px">${esc(l.phone||'—')}</td>
+      <td style="font-size:12px">${esc(l.source||'—')}</td>
+      <td><span class="badge badge-lead">${esc(l.status||'חדש')}</span></td>
+      <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.notes||'—')}</td>
       <td>
         <div style="display:flex;gap:6px">
-          <button class="btn btn-sm btn-blue" onclick='editLead("${l.id}")'>✏️</button>
-          <button class="btn btn-sm btn-ghost" onclick='openCRM("${l.id}","${l.name}","lead")'>📋</button>
-          <button class="btn btn-sm btn-red" onclick='deleteLead("${l.id}")'>🗑</button>
+          <button class="btn btn-sm btn-blue" ${act('editLead', [l.id])}>✏️</button>
+          <button class="btn btn-sm btn-ghost" ${act('openCRM', [l.id, l.name, 'lead'])}>📋</button>
+          <button class="btn btn-sm btn-red" ${act('deleteLead', [l.id])}>🗑</button>
         </div>
       </td>
     </tr>
@@ -1623,10 +1641,10 @@ function renderRecipients() {
   }
   list.innerHTML = items.length ? items.map(i => `
     <label>
-      <input type="checkbox" class="recip-check" value="${i.id}" data-phone="${i.phone||''}" data-email="${i.email!==undefined?i.email:i.sub||''}" data-tenant="${i.tenantId||''}">
+      <input type="checkbox" class="recip-check" value="${esc(i.id)}" data-phone="${esc(i.phone||'')}" data-email="${esc(i.email!==undefined?i.email:i.sub||'')}" data-tenant="${esc(i.tenantId||'')}">
       <div>
-        <div style="font-weight:600;font-size:13px">${i.label}</div>
-        <div style="font-size:11px;color:var(--text3)">${i.sub}</div>
+        <div style="font-weight:600;font-size:13px">${esc(i.label)}</div>
+        <div style="font-size:11px;color:var(--text3)">${esc(i.sub)}</div>
       </div>
     </label>
   `).join('') : '<div class="empty-state" style="padding:24px">אין נמענים</div>';
@@ -1765,13 +1783,12 @@ async function loadWaitingInstall() {
       connecting:  { t:'🔄 מתחבר...', c:'#818cf8' },
       ready:       { t:'🟢 מחובר', c:'#22c55e' }
     };
-    const esc = function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
     document.getElementById('waitingInstallList').innerHTML = list.map(u => {
       const name = u.fullName || u.buildingName || u.email;
       const days = u.daysSince === 1 ? 'יום' : u.daysSince + ' ימים';
       const st = u.installStatus || 'pending';
       const opts = Object.entries(statusMap).map(function(e){ return '<option value="'+e[0]+'"'+(st===e[0]?' selected':'')+'>'+e[1]+'</option>'; }).join('');
-      const wa = waMap[u.waStatus] || { t: u.waStatus||'', c:'#6b7280' };
+      const wa = waMap[u.waStatus] || { t: esc(u.waStatus||''), c:'#6b7280' };
       // שורת פרטי הרשמה (כל מה שהלקוח מילא בטופס)
       const det = [];
       if (u.buildingName) det.push('<span title="שם בניין">🏢 ' + esc(u.buildingName) + '</span>');
@@ -1787,7 +1804,7 @@ async function loadWaitingInstall() {
           '<span style="font-size:11px;color:#818cf8;font-weight:700;min-width:80px">לפני ' + days + '</span>' +
           '<span style="font-size:13px;font-weight:600;flex:1;min-width:120px">' + esc(name) + '</span>' +
           waBadge +
-          '<select onchange="setInstallStatus(\'' + u.email + '\',this.value)" style="font-size:11px;padding:3px 6px;border-radius:6px;background:var(--bg2);border:1px solid var(--border);color:' + (statusColor[st]||'#818cf8') + '">' + opts + '</select>' +
+          '<select data-email="' + esc(u.email) + '" onchange="setInstallStatus(this.dataset.email,this.value)" style="font-size:11px;padding:3px 6px;border-radius:6px;background:var(--bg2);border:1px solid var(--border);color:' + (statusColor[st]||'#818cf8') + '">' + opts + '</select>' +
           '<button class="btn btn-sm" style="background:rgba(99,102,241,.15);color:#818cf8;font-size:11px" onclick="showPage(\'messaging\')">📨 פנה</button>' +
         '</div>' +
         detRow +
@@ -1825,12 +1842,12 @@ async function loadAdminUsers() {
         '<span style="color:#818cf8;">👤 Admin</span>';
       const isSelf = a.email === adminEmailGlobal;
       return '<tr>' +
-        '<td>' + (a.name||'') + (isSelf ? ' <span style="font-size:11px;color:var(--text3)">(אתה)</span>' : '') + '</td>' +
-        '<td style="direction:ltr;text-align:right;">' + a.email + '</td>' +
+        '<td>' + esc(a.name||'') + (isSelf ? ' <span style="font-size:11px;color:var(--text3)">(אתה)</span>' : '') + '</td>' +
+        '<td style="direction:ltr;text-align:right;">' + esc(a.email) + '</td>' +
         '<td>' + roleLabel + '</td>' +
         '<td style="white-space:nowrap;">' +
-          '<button class="btn btn-sm btn-secondary" onclick="resetAdminPassword(this.dataset.id, this.dataset.n)" data-id="' + a.id + '" data-n="' + (a.name||a.email) + '">🔑 סיסמה</button> ' +
-          (!isSelf ? '<button class="btn btn-sm btn-danger-soft" onclick="deleteAdminUser(this.dataset.id, this.dataset.n)" data-id="' + a.id + '" data-n="' + (a.name||a.email) + '">🗑️</button>' : '') +
+          '<button class="btn btn-sm btn-secondary" onclick="resetAdminPassword(this.dataset.id, this.dataset.n)" data-id="' + esc(a.id) + '" data-n="' + esc(a.name||a.email) + '">🔑 סיסמה</button> ' +
+          (!isSelf ? '<button class="btn btn-sm btn-danger-soft" onclick="deleteAdminUser(this.dataset.id, this.dataset.n)" data-id="' + esc(a.id) + '" data-n="' + esc(a.name||a.email) + '">🗑️</button>' : '') +
         '</td>' +
       '</tr>';
     }).join('');
@@ -1894,9 +1911,9 @@ async function loadTrialAlerts() {
       const label = t.expired ? 'פג תוקף!' : `נותרו ${t.daysLeft} ימים`;
       return '<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05)">' +
         '<span style="font-size:12px;color:' + color + ';font-weight:700;min-width:90px">' + label + '</span>' +
-        '<span style="font-size:13px;flex:1">' + (t.fullName||t.buildingName||t.email) + '</span>' +
-        '<span style="font-size:11px;color:var(--text3)">' + t.email + '</span>' +
-        '<button class="btn btn-sm btn-yellow" onclick="openPlanModal(&quot;' + t.email + '&quot;,&quot;trial&quot;)">חדש</button>' +
+        '<span style="font-size:13px;flex:1">' + esc(t.fullName||t.buildingName||t.email) + '</span>' +
+        '<span style="font-size:11px;color:var(--text3)">' + esc(t.email) + '</span>' +
+        '<button class="btn btn-sm btn-yellow" ' + act('openPlanModal', [t.email, 'trial']) + '>חדש</button>' +
         '</div>';
     }).join('');
   } catch(e) {}
@@ -2166,7 +2183,7 @@ function renderTemplatesSel() {
   const sel = document.getElementById('templatesSel');
   if (!sel) return;
   sel.innerHTML = '<option value="">-- בחר תבנית --</option>' +
-    allTemplates.map(t => '<option value="' + t.id + '">' + t.name + ' (' + (t.channel==='wa'?'📱':'📧') + ')</option>').join('');
+    allTemplates.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + ' (' + (t.channel==='wa'?'📱':'📧') + ')</option>').join('');
 }
 
 function loadTemplate() {
@@ -2231,8 +2248,8 @@ function renderMsgLog(log) {
   tbody.innerHTML = log.length ? log.map(l => '<tr>' +
     '<td style="font-size:12px;white-space:nowrap">' + formatDateTime(l.ts) + '</td>' +
     '<td>' + (l.channel === 'wa' ? '📱 WA' : '📧 מייל') + '</td>' +
-    '<td style="font-size:12px">' + (l.to||'—') + '</td>' +
-    '<td style="font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (l.subject || (l.message||'').slice(0,60)) + '</td>' +
+    '<td style="font-size:12px">' + esc(l.to||'—') + '</td>' +
+    '<td style="font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(l.subject || (l.message||'').slice(0,60)) + '</td>' +
     '<td><span class="badge ' + (l.status==='sent'?'badge-basic':'badge-expired') + '">' + (l.status==='sent'?'נשלח ✓':'נכשל ✗') + '</span></td>' +
     '</tr>').join('') :
     '<tr><td colspan="5"><div class="empty-state"><div class="icon">📋</div>אין שליחות עדיין</div></td></tr>';
@@ -2385,7 +2402,7 @@ async function loadSystemHealth() {
     const suspectNames = (wa.deliverySuspectList || []).map(x => x.name).filter(Boolean);
     let waSub = 'מחוברים';
     if (wa.deliverySuspect > 0) {
-      const shown = suspectNames.slice(0, 3).join(' · ');
+      const shown = suspectNames.slice(0, 3).map(esc).join(' · ');
       const extra = suspectNames.length > 3 ? ` +${suspectNames.length - 3}` : '';
       waSub = `🟠 חשד מסירה: ${shown}${extra}`;
     }
@@ -2410,7 +2427,7 @@ async function loadSystemHealth() {
       hint.textContent = warn > 0 ? `· ${warn} התראות` : '· הכל תקין ✓';
     }
   } catch(e) {
-    if (grid) grid.innerHTML = '<div style="color:var(--text3)">שגיאה: ' + e.message + '</div>';
+    if (grid) grid.innerHTML = '<div style="color:var(--text3)">שגיאה: ' + esc(e.message) + '</div>';
   }
 }
 
@@ -2721,8 +2738,8 @@ function renderCRMCalls(calls) {
       return '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px;">' +
         '<div style="display:flex;justify-content:space-between;margin-bottom:6px">' +
         '<span style="font-size:11px;color:var(--text3)">' + formatDateTime(c.ts) + '</span>' +
-        '<button class="btn btn-sm btn-red" onclick="deleteCRMItem(&quot;call&quot;,&quot;' + id + '&quot;)">🗑</button>' +
-        '</div><div style="font-size:13px;white-space:pre-wrap;direction:rtl">' + c.summary + '</div></div>';
+        '<button class="btn btn-sm btn-red" ' + act('deleteCRMItem', ['call', id]) + '>🗑</button>' +
+        '</div><div style="font-size:13px;white-space:pre-wrap;direction:rtl">' + esc(c.summary) + '</div></div>';
     }).join('') :
     '<div style="text-align:center;color:var(--text3);padding:24px;font-size:13px">אין סיכומי שיחות עדיין</div>';
 }
@@ -2733,12 +2750,12 @@ function renderCRMTasks(tasks) {
       const id = t.id;
       const overdue = t.dueDate && new Date(t.dueDate) < new Date() && !t.done;
       return '<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">' +
-        '<input type="checkbox" ' + (t.done?'checked':'') + ' onchange="toggleTask(&quot;' + id + '&quot;,this.checked)" style="accent-color:var(--accent);width:16px;height:16px">' +
+        '<input type="checkbox" ' + (t.done?'checked':'') + ' data-id="' + esc(id) + '" onchange="toggleTask(this.dataset.id,this.checked)" style="accent-color:var(--accent);width:16px;height:16px">' +
         '<div style="flex:1">' +
-        '<div style="font-size:13px;' + (t.done?'text-decoration:line-through;color:var(--text3)':'') + '">' + t.text + '</div>' +
+        '<div style="font-size:13px;' + (t.done?'text-decoration:line-through;color:var(--text3)':'') + '">' + esc(t.text) + '</div>' +
         (t.dueDate ? '<div style="font-size:11px;color:' + (overdue?'var(--red)':'var(--text3)') + '">' + formatDate(t.dueDate) + '</div>' : '') +
         '</div>' +
-        '<button class="btn btn-sm btn-red" onclick="deleteCRMItem(&quot;task&quot;,&quot;' + id + '&quot;)">🗑</button>' +
+        '<button class="btn btn-sm btn-red" ' + act('deleteCRMItem', ['task', id]) + '>🗑</button>' +
         '</div>';
     }).join('') :
     '<div style="text-align:center;color:var(--text3);padding:24px;font-size:13px">אין משימות עדיין</div>';
@@ -2750,7 +2767,7 @@ function renderCRMHistory(history) {
       '<div style="display:flex;justify-content:space-between;margin-bottom:4px">' +
       '<span style="font-size:11px;color:var(--text3)">' + formatDateTime(l.ts) + ' · ' + (l.channel==='wa'?'📱 WA':'📧 מייל') + '</span>' +
       '<span class="badge ' + (l.status==='sent'?'badge-basic':'badge-expired') + '">' + (l.status==='sent'?'נשלח':'נכשל') + '</span>' +
-      '</div><div style="font-size:13px;white-space:pre-wrap;direction:rtl">' + (l.message||'') + '</div>' +
+      '</div><div style="font-size:13px;white-space:pre-wrap;direction:rtl">' + esc(l.message||'') + '</div>' +
       '</div>'
     ).join('') :
     '<div style="text-align:center;color:var(--text3);padding:24px;font-size:13px">אין היסטוריית הודעות</div>';
@@ -2760,7 +2777,7 @@ function renderBuildingSnapshot(s) {
   const waLabel = s.waStatus === 'ready' || s.waStatus === 'connected'
     ? '<span style="color:var(--green,#22c55e)">✅ מחובר</span>'
     : s.waStatus
-      ? '<span style="color:var(--text3)">⚠️ ' + s.waStatus + '</span>'
+      ? '<span style="color:var(--text3)">⚠️ ' + esc(s.waStatus) + '</span>'
       : '<span style="color:var(--text3)">—</span>';
 
   let bankLabel;
@@ -2775,7 +2792,7 @@ function renderBuildingSnapshot(s) {
   }
 
   const clearingLabel = s.clearingHouse
-    ? '<span style="color:var(--accent)">' + s.clearingHouse + '</span>'
+    ? '<span style="color:var(--accent)">' + esc(s.clearingHouse) + '</span>'
     : '<span style="color:var(--text3)">לא מוגדר</span>';
 
   const card = (icon, title, value) =>
@@ -2862,7 +2879,7 @@ function renderBillingTab(snapshot) {
   document.getElementById('billingFreeUntil').value = freeUntil;
   const clearing = snapshot.clearingHouse;
   document.getElementById('billingClearingLabel').innerHTML = clearing
-    ? '<span style="color:var(--accent)">' + clearing + '</span>'
+    ? '<span style="color:var(--accent)">' + esc(clearing) + '</span>'
     : '<span style="color:var(--text3)">לא מוגדר</span>';
   const update = () => {
     document.getElementById('billingFreeUntil').value =
@@ -2965,6 +2982,15 @@ function switchCRMTab(tab, el) {
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.modal-bg').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); }));
+
+// v2.14.119 — the only functions a data-act button may run.
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b) return;
+  const fns = { openCustomerSystem, openPlanModal, editCustomer, openLabelsModal, msgCustomer, openCRM, resetBuildingFull, deleteCustomer, editLead, deleteLead, deleteCRMItem };
+  const fn = Object.prototype.hasOwnProperty.call(fns, b.dataset.act) ? fns[b.dataset.act] : null;
+  if (fn) fn(...JSON.parse(b.dataset.args || '[]'));
+});
 
 function toast(msg, type='ok') {
   const el = document.getElementById('toast');

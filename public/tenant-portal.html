@@ -509,7 +509,7 @@ async function load() {
 function showError(msg) {
   document.getElementById('loadingState').style.display = 'none';
   document.getElementById('portalContent').style.display = 'none';
-  document.getElementById('errorMsg').innerHTML = msg + '<br><br><span style="font-size:0.82rem;color:var(--text3);">פתח את האפליקציה ושלח לינק חדש מטאב תשלומים</span>';
+  document.getElementById('errorMsg').innerHTML = portalEsc(msg) + '<br><br><span style="font-size:0.82rem;color:var(--text3);">פתח את האפליקציה ושלח לינק חדש מטאב תשלומים</span>';
   document.getElementById('errorState').style.display = 'block';
 }
 
@@ -714,7 +714,7 @@ function render(d) {
     } else if (isPaid) {
       if (r.date) meta += r.date.split('T')[0];
       if (r.typeLabel) meta += (meta ? ' · ' : '') + r.typeLabel;
-      if (r.payerName) meta += ' · ' + r.payerName;
+      if (r.payerName) meta += ' · ' + portalEsc(r.payerName);
     } else {
       meta = 'לא שולם';
     }
@@ -795,18 +795,18 @@ function renderTktPortalList(tickets) {
     const color = TKT_STATUS_COLOR_P[t.status] || '#818cf8';
     const d = new Date(t.createdAt).toLocaleDateString('he-IL');
     const urgent = t.priority === 'דחוף' ? ' · <span style="color:#f85149;font-weight:700;">🔴 דחוף</span>' : '';
-    const cost = t.cost !== null && t.cost !== '' ? '<div style="font-size:0.8rem;color:var(--accent);margin-top:4px;">עלות טיפול: ₪'+t.cost+'</div>' : '';
-    const note = t.lastNote ? '<div style="font-size:0.78rem;color:var(--text2);margin-top:4px;">💬 '+t.lastNote+'</div>' : '';
+    const cost = t.cost !== null && t.cost !== '' ? '<div style="font-size:0.8rem;color:var(--accent);margin-top:4px;">עלות טיפול: ₪'+portalEsc(t.cost)+'</div>' : '';
+    const note = t.lastNote ? '<div style="font-size:0.78rem;color:var(--text2);margin-top:4px;">💬 '+portalEsc(t.lastNote)+'</div>' : '';
     const canClose = t.status !== 'נסגר' && t.status !== 'לא רלוונטי';
     return '<div style="padding:14px 16px;border-bottom:1px solid var(--border);border-right:3px solid '+color+';">'+
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">'+
-        '<span style="font-size:0.78rem;font-weight:700;color:'+color+';">'+t.status+'</span>'+
-        '<span style="font-size:0.72rem;color:var(--text3);">#'+t.id+' · '+d+'</span>'+
+        '<span style="font-size:0.78rem;font-weight:700;color:'+color+';">'+portalEsc(t.status)+'</span>'+
+        '<span style="font-size:0.72rem;color:var(--text3);">#'+portalEsc(t.id)+' · '+d+'</span>'+
       '</div>'+
-      '<div style="font-weight:700;font-size:0.88rem;">'+t.category+urgent+'</div>'+
-      '<div style="font-size:0.8rem;color:var(--text2);margin-top:2px;">'+t.description+'</div>'+
+      '<div style="font-weight:700;font-size:0.88rem;">'+portalEsc(t.category)+urgent+'</div>'+
+      '<div style="font-size:0.8rem;color:var(--text2);margin-top:2px;">'+portalEsc(t.description)+'</div>'+
       cost + note +
-      (canClose ? '<button onclick="tktPortalClose(this)" data-id="'+t.id+'">✓ סגור תקלה</button>' : '') +
+      (canClose ? '<button onclick="tktPortalClose(this)" data-id="'+portalEsc(t.id)+'">✓ סגור תקלה</button>' : '') +
     '</div>';
   }).join('');
 }
@@ -950,7 +950,7 @@ function portalRenderMeetings() {
                  '<span>❌ לא הסכמת' + (conf.note ? '' : '') + '</span>'+
                  '<button onclick="portalConfirmMeeting(\''+m.id+'\',\'agree\')" style="background:rgba(37,211,102,.15);color:var(--accent);border:1px solid rgba(37,211,102,.3);border-radius:6px;padding:4px 10px;font-size:0.78rem;font-weight:700;cursor:pointer;font-family:\'Heebo\',sans-serif;">✅ שנה לאישור</button>'+
                '</div>'+
-               (conf.note ? '<div style="font-size:0.8rem;margin-top:4px;color:var(--text2);">הערה: '+conf.note+'</div>' : '') +
+               (conf.note ? '<div style="font-size:0.8rem;margin-top:4px;color:var(--text2);">הערה: '+portalMtgEsc(conf.note)+'</div>' : '') +
              '</div>')
        : '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">' +
            '<div style="font-size:0.83rem;color:var(--text2);margin-bottom:10px;">קראתי את הפרוטוקול וההחלטות</div>' +
@@ -971,9 +971,9 @@ function portalRenderMeetings() {
           '<div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;font-size:0.84rem;">' +
             '<span style="color:var(--accent);font-weight:700;min-width:18px;">' + (i+1) + '.</span>' +
             '<div><span style="white-space:pre-wrap;">' + String(dec.text || '').replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }) + '</span>' +
-              (dec.dueDate ? '<span style="color:var(--text2);font-size:0.78rem;"> — יעד: '+dec.dueDate+'</span>' : '') +
-              (dec.assignee ? '<span style="color:var(--text2);font-size:0.78rem;"> | אחראי: '+dec.assignee+'</span>' : '') +
-              '<span style="font-size:0.75rem;margin-right:4px;padding:1px 6px;border-radius:10px;background:'+statusBg+';color:'+statusColor+';">'+dec.status+'</span>' +
+              (dec.dueDate ? '<span style="color:var(--text2);font-size:0.78rem;"> — יעד: '+portalMtgEsc(dec.dueDate)+'</span>' : '') +
+              (dec.assignee ? '<span style="color:var(--text2);font-size:0.78rem;"> | אחראי: '+portalMtgEsc(dec.assignee)+'</span>' : '') +
+              '<span style="font-size:0.75rem;margin-right:4px;padding:1px 6px;border-radius:10px;background:'+statusBg+';color:'+statusColor+';">'+portalMtgEsc(dec.status)+'</span>' +
             '</div>' +
           '</div>';
       });
@@ -981,7 +981,7 @@ function portalRenderMeetings() {
     }
 
     var bodyHtml =
-      (m.protocol ? '<div style="font-size:0.84rem;color:var(--text2);margin-bottom:10px;line-height:1.6;white-space:pre-wrap;">' + m.protocol + '</div>' : '') +
+      (m.protocol ? '<div style="font-size:0.84rem;color:var(--text2);margin-bottom:10px;line-height:1.6;white-space:pre-wrap;">' + portalMtgEsc(m.protocol) + '</div>' : '') +
       decisionsHtml +
       '<div style="margin-top:12px;">' + confBadge + '</div>';
 
