@@ -245,7 +245,7 @@ details.mtg-old[open] .mtg-old-arrow { transform:rotate(-90deg); }
     <div class="logo-icon">🏠</div>
     <div>
       <div class="logo-text">Vaad<span>Pro</span></div>
-      <div class="logo-sub">פורטל דיירים</div>
+      <div class="logo-sub" id="portalLogoSub">פורטל דיירים</div>
     </div>
   </div>
   <div style="display:flex;gap:6px;">
@@ -264,7 +264,7 @@ details.mtg-old[open] .mtg-old-arrow { transform:rotate(-90deg); }
   <div id="errorState" class="state-box" style="display:none;">
     <div class="icon">⚠️</div>
     <h2>לינק לא תקין</h2>
-    <p id="errorMsg">הלינק שקיבלת אינו תקין או פג תוקפו.<br>פנה לועד הבית לקבלת לינק חדש.</p>
+    <p id="errorMsg">הלינק שקיבלת אינו תקין או פג תוקפו.<br>לקבלת לינק חדש פנו למי ששלח לכם אותו.</p>
   </div>
 
   <div id="portalContent" style="display:none;">
@@ -391,7 +391,7 @@ details.mtg-old[open] .mtg-old-arrow { transform:rotate(-90deg); }
     <!-- Meetings Section -->
     <div id="meetingsSection" style="display:none;">
       <div style="margin-bottom:14px;">
-        <div style="font-weight:700;font-size:1rem;margin-bottom:12px;">📋 אסיפות דיירים</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:12px;"><span id="portalMtgTitle">📋 אסיפות דיירים</span></div>
         <div id="portalMtgList"><div style="text-align:center;color:var(--text2);padding:30px;">טוען...</div></div>
       </div>
     </div><!-- /meetingsSection -->
@@ -487,7 +487,7 @@ function switchMonth(monthKey) {
   } else if (status === 'exempt') {
     meta = 'החשבון מושהה — אין חיוב לחודש זה';
   } else if (status === 'review') {
-    meta = 'התשלום לחודש זה בבירור מול הוועד';
+    meta = 'התשלום לחודש זה בבירור מול ' + portalBodyText('הוועד');
   } else {
     meta = isCurrent ? 'טרם בוצע תשלום לחודש זה' : 'לא בוצע תשלום לחודש זה';
   }
@@ -516,6 +516,8 @@ function showError(msg) {
 function render(d) {
   document.getElementById('loadingState').style.display = 'none';
   document.getElementById('portalContent').style.display = 'block';
+
+  portalSetOrg(d.building);
 
   // Greeting
   document.getElementById('tenantName').textContent = 'שלום, ' + d.tenant.name + '!';
@@ -681,7 +683,7 @@ function render(d) {
   // Reuses values already computed above — does NOT recompute debt logic.
   renderUnifiedBreakdown(d, {
     mainLabel: (d.building && d.building.name) ? d.building.name
-             : ((d.building && d.building.mainAccount) ? d.building.mainAccount : 'ועד הבית'),
+             : ((d.building && d.building.mainAccount) ? d.building.mainAccount : portalOrg.body),
     // v2.14.40 — the account-TYPE label (ועד בית / ערבות הדדית) for the subtitle,
     // independent of the building name shown as the headline.
     mainAccountLabel: (d.building && d.building.mainAccount) ? d.building.mainAccount : 'חשבון ראשי',
@@ -710,7 +712,7 @@ function render(d) {
     const amountText = isPaid ? r.amount + ' ₪' : '—';
     let meta = '';
     if (isReview) {
-      meta = 'בבירור מול הוועד';
+      meta = 'בבירור מול ' + portalBodyText('הוועד');
     } else if (isPaid) {
       if (r.date) meta += r.date.split('T')[0];
       if (r.typeLabel) meta += (meta ? ' · ' : '') + r.typeLabel;
@@ -755,7 +757,7 @@ async function tktPortalLoad() {
       const isExpired = r.status === 401;
       document.getElementById('tktPortalList').innerHTML =
         '<div style="padding:24px;text-align:center;color:var(--text3);line-height:1.7;">' +
-        (isExpired ? '🔗 הלינק פג תוקף.<br>בקש לינק חדש מנציג ועד הבית.' : 'שגיאה בטעינת תקלות') +
+        (isExpired ? '🔗 הלינק פג תוקף.<br>בקש לינק חדש מנציג ' + portalEsc(portalOrg.body) + '.' : 'שגיאה בטעינת תקלות') +
         '</div>';
       return;
     }
@@ -878,7 +880,7 @@ async function tktPortalClose(elOrId) {
   try {
     const r = await fetch('/api/portal/ticket/'+id+'/close', {
       method:'PATCH', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ token, note: 'נסגר על ידי הדייר' })
+      body: JSON.stringify({ token, note: 'נסגר על ידי ה' + portalOrg.person })
     });
     const d = await r.json();
     if (d.ok) tktPortalLoad();
@@ -1063,6 +1065,18 @@ async function portalSubmitDisagree() {
 // portalAccountsView → extraAccountSplit) with its own 12-month history (tap to open);
 // the grand total is d.grandTotal (server). No money math here — the old client-side
 // re-derivation of debt from paymentHistory and the page-side total are gone.
+// v2.14.123 — the organisation's terms (server getLabels). Until the data arrives = ועד בית.
+let portalOrg = { person: 'דייר', persons: 'דיירים', body: 'ועד הבית' };
+function portalSetOrg(b) {
+  ['person', 'persons', 'body'].forEach(function(k) { if (b && b[k]) portalOrg[k] = String(b[k]); });
+  const set = function(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; };
+  document.title = 'VaadPro — פורטל ' + portalOrg.persons;
+  set('portalLogoSub', 'פורטל ' + portalOrg.persons);
+  set('portalMtgTitle', '📋 אסיפות ' + portalOrg.persons);
+  if (portalOrg.body !== 'ועד הבית') set('disagreeInfo', 'תישלח הודעה ל' + portalOrg.body + ' על אי-הסכמתך.');
+}
+// "הוועד" in a sentence — kept for ועד הבית; otherwise the body's own name.
+function portalBodyText(def) { return portalOrg.body === 'ועד הבית' ? def : portalOrg.body; }
 function portalEsc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; });
 }
@@ -1174,7 +1188,7 @@ function renderUnifiedBreakdown(d, main) {
 <div id="disagreeModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999;align-items:center;justify-content:center;padding:20px;">
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;max-width:380px;width:100%;">
     <div style="font-weight:700;font-size:1rem;margin-bottom:6px;">❌ לא מסכים/ה להחלטות</div>
-    <div style="font-size:0.83rem;color:var(--text2);margin-bottom:14px;">הוועד יקבל הודעה על אי-הסכמתך.</div>
+    <div style="font-size:0.83rem;color:var(--text2);margin-bottom:14px;" id="disagreeInfo">הוועד יקבל הודעה על אי-הסכמתך.</div>
     <label style="font-size:0.83rem;color:var(--text2);display:block;margin-bottom:6px;">הערה (אופציונלי)</label>
     <textarea id="disagreeNote" rows="3" placeholder="פרט את הסיבה..."
       style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.88rem;resize:vertical;box-sizing:border-box;"></textarea>

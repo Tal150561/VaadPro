@@ -480,18 +480,18 @@ function vpLogout() {
     <div class="wz-step" id="wzStep1">
       <div class="wz-step-header" onclick="toggleWzStep(1)">
         <div class="wz-check" id="wzCheck1">☐</div>
-        <div class="wz-title">שלב 1 — הוסף דיירים</div>
+        <div class="wz-title">שלב 1 — הוסף <span data-lbl="persons">דיירים</span></div>
         <div class="wz-arrow" id="wzArrow1">▼</div>
       </div>
       <div class="wz-body" id="wzBody1">
-        <div class="wz-desc">טאב "דיירים" ← לחץ "הוסף דייר" ← מלא שם + טלפון + מייל (אופציונלי לשליחת מיילים)</div>
+        <div class="wz-desc">טאב "<span data-lbl="persons">דיירים</span>" ← לחץ "הוספת <span data-lbl="person">דייר</span>" ← מלא שם + טלפון + מייל (אופציונלי לשליחת מיילים)</div>
         <div class="wz-tip" style="margin-bottom:8px;">🔑 <strong>מילות חיפוש — חשוב מאוד לזיהוי תשלומים!</strong><br>
-        בשדה "מילות חיפוש לבנק" הכנס מילים שמזהות את הדייר בקובץ העברות הבנק — למשל: <code style="background:var(--surface);padding:1px 5px;border-radius:4px;">כהן י, העברה 052</code><br>
+        בשדה "מילות חיפוש לבנק" הכנס מילים שמזהות את ה<span data-lbl="person">דייר</span> בקובץ העברות הבנק — למשל: <code style="background:var(--surface);padding:1px 5px;border-radius:4px;">כהן י, העברה 052</code><br>
         מפריד בין מילים: <strong>פסיק</strong> — כך המערכת תזהה תשלום גם אם שילמה האישה, שותף, או חשבון אחר.<br>
         ללא מילות חיפוש — המערכת לא תוכל לזהות את התשלום בייבוא קובץ בנק!</div>
-        <div class="wz-tip">💡 יש לך קובץ אקסל? ייבא את כולם בבת אחת — לחץ "ייבוא דיירים מאקסל"</div>
+        <div class="wz-tip">💡 יש לך קובץ אקסל? ייבא את כולם בבת אחת — לחץ "ייבוא <span data-lbl="persons">דיירים</span> מאקסל"</div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
-          <button class="btn btn-green btn-sm" onclick="wzGo('tenants');closeWizard()">➕ הוסף דייר</button>
+          <button class="btn btn-green btn-sm" onclick="wzGo('tenants');closeWizard()"><span>➕ הוסף <span data-lbl="person">דייר</span></span></button>
           <button class="btn btn-secondary btn-sm" onclick="wzGo('tenants');closeWizard()">📥 ייבוא מאקסל</button>
           <button class="btn btn-secondary btn-sm" onclick="wzDone(1)">✅ סיימתי</button>
         </div>
@@ -541,7 +541,7 @@ function vpLogout() {
       </div>
       <div class="wz-body" id="wzBody4" style="display:none;">
         <div class="wz-desc">טאב "שליחה" ← בחר חודש ← לחץ "שלח הכל"</div>
-        <div class="wz-tip">💡 אפשר לשלוח לדייר בודד קודם לבדיקה — לחץ על כפתור השליחה ליד שמו</div>
+        <div class="wz-tip">💡 אפשר לשלוח ל<span data-lbl="person">דייר</span> בודד קודם לבדיקה — לחץ על כפתור השליחה ליד שמו</div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
           <button class="btn btn-green btn-sm" onclick="wzGo('messages');closeWizard()">📤 עבור לשליחה</button>
           <button class="btn btn-secondary btn-sm" onclick="wzDone(4)">✅ סיימתי</button>
@@ -571,7 +571,7 @@ function vpLogout() {
 
 <div class="stats-outer">
   <div class="stats-row">
-    <div class="stat-card"><div class="stat-num" id="sTenants">0</div><div class="stat-label">דיירים רשומים</div><div class="stat-hint" id="sTenantsHint" style="font-size:0.62rem;color:var(--text3);margin-top:3px;line-height:1.35;"></div></div>
+    <div class="stat-card"><div class="stat-num" id="sTenants">0</div><div class="stat-label"><span data-lbl="persons">דיירים</span> רשומים</div><div class="stat-hint" id="sTenantsHint" style="font-size:0.62rem;color:var(--text3);margin-top:3px;line-height:1.35;"></div></div>
     <div class="stat-card" id="sSentCard" style="cursor:pointer;" title="לחץ לפירוט מלא" onclick="showTenantStatusList('paid')"><div class="stat-num" id="sSent">0</div><div class="stat-label">ללא חוב<span class="stat-mag"> 🔎</span></div></div>
     <div class="stat-card" id="sPendingCard" style="cursor:pointer;" title="לחץ לפירוט מלא" onclick="showTenantStatusList('pending')"><div class="stat-num warn" id="sPending">0</div><div class="stat-label">חייבים<span class="stat-mag"> 🔎</span></div></div>
     <div class="stat-card" id="sExcessCard" style="cursor:pointer;" title="לחץ לפירוט מלא" onclick="showExcessDebtList()"><div class="stat-num warn" id="sExcess" style="color:var(--danger);">0</div><div class="stat-label">חייבים חריגים<span class="stat-mag"> 🔎</span></div><div class="stat-hint" id="sExcessHint" style="font-size:0.62rem;color:var(--text3);margin-top:3px;line-height:1.35;"></div></div>
@@ -634,7 +634,7 @@ function vpLogout() {
     <button class="tab-btn active" id="tabBtnTenants" onclick="switchTab('tenants')">👥 דיירים <span class="tbadge green" id="tbT">0</span></button>
     <button class="tab-btn" onclick="switchTab('payments')">💳 תשלומים <span class="tbadge" id="tbP">0</span></button>
     <button class="tab-btn" onclick="switchTab('reports')">📊 דוחות ומגמות</button>
-    <button class="tab-btn" onclick="switchTab('bulletin')">📣 הודעות ועד הבית</button>
+    <button class="tab-btn" onclick="switchTab('bulletin')"><span>📣 הודעות ל<span data-lbl="persons">דיירים</span></span></button>
     <button class="tab-btn" onclick="switchTab('settings')">⚙️ הגדרות</button>
     <button class="tab-btn" onclick="switchTab('property')">🏢 ניהול נכס <span class="tbadge red" id="tbProperty" style="display:none">0</span></button>
     <button class="tab-btn" onclick="switchTab('meetings')">📋 אסיפות</button>
@@ -649,7 +649,7 @@ function vpLogout() {
 
     <div class="card">
       <div class="card-header" style="cursor:pointer;user-select:none;" onclick="toggleAddTenant()">
-        ➕ הוספת דייר
+        <span>➕ הוספת <span data-lbl="person">דייר</span></span>
         <button class="help-btn" onclick="event.stopPropagation();showHelp('tenants')">?</button>
         <span id="addTenantIcon" style="margin-right:auto;font-size:0.8rem;color:var(--text3);">▶ הרחב</span>
       </div>
@@ -664,18 +664,18 @@ function vpLogout() {
           <div id="wrapAptNumber"><label><span id="lblAptNumber">מספר דירה</span> <span style="opacity:.5;">(אופציונלי — לזיהוי לפי הערת בנק. בעל־בית שמשלם לכמה דירות)</span></label><input type="number" id="inAptNumber" placeholder="לדוגמה: 6" min="1" onkeydown="if(event.key==='Enter')addTenant()"></div>
           <div id="wrapGushChelka" style="display:none;"><label>גוש/חלקה <span style="opacity:.5;">(אופציונלי)</span></label><input type="text" id="inGushChelka" placeholder="לדוגמה: 1234/56" onkeydown="if(event.key==='Enter')addTenant()"></div>
           <div><label>סכום אישי ₪ <span style="opacity:.5;">(אופציונלי — ברירת מחדל מהגדרות)</span></label><input type="number" id="inCustomAmount" placeholder="ריק = ברירת מחדל" min="1" onkeydown="if(event.key==='Enter')addTenant()"></div>
-          <div><label>יתרת פתיחה ₪ <span style="opacity:.5;">(אופציונלי — חוב קודם, או ערך שלילי = יתרת זכות לדייר. מתעדכן אוטומטית בסגירת חודש)</span></label><input type="number" id="inOpeningDebt" placeholder="0" onkeydown="if(event.key==='Enter')addTenant()"></div>
+          <div><label>יתרת פתיחה ₪ <span style="opacity:.5;">(אופציונלי — חוב קודם, או ערך שלילי = יתרת זכות ל<span data-lbl="person">דייר</span>. מתעדכן אוטומטית בסגירת חודש)</span></label><input type="number" id="inOpeningDebt" placeholder="0" onkeydown="if(event.key==='Enter')addTenant()"></div>
           <div style="display:flex;align-items:center;margin-top:18px;"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:normal;white-space:nowrap;"><input type="checkbox" id="inSuspended" style="width:auto;"> ⏸ השהה מגבייה <span style="opacity:.5;font-size:0.8rem;">(פטור זמני)</span></label></div>
           <button class="btn btn-green" onclick="addTenant()" style="height:40px;margin-top:18px;">➕ הוסף</button>
         </div>
-        <div class="hint" style="margin-top:8px;">מילות חיפוש: ביטויים מופרדים בפסיקים שמופיעים בקובץ הבנק עבור דייר זה</div>
+        <div class="hint" style="margin-top:8px;">מילות חיפוש: ביטויים מופרדים בפסיקים שמופיעים בקובץ הבנק עבור <span data-lbl="person">דייר</span> זה</div>
       </div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-header" style="cursor:pointer;user-select:none;" onclick="toggleImportSection()">
-        📥 ייבוא דיירים מאקסל
+        <span>📥 ייבוא <span data-lbl="persons">דיירים</span> מאקסל</span>
         <span id="importToggleIcon" style="margin-right:auto;font-size:0.8rem;color:var(--text3);">▼ הרחב</span>
       </div>
       <div id="importSectionBody" style="display:none;">
@@ -714,8 +714,8 @@ function vpLogout() {
             ✅ חובה: <strong>שם, טלפון</strong> &nbsp;|&nbsp; אופציונלי: השאר<br>
             📌 שורה ראשונה = כותרות | טלפון בפורמט 05X-XXXXXXX<br>
             💡 <strong>הכי פשוט:</strong> לחץ "📥 ייצא CSV" למעלה, ערוך את הקובץ ב-Excel, וייבא אותו בחזרה — כל השדות נשמרים.<br>
-            🔄 <strong>מעדכן ומוסיף:</strong> דייר קיים (לפי <code>id</code>, ואם אין — לפי טלפון) יעודכן; דייר חדש ייווסף. דיירים שלא בקובץ יישארו כמו שהם.<br>
-            ⏸ <strong>סטטוס:</strong> ריק או "פעיל" = דייר פעיל; "מושהה" = בהשהיית גבייה (פטור זמני מדמי ועד). <u>אם עמודת סטטוס לא קיימת בקובץ — לא נוגעים בהשהיות הקיימות.</u><br>
+            🔄 <strong>מעדכן ומוסיף:</strong> <span data-lbl="person">דייר</span> קיים (לפי <code>id</code>, ואם אין — לפי טלפון) יעודכן; <span data-lbl="person">דייר</span> חדש ייווסף. <span data-lbl="persons">דיירים</span> שלא בקובץ יישארו כמו שהם.<br>
+            ⏸ <strong>סטטוס:</strong> ריק או "פעיל" = <span data-lbl="person">דייר</span> פעיל; "מושהה" = בהשהיית גבייה (פטור זמני <span data-lbl-fee>מדמי ועד</span>). <u>אם עמודת סטטוס לא קיימת בקובץ — לא נוגעים בהשהיות הקיימות.</u><br>
             ⚠️ <strong>חוב_התחלתי / תשלום_חודשי</strong> משנים ערכי כסף — כל שינוי יוצג באזהרה לפני האישור.
           </div>
         </div>
@@ -729,13 +729,13 @@ function vpLogout() {
     </div>
 
     <div class="card">
-      <div class="card-header" id="tenantsListHeader" style="cursor:pointer;user-select:none;" onclick="toggleSection('tenantsList')">📋 רשימת דיירים<div class="spacer"></div><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();exportTenantsCSV()">📥 ייצא CSV</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();exportTenantsExcel()" style="margin-right:6px;">📤 ייצא אקסל</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();checkKeywordUniqueness()" style="margin-right:6px;" title="מציג מילות חיפוש המשותפות לכמה דיירים">🔎 בדוק מילות חיפוש</button><span id="tenantsListIcon" style="margin-right:10px;font-size:0.8rem;color:var(--text3);">▼ כווץ</span></div>
+      <div class="card-header" id="tenantsListHeader" style="cursor:pointer;user-select:none;" onclick="toggleSection('tenantsList')">📋 רשימת דיירים<div class="spacer"></div><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();exportTenantsCSV()">📥 ייצא CSV</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();exportTenantsExcel()" style="margin-right:6px;">📤 ייצא אקסל</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();checkKeywordUniqueness()" style="margin-right:6px;" id="btnKwCheck" title="מציג מילות חיפוש המשותפות לכמה דיירים">🔎 בדוק מילות חיפוש</button><span id="tenantsListIcon" style="margin-right:10px;font-size:0.8rem;color:var(--text3);">▼ כווץ</span></div>
       <div id="kwUniqueReport" style="display:none;margin:10px 0;padding:12px;border-radius:10px;background:var(--card2,#161b22);border:1px solid var(--border,#30363d);font-size:0.85rem;"></div>
       <div id="tenantsListBody" style="display:block;">
         <div style="padding:10px 0 12px;">
           <input type="text" id="tenantSearch" placeholder="🔎 חיפוש לפי שם, מילות חיפוש, טלפון, מייל, סכום או סטטוס..." oninput="onTenantSearch(this.value)" onclick="event.stopPropagation()" style="width:100%;height:34px;font-size:0.84rem;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);">
         </div>
-        <div id="tenantsWrap"><div class="empty"><div class="empty-icon">🏠</div><div>עדיין לא הוספת דיירים</div></div></div>
+        <div id="tenantsWrap"><div class="empty"><div class="empty-icon">🏠</div><div>עדיין לא הוספת <span data-lbl="persons">דיירים</span></div></div></div>
       </div>
     </div>
 
@@ -759,7 +759,7 @@ function vpLogout() {
       <div class="card-body">
         <div class="pay-send-row" id="paySendRow" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
           <span class="pay-row-label" style="font-size:0.75rem;color:var(--text3);min-width:48px;">📨 שליחה</span>
-          <button class="btn btn-green" id="btnSendAll" onclick="sendAll()" title="שולח לכל הדיירים — גם למי ששילם. מתאים להודעה כללית; לגבייה השתמשו ב&quot;למי שלא שילם&quot;">💬 WA לכולם</button>
+          <button class="btn btn-green" id="btnSendAll" onclick="sendAll()" data-lbl-attr="title" title="שולח לכל הדיירים — גם למי ששילם. מתאים להודעה כללית; לגבייה השתמשו ב&quot;למי שלא שילם&quot;">💬 WA לכולם</button>
           <button class="btn btn-secondary" id="btnSendUnpaid" onclick="sendUnpaidOnly()" title="שולח רק לחייבים — בדיוק כמו התזכורת האוטומטית. מדלג על מי ששילם, מי שבזכות ומושהים">💬 WA למי שלא שילם החודש</button>
           <span id="payAccSendBox" style="display:none;align-items:center;gap:6px;">
             <select id="payAccSend" style="width:auto;height:36px;" title="בחרו חשבון נוסף"></select>
@@ -769,9 +769,9 @@ function vpLogout() {
         </div>
         <div class="pay-send-row" id="payToolsRow" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
           <span class="pay-row-label" style="font-size:0.75rem;color:var(--text3);min-width:48px;">🧰 כלים</span>
-          <button class="btn btn-secondary btn-sm" id="btnPortalSel" style="background:rgba(99,102,241,.12);color:#818cf8;border:1px solid rgba(99,102,241,.2);" onclick="sendPortalToSelected()" title="שולח קישור אישי לפורטל לדיירים שסימנתם ✔ בטבלה. הקישור הקודם שלהם יפסיק לעבוד">🔗 שלח פורטל לנבחרים</button>
+          <button class="btn btn-secondary btn-sm" id="btnPortalSel" style="background:rgba(99,102,241,.12);color:#818cf8;border:1px solid rgba(99,102,241,.2);" onclick="sendPortalToSelected()" data-lbl-attr="title" title="שולח קישור אישי לפורטל לדיירים שסימנתם ✔ בטבלה. הקישור הקודם שלהם יפסיק לעבוד">🔗 שלח פורטל לנבחרים</button>
           <button class="btn btn-secondary btn-sm" id="btnResetSent" onclick="resetSent()" title="מוחק את סימוני &quot;נשלח&quot; של החודש. תשלומים לא נמחקים">🔄 אפס סימוני נשלח</button>
-          <button class="btn btn-secondary btn-sm" id="payAccShortcut" style="display:none;" onclick="goAccountTemplates()" title="מעבר להגדרות › חשבונות נוספים (שם מחילים חשבון על החברים)">💳 הגדרת חשבונות נוספים ↗</button>
+          <button class="btn btn-secondary btn-sm" id="payAccShortcut" style="display:none;" onclick="goAccountTemplates()" data-lbl-attr="title" title="מעבר להגדרות › חשבונות נוספים (שם מחילים חשבון על הדיירים)">💳 הגדרת חשבונות נוספים ↗</button>
           <span id="payProjShortcut"></span>
         </div>
 
@@ -882,7 +882,7 @@ function vpLogout() {
         <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();exportAnnualPayments()">📊 ייצא מעקב שנתי לאקסל</button><span id="paymentsStatusIcon" style="margin-right:10px;font-size:0.8rem;color:var(--text3);">▼ כווץ</span></div>
       <div id="paymentsStatusBody" style="display:block;">
       <div id="viewMonthBanner" style="display:none;padding:8px 12px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.25);border-radius:8px;margin-bottom:10px;font-size:0.85rem;color:#818cf8;">👁️ מציג חודש היסטורי — לקריאה בלבד. פעולות נעולות. <a href="#" onclick="resetViewMonth();return false;" style="color:#818cf8;text-decoration:underline;">חזור לחודש הנוכחי</a></div>
-      <div id="paymentsWrap"><div class="empty"><div class="empty-icon">💳</div><div>אין דיירים</div></div></div>
+      <div id="paymentsWrap"><div class="empty"><div class="empty-icon">💳</div><div>אין <span data-lbl="persons">דיירים</span></div></div></div>
       </div>
     </div>
 
@@ -965,7 +965,7 @@ function vpLogout() {
 
     <!-- Step 1: Upload -->
     <div class="card">
-      <div class="card-header">📊 דוח הוצאות לדיירים <button class="help-btn" onclick="showHelp('reports#reports-expenses')">?</button></div>
+      <div class="card-header"><span>📊 דוח הוצאות ל<span data-lbl="persons">דיירים</span></span> <button class="help-btn" onclick="showHelp('reports#reports-expenses')">?</button></div>
       <div class="card-body">
 
         <!-- v2.14.102 — compact flow: one-line drop zone, saved report as a source, analyze right under the file -->
@@ -1039,7 +1039,7 @@ function vpLogout() {
             <div id="rptNoExpHint" class="rpt-noexp-hint">ℹ️ עוד לא נבחרו הוצאות — טענו קובץ בשלב 1 או בחרו דוח שמור. את התבנית אפשר לערוך ולשמור כבר עכשיו.</div>
             <div style="margin-bottom:10px;">
               <label>תבנית הודעה</label>
-              <textarea id="rptTemplate" onInput="rptTplOnInput()" style="min-height:130px;unicode-bidi:plaintext;text-align:right;" placeholder="כתבו כאן את ההודעה לדיירים…"></textarea>
+              <textarea id="rptTemplate" onInput="rptTplOnInput()" style="min-height:130px;unicode-bidi:plaintext;text-align:right;" data-lbl-attr="placeholder" placeholder="כתבו כאן את ההודעה לדיירים…"></textarea>
               <div class="var-tags" style="margin-top:7px;">
                 <span style="font-size:0.73rem;color:var(--text2);align-self:center;">משתנים:</span>
                 <span class="var-tag" onclick="rptInsertVar('{שם}')">{ שם }</span>
@@ -1063,11 +1063,11 @@ function vpLogout() {
           </div>
 
           <div class="rpt-step">
-            <div class="rpt-step-title"><span class="rpt-step-num">5</span> שלח לדיירים</div>
+            <div class="rpt-step-title"><span class="rpt-step-num">5</span> <span>שלח ל<span data-lbl="persons">דיירים</span></span></div>
             <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
-              <button class="btn btn-green" id="rptBtnAll" onclick="rptSendAll()">📤 שלח לכל הדיירים</button>
+              <button class="btn btn-green" id="rptBtnAll" onclick="rptSendAll()"><span>📤 שלח לכל ה<span data-lbl="persons">דיירים</span></span></button>
               <button class="btn btn-secondary btn-sm" id="rptBtnGroup" onclick="rptToggleGroup()" title="הודעה אחת לקבוצת WhatsApp של הבניין">👥 שלח לקבוצה ▾</button>
-              <button class="btn btn-secondary btn-sm" onclick="rptToggleSendList()">👤 שלח לדייר ספציפי ▾</button>
+              <button class="btn btn-secondary btn-sm" onclick="rptToggleSendList()"><span>👤 שלח ל<span data-lbl="person">דייר</span> ספציפי ▾</span></button>
               <span id="rptSendStatus" style="font-size:0.81rem;color:var(--text2);align-self:center;"></span>
             </div>
             <div id="rptGroupBox" style="display:none;margin-bottom:12px;">
@@ -1201,7 +1201,7 @@ function vpLogout() {
           <div style="font-weight:700;margin-bottom:6px;">👥 קבוצות WhatsApp של הבניין
             <button class="help-btn" onclick="showHelp('wa#wa-groups')">?</button>
           </div>
-          <div style="font-size:0.82rem;color:var(--text2);margin-bottom:10px;">הודעה אחת לקבוצה במקום הודעה לכל דייר — להודעות ועד, דוחות הוצאות וסיכומי אסיפות. תזכורות תשלום וחובות נשלחים תמיד בפרטי. הרשימה נשמרת לבניין הזה בלבד.</div>
+          <div style="font-size:0.82rem;color:var(--text2);margin-bottom:10px;">הודעה אחת לקבוצה במקום הודעה לכל <span data-lbl="person">דייר</span> — להודעות כלליות, דוחות הוצאות וסיכומי אסיפות. תזכורות תשלום וחובות נשלחים תמיד בפרטי. הרשימה נשמרת לבניין הזה בלבד.</div>
           <div id="waGroupsSaved"></div>
           <button class="btn btn-secondary btn-sm" id="waGroupsLoadBtn" onclick="waGroupsLoad()" title="מציג את כל הקבוצות של המספר המחובר. נשמרות רק הקבוצות שתסמנו">👥 טען קבוצות לבחירה</button>
           <div id="waGroupsPick" style="display:none;margin-top:10px;"></div>
@@ -1224,7 +1224,7 @@ function vpLogout() {
           <div>1️⃣ לחץ כאן על <strong>"נתק WhatsApp"</strong></div>
           <div>2️⃣ חזור לכאן ← לחץ <strong>"חיבור ווטסאפ"</strong> ← סרוק QR עם המספר החדש</div>
         </div>
-        <p style="font-size:0.8rem;color:var(--text3);margin-bottom:14px;">✅ כל נתוני הבניין, הדיירים והתשלומים נשמרים — רק ה-WhatsApp מתחלף.</p>
+        <p style="font-size:0.8rem;color:var(--text3);margin-bottom:14px;">✅ כל נתוני הבניין, ה<span data-lbl="persons">דיירים</span> והתשלומים נשמרים — רק ה-WhatsApp מתחלף.</p>
         <button class="btn btn-secondary" onclick="resetWaAuth()" id="btnResetAuth">
           🔌 נתק WhatsApp
         </button>
@@ -1263,7 +1263,7 @@ function vpLogout() {
         <div>
           <label>סף חוב חריג (₪)</label>
           <input type="number" id="cfgExcessDebt" value="1000" min="1" step="50" style="max-width:220px;" onchange="saveConfig()">
-          <div class="hint" style="margin-top:5px;">דייר שסך חובו (שוטף + קודם + חשבונות נוספים) שווה או גדול מסכום זה יופיע בכרטיס ”חייבים חריגים“.</div>
+          <div class="hint" style="margin-top:5px;"><span data-lbl="person">דייר</span> שסך חובו (שוטף + קודם + חשבונות נוספים) שווה או גדול מסכום זה יופיע בכרטיס ”חייבים חריגים“.</div>
         </div>
         <div style="margin-top:14px;">
           <label>תבנית הודעה לחוב חריג</label>
@@ -1306,9 +1306,9 @@ function vpLogout() {
       <div class="card-body" id="orgCardBody" style="display:none;">
         <div style="margin-bottom:14px;">
           <label style="display:block;margin-bottom:8px;">סוג הארגון</label>
-          <label style="margin-left:18px;cursor:pointer;"><input type="radio" name="orgType" value="vaad" onchange="saveOrgSettings()"> ועד בית</label>
-          <label style="cursor:pointer;"><input type="radio" name="orgType" value="kibbutz" onchange="saveOrgSettings()"> קיבוץ</label>
-          <div class="hint" style="margin-top:6px;">משנה את המונחים במערכת (דיירים / חברים). לא משפיע על תבנית ה-WhatsApp או על חישוב החוב.</div>
+          <label style="display:inline-flex;align-items:center;gap:7px;margin-left:22px;cursor:pointer;font-size:0.9rem;"><input type="radio" name="orgType" value="vaad" style="width:auto;margin:0;" onchange="saveOrgSettings()"> ועד בית</label>
+          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:0.9rem;"><input type="radio" name="orgType" value="kibbutz" style="width:auto;margin:0;" onchange="saveOrgSettings()"> קיבוץ</label>
+          <div class="hint" style="margin-top:6px;">משנה את המונחים במערכת (דיירים / חברים). לא משפיע על תבנית התזכורת ששמרתם או על חישוב החוב.</div>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:12px;">
           <div style="cursor:pointer;user-select:none;font-size:0.88rem;color:var(--text2);" onclick="toggleLabelAdvanced()">
@@ -1321,6 +1321,7 @@ function vpLogout() {
               <div style="display:flex;align-items:center;gap:8px;"><span style="width:120px;font-size:0.84rem;color:var(--text2);">רבים (דיירים)</span><input type="text" id="ovPersons" placeholder="" style="flex:1;" oninput="saveOrgSettings()"></div>
               <div style="display:flex;align-items:center;gap:8px;"><span style="width:120px;font-size:0.84rem;color:var(--text2);">יחידת דיור (דירה / גוש-חלקה)</span><input type="text" id="ovUnit" placeholder="" style="flex:1;" oninput="saveOrgSettings()"></div>
               <div style="display:flex;align-items:center;gap:8px;"><span style="width:120px;font-size:0.84rem;color:var(--text2);">חשבון ראשי</span><input type="text" id="ovMainAccount" placeholder="" style="flex:1;" oninput="saveOrgSettings()"></div>
+              <div style="display:flex;align-items:center;gap:8px;"><span style="width:120px;font-size:0.84rem;color:var(--text2);">מי חותם על ההודעות</span><input type="text" id="ovBody" placeholder="" style="flex:1;" oninput="saveOrgSettings()"></div>
             </div>
             <span id="orgSaveStatus" style="font-size:0.78rem;color:var(--text3);display:block;margin-top:8px;"></span>
           </div>
@@ -1351,7 +1352,7 @@ function vpLogout() {
           <span class="var-tag" onclick="insertVar('{פירוט_קיזוז}')">{ פירוט_קיזוז }</span>
           <span class="var-tag" onclick="insertVar('{לינק_פורטל}')">{ לינק_פורטל }</span>
         </div>
-        <div style="font-size:0.72rem;color:var(--text3);margin-top:5px;">💡 {שורת_חוב_קודם} = שורה שלמה "חוב קודם: X ₪" שמופיעה רק כשיש חוב (מומלץ) &nbsp;|&nbsp; {שורת_זכות} = שורה שלמה "יתרת זכות: X ₪" שמופיעה רק כשלדייר יש קרדיט (מומלץ) &nbsp;|&nbsp; {חוב_קודם}/{יתרת_זכות} = המספר בלבד (0 כשאין) &nbsp;|&nbsp; {סכום} = מה שנותר לשלם על החודש הנוכחי (0 אם שולם, היתרה אם שולם חלקית) &nbsp;|&nbsp; {סה״כ} = {סכום} + חוב קודם &nbsp;|&nbsp; {חשבונות} יופיע רק אם לדייר יש חשבונות נוספים פתוחים &nbsp;|&nbsp; {סה״כ_כולל} = {סה״כ} + כל החשבונות הנוספים שמופיעים ב-{חשבונות} &nbsp;|&nbsp; {יתרה} יופיע רק אם הדייר שילם חלקית החודש &nbsp;|&nbsp; {פירוט_קיזוז} יופיע רק אם תשלום של הדייר קיזז חוב קודם (למשל "239 ₪ עבור החודש, 478 ₪ קוזזו מחוב קודם") &nbsp;|&nbsp; {לינק_פורטל} — לינק אישי לפורטל הדייר</div>
+        <div style="font-size:0.72rem;color:var(--text3);margin-top:5px;">💡 {שורת_חוב_קודם} = שורה שלמה "חוב קודם: X ₪" שמופיעה רק כשיש חוב (מומלץ) &nbsp;|&nbsp; {שורת_זכות} = שורה שלמה "יתרת זכות: X ₪" שמופיעה רק כשל<span data-lbl="person">דייר</span> יש קרדיט (מומלץ) &nbsp;|&nbsp; {חוב_קודם}/{יתרת_זכות} = המספר בלבד (0 כשאין) &nbsp;|&nbsp; {סכום} = מה שנותר לשלם על החודש הנוכחי (0 אם שולם, היתרה אם שולם חלקית) &nbsp;|&nbsp; {סה״כ} = {סכום} + חוב קודם &nbsp;|&nbsp; {חשבונות} יופיע רק אם ל<span data-lbl="person">דייר</span> יש חשבונות נוספים פתוחים &nbsp;|&nbsp; {סה״כ_כולל} = {סה״כ} + כל החשבונות הנוספים שמופיעים ב-{חשבונות} &nbsp;|&nbsp; {יתרה} יופיע רק אם ה<span data-lbl="person">דייר</span> שילם חלקית החודש &nbsp;|&nbsp; {פירוט_קיזוז} יופיע רק אם תשלום של ה<span data-lbl="person">דייר</span> קיזז חוב קודם (למשל "239 ₪ עבור החודש, 478 ₪ קוזזו מחוב קודם") &nbsp;|&nbsp; {לינק_פורטל} — לינק אישי לפורטל ה<span data-lbl="person">דייר</span></div>
         <div id="tplAccWarn" style="display:none;margin-top:8px;padding:8px 12px;border-radius:8px;background:rgba(240,165,0,.1);border:1px solid rgba(240,165,0,.3);color:#b8860b;font-size:0.8rem;line-height:1.5;"></div>
         <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-green" onclick="saveTemplate()" style="height:36px;padding:0 18px;font-size:0.85rem;">💾 שמור תבנית</button>
@@ -1378,7 +1379,7 @@ function vpLogout() {
             <span class="var-tag" onclick="insertVar('{חשבונות}','cfgPayerTemplate')">{ חשבונות }</span>
             <span class="var-tag" onclick="insertVar('{סה&quot;כ}','cfgPayerTemplate')">{ סה״כ }</span>
           </div>
-          <div style="font-size:0.72rem;color:var(--text3);margin-top:5px;">💡 {שם} = שם המשלם (שוכר/בעלים; אם חסר — שם החבר) &nbsp;|&nbsp; {שם_חבר} = שם החבר &nbsp;|&nbsp; {דירה} = "דירה 6" (מספר היחידה של החבר) &nbsp;|&nbsp; {התקדמות} = שורת 📊 לכל פרויקט: שולם / מתוך / נותר לתשלום / נותרו תשלומים (ריק בחשבון רגיל) &nbsp;|&nbsp; {חשבונות} = רק החשבונות של המשלם הזה &nbsp;|&nbsp; {סה״כ} = הסכום שלהם &nbsp;|&nbsp; אין לינק לפורטל (הפורטל הוא של החבר). נשמר עם "💾 שמור תבנית".</div>
+          <div style="font-size:0.72rem;color:var(--text3);margin-top:5px;">💡 {שם} = שם המשלם (שוכר/בעלים; אם חסר — שם ה<span data-lbl="person">דייר</span>) &nbsp;|&nbsp; {שם_חבר} = שם ה<span data-lbl="person">דייר</span> &nbsp;|&nbsp; {דירה} = "דירה 6" (מספר היחידה של ה<span data-lbl="person">דייר</span>) &nbsp;|&nbsp; {התקדמות} = שורת 📊 לכל פרויקט: שולם / מתוך / נותר לתשלום / נותרו תשלומים (ריק בחשבון רגיל) &nbsp;|&nbsp; {חשבונות} = רק החשבונות של המשלם הזה &nbsp;|&nbsp; {סה״כ} = הסכום שלהם &nbsp;|&nbsp; אין לינק לפורטל (הפורטל הוא של ה<span data-lbl="person">דייר</span>). נשמר עם "💾 שמור תבנית".</div>
           <div style="margin-top:10px;"><div class="msg-preview" id="payerPreview"></div></div>
         </div>
       </div>
@@ -1391,7 +1392,7 @@ function vpLogout() {
       </div>
       <div class="card-body" id="secBackupBody" style="display:none;">
         <p style="font-size:0.83rem;color:var(--text2);margin-bottom:16px;">
-          כל הנתונים (דיירים, תשלומים, היסטוריה) שמורים בקובץ <code style="background:var(--surface2);padding:2px 6px;border-radius:4px;">data.json</code> בתיקיית השרת.<br>
+          כל הנתונים (<span data-lbl="persons">דיירים</span>, תשלומים, היסטוריה) שמורים בקובץ <code style="background:var(--surface2);padding:2px 6px;border-radius:4px;">data.json</code> בתיקיית השרת.<br>
           מומלץ לגבות אותו מדי חודש כדי לא לאבד היסטוריית תשלומים.
         </p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -1414,10 +1415,10 @@ function vpLogout() {
       </div>
       <div class="card-body" id="secRepairBody" style="display:none;">
         <p style="font-size:0.83rem;color:var(--text2);margin-bottom:14px;line-height:1.7;">
-          אם הגדרת לדייר תעריף אישי <strong>וביטלת אותו באותו חודש</strong>, ייתכן שנרשם לו חוב שגוי —
-          המערכת שמרה את התעריף שבוטל כסכום שהדייר היה אמור לשלם.<br>
+          אם הגדרת ל<span data-lbl="person">דייר</span> תעריף אישי <strong>וביטלת אותו באותו חודש</strong>, ייתכן שנרשם לו חוב שגוי —
+          המערכת שמרה את התעריף שבוטל כסכום שה<span data-lbl="person">דייר</span> היה אמור לשלם.<br>
           הכלי הזה מחשב מחדש את <strong>הסכום הצפוי</strong> בכל חודש לפי טבלת התעריפים המתוקנת.
-          <strong>הוא לא משנה כמה כסף הדייר שילם בפועל</strong> — רק את הסכום שהיה אמור לשלם.
+          <strong>הוא לא משנה כמה כסף ה<span data-lbl="person">דייר</span> שילם בפועל</strong> — רק את הסכום שהיה אמור לשלם.
         </p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
           <button class="btn btn-secondary" onclick="repairTariffs(true)">🔍 בדוק מה יתוקן</button>
@@ -1438,16 +1439,16 @@ function vpLogout() {
         <p style="font-size:0.83rem;color:var(--text2);margin-bottom:14px;line-height:1.7;">
           מחזיר את הבניין <strong>למצב שהיה רגע לפני ייבוא קובץ הבנק האחרון</strong> — ידני או אוטומטי (BankSync).
           מבוטלים רק התשלומים שהייבוא הזה רשם, סטטוסי התשלום שלו וזיכרון הייבוא שלו. כל השאר נשאר בדיוק כמו שהוא.<br>
-          <strong>מתי להשתמש:</strong> ייבאת קובץ שגוי, בחרת חודש לא נכון, או שתשלומים שויכו לדיירים הלא נכונים — ורוצים לחזור צעד אחד אחורה ולייבא שוב נכון.<br>
+          <strong>מתי להשתמש:</strong> ייבאת קובץ שגוי, בחרת חודש לא נכון, או שתשלומים שויכו ל<span data-lbl="persons">דיירים</span> הלא נכונים — ורוצים לחזור צעד אחד אחורה ולייבא שוב נכון.<br>
           <strong>רק הייבוא האחרון, ורק פעם אחת.</strong> אחרי ביטול אין "ביטול נוסף" לייבוא שלפניו.<br>
           ⛔ <strong>הביטול ייחסם</strong> אם:
-          (1) <strong>נסגר חודש</strong> אחרי הייבוא — התשלומים כבר נכנסו ליתרות הדיירים;
-          (2) <strong>שינית ידנית</strong> אחרי הייבוא משהו שהוא רשם (למשל "בטל" או סימון תשלום לאחד הדיירים) — יוצגו שמות הדיירים שהשתנו.
+          (1) <strong>נסגר חודש</strong> אחרי הייבוא — התשלומים כבר נכנסו ליתרות ה<span data-lbl="persons">דיירים</span>;
+          (2) <strong>שינית ידנית</strong> אחרי הייבוא משהו שהוא רשם (למשל "בטל" או סימון תשלום לאחד ה<span data-lbl="persons">דיירים</span>) — יוצגו שמות ה<span data-lbl="persons">דיירים</span> שהשתנו.
           <strong>מה עושים כשחסום:</strong> במקרה (2) — להחזיר את השינוי הידני ולנסות שוב, <strong>או</strong> להשתמש ב-🧹 "התחלה נקייה" למטה ואז לייבא מחדש את קבצי הבנק הנכונים. במקרה (1) — לפנות לתמיכה.<br>
           🧹 לעומת "התחלה נקייה" למטה — שמוחקת <strong>את כל</strong> הייבואים — כאן מבוטל <strong>רק האחרון</strong>.
         </p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <button class="btn btn-secondary" onclick="undoLastImport(true)" title="בדיקה בלבד — מציג איזה ייבוא יבוטל (תאריך, מקור, חודש ודיירים), או למה הביטול חסום. לא משנה שום נתון.">🔍 בדוק מה יבוטל</button>
+          <button class="btn btn-secondary" onclick="undoLastImport(true)" data-lbl-attr="title" title="בדיקה בלבד — מציג איזה ייבוא יבוטל (תאריך, מקור, חודש ודיירים), או למה הביטול חסום. לא משנה שום נתון.">🔍 בדוק מה יבוטל</button>
           <button class="btn" style="background:#e3b341;color:#1a1a1a;" onclick="undoLastImport(false)" title="מבטל את ייבוא הבנק האחרון בלבד ומחזיר את הסטטוסים, ההיסטוריה וזיכרון הייבוא למצב שלפניו. גיבוי אוטומטי נשמר לפני הביטול.">↩️ בטל ייבוא אחרון</button>
         </div>
         <div id="undoImportResult" style="margin-top:12px;"></div>
@@ -1465,9 +1466,9 @@ function vpLogout() {
         <p style="font-size:0.83rem;color:var(--text2);margin-bottom:14px;line-height:1.7;">
           מוחק את <strong>כל התשלומים שנקלטו מייבוא קובץ בנק</strong> — סטטוסי תשלום, היסטוריית תשלומים,
           וזיכרון הייבוא — כולל חשבונות נוספים, ומתחיל מדף חלק.<br>
-          <strong>לא נמחק:</strong> רשימת הדיירים, הטלפונים, מילות החיפוש, התשלום החודשי המותאם, החוב ההתחלתי (יתרת פתיחה), והגדרות הבניין.<br>
+          <strong>לא נמחק:</strong> רשימת ה<span data-lbl="persons">דיירים</span>, הטלפונים, מילות החיפוש, התשלום החודשי המותאם, החוב ההתחלתי (יתרת פתיחה), והגדרות הבניין.<br>
           ♻️ <strong>ניתן לשחזור:</strong> כל מה שנמחק כאן חוזר בייבוא מחדש של קובץ הבנק — לכן זו פעולה בטוחה יחסית.<br>
-          💡 טעית ב<strong>חוב התחלתי</strong> של דייר? אל תשתמש בכלי הזה — פשוט <strong>ערוך את הדייר</strong> (שדה "יתרת פתיחה") או <strong>ייבא קובץ דיירים מעודכן</strong>. ניקוי מלא של הבניין (כולל חוב התחלתי) מתבצע רק דרך התמיכה.<br>
+          💡 טעית ב<strong>חוב התחלתי</strong> של <span data-lbl="person">דייר</span>? אל תשתמש בכלי הזה — פשוט <strong>ערוך את ה<span data-lbl="person">דייר</span></strong> (שדה "יתרת פתיחה") או <strong>ייבא קובץ <span data-lbl="persons">דיירים</span> מעודכן</strong>. ניקוי מלא של הבניין (כולל חוב התחלתי) מתבצע רק דרך התמיכה.<br>
           ↩️ רוצה לבטל רק את <strong>הייבוא האחרון</strong>? השתמש ב"ביטול ייבוא הבנק האחרון" למעלה.
         </p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -1510,7 +1511,7 @@ function vpLogout() {
     <div class="card" id="accountTemplatesCard">
       <div class="card-header" style="cursor:pointer;user-select:none;" onclick="toggleSection('secAcc')">💳 הגדרת חשבונות נוספים
         <button class="help-btn" onclick="event.stopPropagation();showHelp('settings#set-accounts')" style="margin-right:8px;">?</button>
-        <span style="font-size:0.75rem;color:var(--text3);margin-right:8px;">חשבונות שניתן לשייך לדיירים</span>
+        <span style="font-size:0.75rem;color:var(--text3);margin-right:8px;">חשבונות שניתן לשייך ל<span data-lbl="persons">דיירים</span></span>
         <span id="secAccIcon" style="margin-right:auto;font-size:0.8rem;color:var(--text3);">▶ הרחב</span>
       </div>
       <div class="card-body" id="secAccBody" style="display:none;">
@@ -1518,7 +1519,7 @@ function vpLogout() {
         <button class="btn btn-secondary btn-sm" onclick="addAccountTemplateRow()">➕ הוסף חשבון</button>
         <button class="btn btn-green btn-sm" onclick="saveAccountTemplates()" style="margin-right:8px;">💾 שמור תבניות</button>
         <button class="btn btn-secondary btn-sm" onclick="runValidateCollection()" style="margin-right:8px;">🩺 בדיקת תקינות</button>
-        <div class="hint" style="margin-top:8px;">לאחר שמירה: <strong>👥 החל על חברים</strong> משייך את החשבון לכל החברים בלחיצה אחת, או שייכו לדייר בודד מרשימת הדיירים</div>
+        <div class="hint" style="margin-top:8px;">לאחר שמירה: <strong>👥 החל על <span data-lbl="persons">דיירים</span></strong> משייך את החשבון לכל ה<span data-lbl="persons">דיירים</span> בלחיצה אחת, או שייכו ל<span data-lbl="person">דייר</span> בודד מרשימת ה<span data-lbl="persons">דיירים</span></div>
         <div id="validateCollectionResult" style="margin-top:10px;"></div>
       </div>
     </div>
@@ -1539,7 +1540,7 @@ function vpLogout() {
 
         <div>
           <label>תוכן ההודעה</label>
-          <textarea id="blBody" style="min-height:140px;line-height:1.7;unicode-bidi:plaintext;text-align:right;" placeholder="שלום לכולם,&#10;ברצוננו לעדכן כי...&#10;&#10;בברכה,&#10;ועד הבית" onInput="blUpdatePreview()"></textarea>
+          <textarea id="blBody" style="min-height:140px;line-height:1.7;unicode-bidi:plaintext;text-align:right;" data-lbl-attr="placeholder" placeholder="שלום לכולם,&#10;ברצוננו לעדכן כי...&#10;&#10;בברכה,&#10;ועד הבית" onInput="blUpdatePreview()"></textarea>
           <div class="var-tags" style="margin-top:6px;">
             <span style="font-size:0.73rem;color:var(--text2);align-self:center;">הכנס משתנה:</span>
             <span class="var-tag" onclick="blInsertVar('{שם}')">{ שם }</span>
@@ -1555,12 +1556,12 @@ function vpLogout() {
           <label style="margin-bottom:8px;cursor:pointer;user-select:none;display:flex;align-items:center;gap:8px;" onclick="toggleSection('blRecipients')">בחר נמענים<span id="blRecipientsIcon" style="font-size:0.8rem;color:var(--text3);font-weight:400;">▶ הרחב</span></label>
           <div id="blRecipientsBody" style="display:none;">
           <div class="bulk-bar">
-            <button class="btn btn-secondary btn-sm" onclick="blSelectAll(true)">✅ כל הדיירים</button>
+            <button class="btn btn-secondary btn-sm" onclick="blSelectAll(true)"><span>✅ כל ה<span data-lbl="persons">דיירים</span></span></button>
             <button class="btn btn-secondary btn-sm" onclick="blSelectAll(false)">☐ נקה בחירה</button>
             <span id="blSelectedCount" style="font-size:0.81rem;color:var(--text2);align-self:center;"></span>
           </div>
           <div class="tenant-select-grid" id="blTenantGrid">
-            <div style="color:var(--text2);font-size:0.84rem;padding:8px;">טען דיירים מהטאב "דיירים" תחילה</div>
+            <div style="color:var(--text2);font-size:0.84rem;padding:8px;">טען <span data-lbl="persons">דיירים</span> מהטאב "<span data-lbl="persons">דיירים</span>" תחילה</div>
           </div>
           </div>
         </div>
@@ -1575,7 +1576,7 @@ function vpLogout() {
           <div id="blEmailOptions" style="display:none;margin-bottom:12px;">
             <div style="margin-bottom:8px;">
               <label style="font-size:0.82rem;">נושא המייל</label>
-              <input type="text" id="blEmailSubject" placeholder="עדכון ועד בית..." style="margin-top:4px;">
+              <input type="text" id="blEmailSubject" data-lbl-attr="placeholder" placeholder="עדכון מועד הבית..." style="margin-top:4px;">
             </div>
             <div>
               <label style="font-size:0.82rem;">צרף קובץ <span style="opacity:.5;">(אופציונלי)</span></label>
@@ -1703,7 +1704,7 @@ function vpLogout() {
   <div class="tab-panel" id="tab-meetings">
     <div class="card">
       <div class="card-header" style="display:flex;align-items:center;gap:10px;">
-        📋 אסיפות דיירים
+        <span>📋 אסיפות <span data-lbl="persons">דיירים</span></span>
         <button class="btn btn-green btn-sm" onclick="mtgOpenNew()" style="margin-right:auto;">➕ אסיפה חדשה</button>
       </div>
       <div class="card-body">
@@ -1840,7 +1841,7 @@ function vpLogout() {
       <button class="btn btn-secondary btn-sm" onclick="rptExportChart()">🖼️ שמור כתמונה (PNG)</button>
       <button class="btn btn-secondary btn-sm" onclick="rptCopyChartSummary()">📋 העתק סיכום לווטסאפ</button>
     </div>
-    <div class="chart-note">💡 לשלוח לדיירים: השתמש ב"העתק סיכום" ← הדבק בהודעה, או שמור כתמונה ושלח ידנית</div>
+    <div class="chart-note">💡 לשלוח ל<span data-lbl="persons">דיירים</span>: השתמש ב"העתק סיכום" ← הדבק בהודעה, או שמור כתמונה ושלח ידנית</div>
   </div>
 </div>
 
@@ -1921,7 +1922,7 @@ function vpLogout() {
       </div>
 
       <div id="mtgSendNote" style="background:var(--surface2);border-radius:8px;padding:12px;margin-bottom:18px;font-size:0.84rem;color:var(--text2);line-height:1.6;">
-        הסיכום ישלח לכל הדיירים הפעילים עם הפרוטוקול וההחלטות שנרשמו.
+        הסיכום ישלח לכל ה<span data-lbl="persons">דיירים</span> הפעילים עם הפרוטוקול וההחלטות שנרשמו.
       </div>
 
       <div style="display:flex;gap:10px;justify-content:flex-end;">
@@ -1960,7 +1961,7 @@ function vpLogout() {
             </select>
           </div>
           <div id="tktTenantWrap">
-            <label>דייר (אופציונלי)</label>
+            <label><span data-lbl="person">דייר</span> (אופציונלי)</label>
             <select id="tktTenantId" style="width:100%;"><option value="">ועד הבית</option></select>
           </div>
         </div>
@@ -2007,11 +2008,11 @@ function vpLogout() {
           <input type="text" id="tktEditVendor" placeholder="שם הספק">
         </div>
         <div>
-          <label>הערה לדייר (תישלח ב-WA)</label>
-          <textarea id="tktEditNote" style="min-height:70px;width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.9rem;padding:9px 12px;resize:vertical;" placeholder="הערה שתישלח לדייר..."></textarea>
+          <label>הערה ל<span data-lbl="person">דייר</span> (תישלח ב-WA)</label>
+          <textarea id="tktEditNote" style="min-height:70px;width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Heebo',sans-serif;font-size:0.9rem;padding:9px 12px;resize:vertical;" data-lbl-attr="placeholder" placeholder="הערה שתישלח לדייר..."></textarea>
         </div>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-          <input type="checkbox" id="tktEditSendWa" checked> שלח עדכון בוואטסאפ לדייר
+          <input type="checkbox" id="tktEditSendWa" checked> שלח עדכון בוואטסאפ ל<span data-lbl="person">דייר</span>
         </label>
       </div>
       <div style="display:flex;gap:10px;margin-top:18px;">
@@ -2102,7 +2103,7 @@ function vpLogout() {
     <div class="modal" style="max-width:520px;max-height:90vh;overflow-y:auto;">
       <h2>📊 היסטוריית תעריף: <span id="ttName" style="color:var(--accent);"></span></h2>
       <p style="font-size:0.82rem;color:var(--text2);line-height:1.6;margin:6px 0 14px;">
-        סכום קבוע לדייר לאורך זמן. שינוי תעריף <strong>סוגר</strong> את התקופה הנוכחית ו<strong>פותח</strong> חדשה — חודשים שכבר שולמו שומרים על התעריף ההיסטורי שלהם.
+        סכום קבוע ל<span data-lbl="person">דייר</span> לאורך זמן. שינוי תעריף <strong>סוגר</strong> את התקופה הנוכחית ו<strong>פותח</strong> חדשה — חודשים שכבר שולמו שומרים על התעריף ההיסטורי שלהם.
       </p>
       <div id="ttCurrent" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:14px;font-size:0.9rem;"></div>
       <div style="font-weight:600;font-size:0.85rem;margin-bottom:8px;">תקופות תעריף</div>
@@ -2136,7 +2137,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.121';
+const HTML_VERSION = '2.14.124';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -2193,9 +2194,56 @@ function t(key) {
   if (window.LBL && window.LBL[key] != null) return window.LBL[key];
   return (LABELS.he.vaad[key] != null) ? LABELS.he.vaad[key] : key;
 }
+// lbl(key) — the same lookup under a name that is never shadowed. Many functions here have a
+// local `t` (the tenant row), where t('person') would throw. Goes into innerHTML → esc(lbl(..)).
+function lbl(key) { return t(key); }
+// v2.14.123 — a FIXED system text (guide, troubleshooting, server option names) with the terms
+// in place of דייר / דיירים. html=true → the terms are escaped. Never on text that holds user
+// data (names, notes). Default terms → the text as is.
+function orgTerms(s, html) {
+  const p = lbl('person'), m = lbl('persons'), f = html ? esc : String;
+  if (p === LABELS.he.vaad.person && m === LABELS.he.vaad.persons) return String(s);
+  return String(s).replace(/דיירים|דייר\/חבר|דייר/g, function(w) { return f(w === 'דיירים' ? m : p); });
+}
+// v2.14.122 — export file / sheet name. A building with the default terms keeps the old name;
+// otherwise the term itself, without characters that Windows / Excel refuse.
+function tenantsFileBase() {
+  const p = lbl('persons').replace(/[\\\/:*?"<>|\[\]]/g, '-').trim().slice(0, 31) || LABELS.he.vaad.persons;
+  const vaad = !(data.config && data.config.orgType === 'kibbutz') && p === LABELS.he.vaad.persons;
+  return { sheet: p, file: p + (vaad ? '-ועד-הבית' : '') };
+}
+// v2.14.124 — "ועד" as the name of the MAIN ACCOUNT inside a FIXED text ("דמי הוועד", "הכול לוועד").
+// Default main account → the text as is; otherwise its own name (ערבות הדדית). The committee's
+// pocket ("קופת הוועד") → "הקופה הכללית". „ועד“ in quotes stays: that word is what the bank rule
+// looks for. Same rules on the server (feeText(config, s)). Never on user data.
+function feeText(s, html) {
+  const m = lbl('mainAccount');
+  if (m === LABELS.he.vaad.mainAccount) return String(s);
+  const M = html ? esc(m) : m;
+  return String(s).replace(/מקופת הוועד/g, 'מהקופה הכללית').replace(/לקופת הוועד/g, 'לקופה הכללית')
+    .replace(/דמי[ -]ועד רגילים|דמי הוועד הרגילים|דמי[ -]ה?וו?עד(?![א-ת])/g, function() { return M; })
+    .replace(/(^|[^א-ת„"])([לבמ]?)ה?וו?עד(?![א-ת”“"]| בית| הבית)/g, function(w, before, pre) { return before + pre + M; });
+}
 // applyLabels() — rewrites the prominent visible strings from window.LBL.
 // Stage 2 first pass: tab, tenants-table card header, accounts-modal title.
 function applyLabels() {
+  // v2.14.122 — every static text marked <span data-lbl="person|persons|…"> follows the terms.
+  // In a flex parent (.card-header / .btn / .tab-btn) wrap the WHOLE text in one <span>, else
+  // the gap splits "ל" from the term.
+  document.querySelectorAll('[data-lbl]').forEach(function(el) { el.textContent = t(el.getAttribute('data-lbl')); });
+  // <span data-lbl-fee>מדמי ועד</span> — the main account inside a sentence.
+  document.querySelectorAll('[data-lbl-fee]').forEach(function(el) {
+    if (el._lblSrc == null) el._lblSrc = el.textContent;
+    el.textContent = feeText(el._lblSrc);
+  });
+  // <x data-lbl-attr="title|placeholder"> — a fixed attribute text; the original is kept once.
+  document.querySelectorAll('[data-lbl-attr]').forEach(function(el) {
+    const at = el.getAttribute('data-lbl-attr');
+    if (el._lblSrc == null) el._lblSrc = el.getAttribute(at) || '';
+    el.setAttribute(at, orgTerms(el._lblSrc).replace(/ועד הבית/g, function() { return t('body'); }));
+  });
+  const kwBtn = document.getElementById('btnKwCheck');
+  if (kwBtn) kwBtn.title = 'מציג מילות חיפוש המשותפות לכמה ' + t('persons');
   const tab = document.getElementById('tabBtnTenants');
   if (tab) tab.firstChild.textContent = '\uD83D\uDC65 ' + t('persons') + ' ';
   const lh = document.getElementById('tenantsListHeader');
@@ -3422,7 +3470,7 @@ async function checkStatus() {
     }
     // v2.14.47 — באנר חשד למסירה: מחובר אך הודעות אחרונות לא נמסרו לנמענים
     if (s.status==='ready' && s.deliverySuspect) {
-      showDeliveryBanner(true, '🟠 ייתכן שהודעות אחרונות לא הגיעו לנמענים. המערכת מנסה לשלוח מחדש אוטומטית; אם דיירים לא מקבלים — לחצו "אפס חיבור וסרוק" וסרקו ברקוד.');
+      showDeliveryBanner(true, '🟠 ייתכן שהודעות אחרונות לא הגיעו לנמענים. המערכת מנסה לשלוח מחדש אוטומטית; אם ' + lbl('persons') + ' לא מקבלים — לחצו "אפס חיבור וסרוק" וסרקו ברקוד.');
     } else {
       showDeliveryBanner(false);
     }
@@ -3596,10 +3644,11 @@ function fillOrgSettings(){
   const ps=document.getElementById('ovPersons'); if(ps) ps.value=ov.persons||'';
   const u=document.getElementById('ovUnit'); if(u) u.value=ov.unit||'';
   const ma=document.getElementById('ovMainAccount'); if(ma) ma.value=ov.mainAccount||'';
+  const bd=document.getElementById('ovBody'); if(bd) bd.value=ov.body||'';
   // v2.14.40 — show org-type defaults as placeholders so the operator sees the fallback
   var _base=(LABELS.he[orgType])||LABELS.he.vaad;
   if(p) p.placeholder=_base.person||''; if(ps) ps.placeholder=_base.persons||'';
-  if(u) u.placeholder=_base.unit||''; if(ma) ma.placeholder=_base.mainAccount||'';
+  if(u) u.placeholder=_base.unit||''; if(ma) ma.placeholder=_base.mainAccount||''; if(bd) bd.placeholder=_base.body||'';
 }
 let orgSaveTimer=null;
 // Save orgType + overrides. Sends the WHOLE config so the top-level Object.assign
@@ -3611,7 +3660,8 @@ function saveOrgSettings(){
     person:(document.getElementById('ovPerson')||{}).value||'',
     persons:(document.getElementById('ovPersons')||{}).value||'',
     unit:(document.getElementById('ovUnit')||{}).value||'',
-    mainAccount:(document.getElementById('ovMainAccount')||{}).value||''
+    mainAccount:(document.getElementById('ovMainAccount')||{}).value||'',
+    body:(document.getElementById('ovBody')||{}).value||''
   };
   const he={};
   Object.keys(ovIn).forEach(function(k){ if(String(ovIn[k]).trim()!=='') he[k]=String(ovIn[k]).trim(); });
@@ -3661,7 +3711,7 @@ function updateSchedule() {
     if(err&&err.date){
       const ed=new Date(err.date);
       const eds=ed.toLocaleDateString('he-IL')+' '+ed.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
-      eb.innerHTML='<span style="color:#ef4444">⚠️ שליחה אוטומטית ב-'+eds+' נכשלה'+(err.failed?(' ('+err.failed+' דיירים)'):'')+': '+esc(err.error||'')+'</span>';
+      eb.innerHTML='<span style="color:#ef4444">⚠️ שליחה אוטומטית ב-'+eds+' נכשלה'+(err.failed?(' ('+err.failed+' ' + esc(t('persons')) + ')'):'')+': '+esc(err.error||'')+'</span>';
     } else { eb.innerHTML=''; }
   }
   // Update lastAutoSend status line
@@ -3716,7 +3766,7 @@ function bankLastFileText(v) {
   var how = v.source === 'agent' ? 'אוטומטי (BankSync)' : 'ידני';
   var acc = v.accountLabel ? ' · ' + v.accountLabel : '';
   return { text: '📄 קובץ אחרון: ' + when + ' · ' + how + acc,
-           title: 'הקובץ האחרון שנותח — ייבוא ידני או BankSync Agent, המאוחר מביניהם. זה התאריך שהדיירים רואים בפורטל ("קובץ הבנק האחרון נותח ב־").' };
+           title: 'הקובץ האחרון שנותח — ייבוא ידני או BankSync Agent, המאוחר מביניהם. זה התאריך שה' + lbl('persons') + ' רואים בפורטל ("קובץ הבנק האחרון נותח ב־").' };
 }
 function setBankLastFile(v) {   // from the 30s /api/last-bank-import poll
   if (data && typeof data === 'object') data.lastBankFile = v || null;
@@ -4074,7 +4124,7 @@ async function addTenant() {
   // בדוק מגבלת דיירים לפי plan
   if (vpPlan && data.tenants.length >= vpPlan.maxTenants) {
     const planLabel = vpPlan.plan.charAt(0).toUpperCase() + vpPlan.plan.slice(1);
-    toast('⚠️ הגעת למגבלת ' + vpPlan.maxTenants + ' דיירים בתוכנית ' + planLabel + ' — צור קשר לשדרוג', 'error');
+    toast('⚠️ הגעת למגבלת ' + vpPlan.maxTenants + ' ' + lbl('persons') + ' בתוכנית ' + planLabel + ' — צור קשר לשדרוג', 'error');
     return;
   }
   const ca=document.getElementById('inCustomAmount').value.trim();
@@ -4098,7 +4148,7 @@ async function addTenant() {
       if (_coll.length) {
         var _isKib = (data.config && data.config.orgType === 'kibbutz');
         var _kws = _coll.map(function(c){ return '"' + c.keyword + '"'; }).join(', ');
-        toast('ℹ️ מילת חיפוש משותפת לדייר קיים: ' + _kws + ' — כדאי להוסיף מבחין (' + (_isKib ? 'גוש/חלקה' : 'מס׳ דירה') + '). נשמר בכל זאת.');
+        toast('ℹ️ מילת חיפוש משותפת ל' + lbl('person') + ' קיים: ' + _kws + ' — כדאי להוסיף מבחין (' + (_isKib ? 'גוש/חלקה' : 'מס׳ דירה') + '). נשמר בכל זאת.');
       }
     } catch(e){ console.warn('keyword-collision check skipped:', e); }
   }
@@ -4106,11 +4156,11 @@ async function addTenant() {
   document.getElementById('inName').value='';document.getElementById('inPhone').value='';document.getElementById('inEmail').value='';document.getElementById('inKeywords').value='';document.getElementById('inCustomAmount').value='';document.getElementById('inOpeningDebt').value='';document.getElementById('inPropertyLabel').value='';document.getElementById('inAptNumber').value='';if(document.getElementById('inGushChelka'))document.getElementById('inGushChelka').value='';if(suspEl)suspEl.checked=false;
   const saveR = await fetch(API+'/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tenants:data.tenants})}).then(r=>r.json()).catch(()=>({ok:true}));
   if (saveR && saveR.limitError) { data.tenants.pop(); toast('⚠️ ' + saveR.error, 'error'); return; }
-  render(); toast('✅ דייר נוסף!','success');
+  render(); toast('✅ ' + lbl('person') + ' נוסף!','success');
 }
 
 async function removeTenant(id) {
-  if(!confirm('למחוק דייר זה?')) return;
+  if(!confirm('למחוק ' + lbl('person') + ' זה?')) return;
   data.tenants=data.tenants.filter(function(t){return t.id!=id;});
   const keysToRemove = Object.keys(data.sentLog).filter(function(k){return k.startsWith(id+'_');});
   keysToRemove.forEach(function(k){ delete data.sentLog[k]; });
@@ -4120,7 +4170,7 @@ async function removeTenant(id) {
       await fetch(API+'/sentlog-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,value:null})});
     }
   }catch(e){}
-  render(); toast('🗑️ דייר הוסר');
+  render(); toast('🗑️ ' + lbl('person') + ' הוסר');
 }
 
 let isEditing = false;
@@ -4137,7 +4187,7 @@ function startEdit(id) {
   cells[1].innerHTML='<input id="ek-'+id+'" value="'+esc(t.keywords||'')+'" style="width:100%;font-size:0.79rem;margin-bottom:4px;" placeholder="מילות חיפוש">' + (_isKibbutz ? _gushEdit : _aptEdit);
   cells[2].innerHTML='<input id="ep-'+id+'" value="'+esc(t.phone)+'" style="width:100%;direction:ltr;" placeholder="טלפון">';
   cells[3].innerHTML='<input id="ee-'+id+'" value="'+esc(t.email||'')+'" style="width:100%;direction:ltr;font-size:0.82rem;" placeholder="email@example.com">';
-  cells[4].innerHTML='<input id="ea-'+id+'" type="number" value="'+esc(t.customAmount||'')+'" style="width:80px;" placeholder="ברירת מחדל" min="1"> <span style="font-size:0.75rem;color:var(--text3);">סכום</span> <input id="eod-'+id+'" type="number" value="'+(t.openingDebt||0)+'" style="width:80px;margin-right:8px;" placeholder="0"> <span style="font-size:0.75rem;color:var(--text3);">יתרת פתיחה (חוב/זכות)</span><br><label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;"><input id="esusp-'+id+'" type="checkbox" '+(t.suspended===true?'checked':'')+'> ⏸ השהה מגבייה (פטור מדמי ועד)</label> <label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;" title="מאיזה חודש הדייר פטור. חודשים שלפני כן נספרים בדוח הגבייה כחיוב רגיל.">מחודש <input id="esuspfrom-'+id+'" type="month" value="'+suspOpenFrom(t)+'" style="width:150px;"></label>';
+  cells[4].innerHTML='<input id="ea-'+id+'" type="number" value="'+esc(t.customAmount||'')+'" style="width:80px;" placeholder="ברירת מחדל" min="1"> <span style="font-size:0.75rem;color:var(--text3);">סכום</span> <input id="eod-'+id+'" type="number" value="'+(t.openingDebt||0)+'" style="width:80px;margin-right:8px;" placeholder="0"> <span style="font-size:0.75rem;color:var(--text3);">יתרת פתיחה (חוב/זכות)</span><br><label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;"><input id="esusp-'+id+'" type="checkbox" '+(t.suspended===true?'checked':'')+feeText('> ⏸ השהה מגבייה (פטור מדמי ועד)</label> <label style="font-size:0.75rem;color:var(--text3);display:inline-flex;align-items:center;gap:4px;margin-top:4px;" title="מאיזה חודש ה', true)+esc(lbl('person'))+' פטור. חודשים שלפני כן נספרים בדוח הגבייה כחיוב רגיל.">מחודש <input id="esuspfrom-'+id+'" type="month" value="'+suspOpenFrom(t)+'" style="width:150px;"></label>';
   cells[5].innerHTML='<button class="btn btn-green btn-sm" onclick="saveEdit('+id+')">💾 שמור</button> <button class="btn btn-secondary btn-sm" onclick="cancelEdit()">✕</button>';
   document.getElementById('en-'+id).focus();
 }
@@ -4175,7 +4225,7 @@ async function saveEdit(id) {
     const _hist = (data.paymentHistory || {})[String(id)] || [];
     const _closed = _hist.some(function(r){ return r && (r.creditBanked || r.shortfallBanked); });
     if (_closed && !confirm(
-        'שים לב: המערכת כבר חישבה את החוב של דייר זה בסגירת חודש ' +
+        'שים לב: המערכת כבר חישבה את החוב של ' + lbl('person') + ' זה בסגירת חודש ' +
         '(קיזוז עודף / צבירת חוב).\n\n' +
         'שינוי ידני של "יתרת הפתיחה" ידרוס את החישוב האוטומטי ועלול לגרום ' +
         'למספרים לא נכונים (למשל למחוק קרדיט ששולם מראש).\n\n' +
@@ -4198,12 +4248,12 @@ async function saveEdit(id) {
       if (_coll.length) {
         var _isKib = (data.config && data.config.orgType === 'kibbutz');
         var _kws = _coll.map(function(c){ return '"' + c.keyword + '"'; }).join(', ');
-        toast('ℹ️ מילת חיפוש משותפת לדייר אחר: ' + _kws + ' — כדאי להוסיף מבחין (' + (_isKib ? 'גוש/חלקה' : 'מס׳ דירה') + ').');
+        toast('ℹ️ מילת חיפוש משותפת ל' + lbl('person') + ' אחר: ' + _kws + ' — כדאי להוסיף מבחין (' + (_isKib ? 'גוש/חלקה' : 'מס׳ דירה') + ').');
       }
     } catch(e){ console.warn('keyword-collision check skipped:', e); }
   }
   isEditing = false;
-  try{await fetch(API+'/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tenants:data.tenants})});toast('💾 דייר עודכן!','success');}catch(e){toast('❌ שגיאה','error');}
+  try{await fetch(API+'/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tenants:data.tenants})});toast('💾 ' + lbl('person') + ' עודכן!','success');}catch(e){toast('❌ שגיאה','error');}
   // v2.14.52 — reload BEFORE render so an edited יתרת פתיחה / fee shows the
   // server-computed totalDebt/creditBalance immediately (same fix as confirmImport v2.14.14).
   await loadData();
@@ -4286,7 +4336,7 @@ function tfExportNote(acc) {
 }
 
 async function exportTenantsCSV() {
-  if(!data.tenants.length){toast('⚠️ אין דיירים לייצא','error');return;}
+  if(!data.tenants.length){toast('⚠️ אין ' + lbl('persons') + ' לייצא','error');return;}
   var acc = await tfFetchAccountCols();
   var rows = tenantExportRows(acc);
   // Build CSV; quote every field, double internal quotes (Excel-safe).
@@ -4300,22 +4350,22 @@ async function exportTenantsCSV() {
   var blob = new Blob(['\uFEFF' + csv], { type:'text/csv;charset=utf-8;' });
   var url  = URL.createObjectURL(blob);
   var link = document.createElement('a');
-  link.href = url; link.download = 'דיירים-ועד-הבית.csv';
+  link.href = url; link.download = tenantsFileBase().file + '.csv';
   link.click();
   URL.revokeObjectURL(url);
   toast('📥 קובץ CSV יוצא!' + tfExportNote(acc),'success');
 }
 
 async function exportTenantsExcel() {
-  if(!data.tenants.length){toast('⚠️ אין דיירים לייצא','error');return;}
+  if(!data.tenants.length){toast('⚠️ אין ' + lbl('persons') + ' לייצא','error');return;}
   var acc = await tfFetchAccountCols();
   var rows = tenantExportRows(acc);
   const ws=XLSX.utils.aoa_to_sheet(rows);
   ws['!cols'] = [{wch:16},{wch:22},{wch:16},{wch:28},{wch:30},{wch:14},{wch:14},{wch:14},{wch:12},{wch:14},{wch:12}]
     .concat(((acc && acc.headers) || []).map(function(){ return {wch:16}; }));
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,ws,'דיירים');
-  XLSX.writeFile(wb,'דיירים-ועד-הבית.xlsx');
+  XLSX.utils.book_append_sheet(wb,ws,tenantsFileBase().sheet);
+  XLSX.writeFile(wb,tenantsFileBase().file + '.xlsx');
   toast('📤 קובץ Excel יוצא!' + tfExportNote(acc),'success');
 }
 
@@ -4339,9 +4389,9 @@ function checkKeywordUniqueness() {
   // sort by number of sharers desc, then keyword
   coll.sort(function(a,b){ return b.members.length - a.members.length || (a.keyword < b.keyword ? -1 : 1); });
   var h = '<div style="display:flex;align-items:flex-start;gap:8px;"><div style="font-weight:600;margin-bottom:8px;flex:1;">⚠️ ' + coll.length + ' מילות חיפוש משותפות שעלולות לדרוש הכרעה</div>' + _closeBtn() + '</div>';
-  h += '<div style="color:var(--text2,#8b949e);margin-bottom:10px;font-size:0.8rem;">זה תקין כשלכמה דיירים שם דומה. כדי שהמערכת תדע לשייך תשלום נכון — הוסף להם ' + distLabel + ' שונה. תשלום שלא ניתן להכריע יופיע ממילא בפאנל ההכרעה בייבוא הבנק.</div>';
+  h += '<div style="color:var(--text2,#8b949e);margin-bottom:10px;font-size:0.8rem;">זה תקין כשלכמה ' + esc(lbl('persons')) + ' שם דומה. כדי שהמערכת תדע לשייך תשלום נכון — הוסף להם ' + distLabel + ' שונה. תשלום שלא ניתן להכריע יופיע ממילא בפאנל ההכרעה בייבוא הבנק.</div>';
   h += '<table style="width:100%;border-collapse:collapse;font-size:0.82rem;">';
-  h += '<tr style="text-align:right;color:var(--text2,#8b949e);"><th style="padding:4px 6px;">מילת חיפוש</th><th style="padding:4px 6px;">דיירים</th></tr>';
+  h += '<tr style="text-align:right;color:var(--text2,#8b949e);"><th style="padding:4px 6px;">מילת חיפוש</th><th style="padding:4px 6px;">' + esc(lbl('persons')) + '</th></tr>';
   coll.forEach(function(c){
     var names = c.members.map(function(m){
       var t = data.tenants.filter(function(x){ return x.id === m.id; })[0];
@@ -4717,8 +4767,8 @@ function tfRenderAccountPlan(plan) {
   if ((cols.recognized || []).length) h += '<div style="font-size:0.78rem;color:var(--text2);margin-bottom:4px;">עמודות שזוהו: ' + cols.recognized.map(function(c){ return esc(c.header); }).join(' · ') + '</div>';
   else h += '<div class="import-row warn">ℹ️ לא נמצאו בקובץ עמודות של חשבונות נוספים — החשבונות לא ישתנו.</div>';
   if ((cols.unknown || []).length) h += '<div class="import-row warn">ℹ️ עמודות שלא זוהו (לא ייובאו): ' + cols.unknown.map(esc).join(' · ') + '</div>';
-  if ((cols.computed || []).length) h += '<div class="import-row warn">ℹ️ חשבון מחושב עדיין לא נתמך בקובץ דיירים: ' + cols.computed.map(esc).join(' · ') + '</div>';
-  if ((cols.project || []).length) h += '<div class="import-row warn">ℹ️ חשבון פרויקט לא נקבע בקובץ דיירים (סך ותשלומים לכל דייר נקבעים ב"👥 החל על דיירים"): ' + cols.project.map(esc).join(' · ') + '</div>';   // v2.14.86
+  if ((cols.computed || []).length) h += '<div class="import-row warn">ℹ️ חשבון מחושב עדיין לא נתמך בקובץ ' + esc(lbl('persons')) + ': ' + cols.computed.map(esc).join(' · ') + '</div>';
+  if ((cols.project || []).length) h += '<div class="import-row warn">ℹ️ חשבון פרויקט לא נקבע בקובץ ' + esc(lbl('persons')) + ' (סך ותשלומים לכל ' + esc(lbl('person')) + ' נקבעים ב"👥 החל על ' + esc(lbl('persons')) + '"): ' + cols.project.map(esc).join(' · ') + '</div>';   // v2.14.86
   if ((cols.duplicate || []).length) h += '<div class="import-row warn">ℹ️ עמודה כפולה (רק הראשונה נקראת): ' + cols.duplicate.map(esc).join(' · ') + '</div>';
   (P.errors || []).forEach(function(er){ h += '<div class="import-row err">❌ שורה ' + er.row + ': ' + esc(er.msg) + '</div>'; });
   (P.warnings || []).forEach(function(w){ h += '<div class="import-row warn">⚠️ שורה ' + w.row + ': ' + esc(w.msg) + '</div>'; });
@@ -4843,7 +4893,7 @@ async function sendOne(id) {
   // shouldRemind covers extra accounts). Warn, don't block.
   const _t1 = (data.tenants || []).find(function(x){ return String(x.id) === String(id); });
   if (_t1 && t1OwesNothing(_t1)
-      && !confirm('לדייר ' + (_t1.name || '') + ' אין כרגע סכום לתשלום (החודש שולם או מכוסה ביתרת זכות).\nלשלוח תזכורת בכל זאת?')) return;
+      && !confirm('ל' + lbl('person') + ' ' + (_t1.name || '') + ' אין כרגע סכום לתשלום (החודש שולם או מכוסה ביתרת זכות).\nלשלוח תזכורת בכל זאת?')) return;
   const btn=document.getElementById('send-btn-'+id);
   if(btn){btn.disabled=true;btn.innerHTML='<span class="spin">⏳</span>';}
   try{
@@ -4871,7 +4921,7 @@ async function sendEmailToTenants(unpaidOnly) {
   if (!body) { toast('יש להזין תוכן להודעה', 'error'); return; }
 
   const tenants = data.tenants.filter(t => t.email && t.email.includes('@'));
-  if (!tenants.length) { toast('אין דיירים עם מייל מוגדר', 'error'); return; }
+  if (!tenants.length) { toast('אין ' + lbl('persons') + ' עם מייל מוגדר', 'error'); return; }
 
   const targets = unpaidOnly
     ? tenants.filter(t => {
@@ -4881,7 +4931,7 @@ async function sendEmailToTenants(unpaidOnly) {
       })
     : tenants;
 
-  if (!targets.length) { toast('אין דיירים לשליחה', 'error'); return; }
+  if (!targets.length) { toast('אין ' + lbl('persons') + ' לשליחה', 'error'); return; }
 
   // קרא קובץ מצורף אם יש
   let attachmentB64 = null, attachmentName = null, attachmentType = null;
@@ -5043,7 +5093,7 @@ async function sendAccountDebtors() {
   if (!confirmManualSend()) return;
   if (!confirmAccountsGap(list.length)) return;
   var nPay = list.filter(function(t){ return payerMsgCount(t, 'acc', id) > 0; }).length;   // v2.14.85 (1ו2)
-  if (!confirm('לשלוח תזכורת ל-' + list.length + ' חברים שחייבים החודש בחשבון "' + (tpl.label || '') + '"?\n' +
+  if (!confirm('לשלוח תזכורת ל-' + list.length + ' ' + lbl('persons') + ' שחייבים החודש בחשבון "' + (tpl.label || '') + '"?\n' +
       (nPay ? (nPay === list.length ? 'החשבון נשלח לטלפון המשלם: תישלח הודעת המשלם (רק החשבונות שלו).'
                                     : 'ל-' + nPay + ' מהם תישלח הודעת המשלם (לטלפון המשלם); לשאר — ההודעה הרגילה (התבנית המלאה).')
             : 'תישלח ההודעה הרגילה (התבנית המלאה), כמו בשאר השליחות.'))) return;
@@ -5309,7 +5359,7 @@ async function closePreviousMonth() {
       toast('חודש ' + hebName + ' כבר נסגר קודם — לא בוצע שינוי', 'info');
     } else {
       const parts = [];
-      if (d.closed)      parts.push(d.closed + ' דיירים');
+      if (d.closed)      parts.push(d.closed + ' ' + lbl('persons'));
       if (d.closedExtra) parts.push(d.closedExtra + ' חשבונות נוספים');
       const who = parts.length ? (' (' + parts.join(', ') + ')') : '';
       toast('חודש ' + hebName + ' נסגר' + who, 'success');
@@ -5368,7 +5418,7 @@ function populateViewMonthSelect() {
 
 // דו"ח משלמים לחודש המוצג — נגזר כולו מ-sentLog (קריאה בלבד)
 function showPayersReport() {
-  if (!data.tenants.length) { toast('אין דיירים רשומים','error'); return; }
+  if (!data.tenants.length) { toast('אין ' + lbl('persons') + ' רשומים','error'); return; }
   const vm = getViewMonth();
   const globalAmount = parseInt(document.getElementById('cfgAmount').value) || (data.config && data.config.amount) || 300;
   const paid = [], unpaid = [];
@@ -5408,7 +5458,7 @@ function showPayersReport() {
     unpaid.forEach(function(u){ h += '<li>'+esc(u.name)+' <span style="color:var(--text3);">— '+u.amount.toLocaleString()+'₪</span></li>'; });
     h += '</ul>';
   } else {
-    h += '<div style="color:var(--accent);font-weight:700;margin-bottom:16px;">✅ כל הדיירים שילמו!</div>';
+    h += '<div style="color:var(--accent);font-weight:700;margin-bottom:16px;">✅ כל ה' + esc(lbl('persons')) + ' שילמו!</div>';
   }
 
   if (paid.length) {
@@ -5470,7 +5520,7 @@ function openTenantTariff(id) {
   const ivs = Array.isArray(t.personalTariffs) ? t.personalTariffs.slice() : [];
   ivs.sort(function(a,b){ return String(a.startDate) < String(b.startDate) ? 1 : -1; }); // newest first
   if (!ivs.length) {
-    list.innerHTML = '<div style="color:var(--text2);font-size:0.85rem;padding:6px 0;">אין תעריף אישי — הדייר על ברירת המחדל של הבניין (₪' + (defaultNow != null ? defaultNow : buildingDefault) + ').</div>';
+    list.innerHTML = '<div style="color:var(--text2);font-size:0.85rem;padding:6px 0;">אין תעריף אישי — ה' + esc(lbl('person')) + ' על ברירת המחדל של הבניין (₪' + (defaultNow != null ? defaultNow : buildingDefault) + ').</div>';
   } else {
     let hh = '';
     ivs.forEach(function(iv){
@@ -5521,11 +5571,11 @@ async function applyTenantTariffChange() {
 async function revertTenantToDefault() {
   const t = data.tenants.find(function(x){ return x.id == ttTenantId; });
   if (!t) return;
-  if (!confirm('להחזיר את הדייר לברירת המחדל של הבניין מהיום? חודשים קודמים ישמרו על התעריף שלהם.')) return;
+  if (!confirm('להחזיר את ה' + lbl('person') + ' לברירת המחדל של הבניין מהיום? חודשים קודמים ישמרו על התעריף שלהם.')) return;
   t.customAmount = null; // server closes the open personal interval, reverts to default
   try {
     await fetch(API+'/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tenants:data.tenants})});
-    toast('↩️ הדייר הוחזר לברירת מחדל','success');
+    toast('↩️ ה' + lbl('person') + ' הוחזר לברירת מחדל','success');
   } catch(e) { toast('❌ שגיאה','error'); return; }
   await loadData();
   openTenantTariff(ttTenantId);
@@ -5555,8 +5605,8 @@ async function sendPortalToSelected() {
   const selected = Array.from(document.querySelectorAll('.pay-select:checked')).map(function(el) {
     return { id: el.dataset.id, name: el.dataset.name, phone: el.dataset.phone };
   });
-  if (!selected.length) { toast('בחר דיירים תחילה', 'error'); return; }
-  toast('📤 שולח לינקים ל-' + selected.length + ' דיירים...', 'success');
+  if (!selected.length) { toast('בחר ' + lbl('persons') + ' תחילה', 'error'); return; }
+  toast('📤 שולח לינקים ל-' + selected.length + ' ' + lbl('persons') + '...', 'success');
   let sent = 0, failed = 0;
   for (var i = 0; i < selected.length; i++) {
     const id    = selected[i].id;
@@ -5579,7 +5629,7 @@ async function sendPortalToSelected() {
       if (sd.ok) sent++; else failed++;
     } catch(e) { failed++; }
   }
-  if (sent > 0) toast('✅ לינק נשלח ל-' + sent + ' דיירים', 'success');
+  if (sent > 0) toast('✅ לינק נשלח ל-' + sent + ' ' + lbl('persons'), 'success');
   if (failed > 0) toast('⚠️ ' + failed + ' שליחות נכשלו', 'error');
 }
 
@@ -5808,7 +5858,7 @@ function render() {
 
   // Tenants tab
   const tw=document.getElementById('tenantsWrap');
-  if(!data.tenants.length){ tw.innerHTML='<div class="empty"><div class="empty-icon">🏠</div><div>עדיין לא הוספת דיירים</div></div>'; }
+  if(!data.tenants.length){ tw.innerHTML='<div class="empty"><div class="empty-icon">🏠</div><div>עדיין לא הוספת ' + esc(lbl('persons')) + '</div></div>'; }
   else {
     let h='<div class="table-wrap"><table><thead><tr><th>שם</th><th>מילות חיפוש</th><th>טלפון</th><th>מייל</th><th>סכום</th><th>סטטוס</th><th>פעולות</th></tr></thead><tbody>';
     // v2.14.2 — search across every displayed column. Status is matched on the
@@ -5843,7 +5893,7 @@ function render() {
       // config.amount, incl. month-close) — so "ברירת מחדל" is the truth; say why.
       const zeroFee = t.customAmount === 0;   // a STRING '0' is truthy → shown as ₪0, and the server also charges 0 for it
       const amtInner = t.customAmount ? '<span style="color:var(--accent);font-weight:700;">₪'+t.customAmount+'</span>'
-        : (zeroFee ? '<span style="opacity:.6;" title="סכום 0 מתפרש כברירת מחדל ונגבה דמי הוועד הרגילים. כדי לפטור דייר מתשלום — השתמשו בהשהיה (⏸).">ברירת מחדל ⓘ</span>'
+        : (zeroFee ? feeText('<span style="opacity:.6;" title="סכום 0 מתפרש כברירת מחדל ונגבה דמי הוועד הרגילים. כדי לפטור ', true) + esc(lbl('person')) + ' מתשלום — השתמשו בהשהיה (⏸).">ברירת מחדל ⓘ</span>'
                    : '<span style="opacity:.4;">ברירת מחדל</span>');
       const displayAmount = '<span class="tariff-open" title="היסטוריית תעריפים" onclick="openTenantTariff('+t.id+')" style="cursor:pointer;border-bottom:1px dashed var(--border);">'+amtInner+' 📊</span>';
       // ⚠️ v2.13.10 — unified with the payments tab and the portal.
@@ -5865,13 +5915,13 @@ function render() {
     });
     h+='</tbody></table></div>';
     tw.innerHTML = _visibleTenants.length ? h
-      : '<div class="empty"><div class="empty-icon">🔎</div><div>לא נמצאו דיירים תואמים לחיפוש</div></div>';
+      : '<div class="empty"><div class="empty-icon">🔎</div><div>לא נמצאו ' + esc(lbl('persons')) + ' תואמים לחיפוש</div></div>';
   }
   applySectionState('tenantsList');
 
   // Payments tab
   const pw=document.getElementById('paymentsWrap');
-  if(!data.tenants.length){ pw.innerHTML='<div class="empty"><div class="empty-icon">💳</div><div>אין דיירים רשומים</div></div>'; }
+  if(!data.tenants.length){ pw.innerHTML='<div class="empty"><div class="empty-icon">💳</div><div>אין ' + esc(lbl('persons')) + ' רשומים</div></div>'; }
   else {
         // Debt per tenant - based only on actual paymentHistory records
     const ph = data.paymentHistory || {};
@@ -6391,11 +6441,11 @@ function accPreviewHtml(p, done){
   h += '<div style="font-weight:700;margin-bottom:6px;">' + (done ? '✅ נרשם' : '🔍 תצוגה מקדימה') + ' — חשבון <span class="acc-imp-label">' + esc(p.label || '') + '</span> · ' + esc(accMonthTxt(p.monthKey)) + '</div>';
   if (p.mappingWarning) h += '<div class="acc-imp-warn" style="margin:6px 0;padding:8px;border-radius:8px;color:#f0ad4e;border:1px solid #f0ad4e;font-size:0.82rem;">⚠️ ' + esc(p.mappingWarning) + '</div>';
   if (p.selectedClosed) h += '<div style="margin:6px 0;font-size:0.82rem;color:#f0ad4e;">🔒 החודש שנבחר סגור — כל תשלום יעבור לאישור זקיפה, לא נרשם ישירות.</div>';
-  h += '<div style="font-size:0.84rem;color:var(--text2);margin-bottom:8px;">' + (c.payments || 0) + ' תשלומים ל-' + (c.matched || 0) + ' חברים'
+  h += '<div style="font-size:0.84rem;color:var(--text2);margin-bottom:8px;">' + (c.payments || 0) + ' תשלומים ל-' + (c.matched || 0) + ' ' + esc(lbl('persons')) + ''
     + (c.closed ? ' · ' + c.closed + ' לחודש סגור (לאישור)' : '') + (c.alreadyImported ? ' · ' + c.alreadyImported + ' כבר יובאו' : '')
     + (c.duplicates ? ' · ' + c.duplicates + ' כפולים בקובץ' : '') + '</div>';
   if ((p.matched || []).length) {
-    h += '<div style="overflow-x:auto;"><table style="width:100%;font-size:0.82rem;border-collapse:collapse;"><tr><th style="text-align:right;">חבר</th><th style="text-align:right;">סכום</th><th style="text-align:right;">חודש</th></tr>';
+    h += '<div style="overflow-x:auto;"><table style="width:100%;font-size:0.82rem;border-collapse:collapse;"><tr><th style="text-align:right;">' + esc(lbl('person')) + '</th><th style="text-align:right;">סכום</th><th style="text-align:right;">חודש</th></tr>';
     p.matched.forEach(function(m){
       var months = (m.months || []).map(function(x){ return esc(accMonthTxt(x.mk)) + ' ' + nis(x.sum) + (x.closed ? ' 🔒 לאישור' : ''); }).join(' · ');
       // v2.14.107 (ה11) — paid by a linked payer row → "רון → ארז"
@@ -6412,14 +6462,14 @@ function accPreviewHtml(p, done){
       + p.noAccount.map(function(x){ return esc(x.name) + ' ' + nis(x.amount) + (x.reason === 'inactive' ? ' (חשבון לא פעיל)' : '')
         // v2.14.107 (ה11) — linked to a row, but that row's account is paid by the OTHER slot
         + ((x.linkedTo || []).length ? ' <span class="acc-imp-mismatch" style="color:#f0ad4e;">(מקושר כ' + x.linkedTo.map(function(l){ return (l.slot === 'tenant' ? 'שוכר' : 'בעלים') + ' של ' + esc(l.name || '') + ', אבל המשלם שם: ' + (l.payer === 'tenant' ? 'שוכר' : 'בעלים'); }).join('; ') + ')</span>' : ''); }).join(' · ')
-      + '<div style="color:var(--text2);">שייכו אותם לחשבון (👥 החל על חברים או מודל החשבונות) וייבאו שוב את הקובץ — השורות האלה לא סומנו כמיובאות.</div></div>';
+      + '<div style="color:var(--text2);">שייכו אותם לחשבון (👥 החל על ' + esc(lbl('persons')) + ' או מודל החשבונות) וייבאו שוב את הקובץ — השורות האלה לא סומנו כמיובאות.</div></div>';
   }
   if ((p.unrecognized || []).length) {
     h += '<div style="margin-top:8px;font-size:0.82rem;"><b>❓ לא זוהו (' + p.unrecognized.length + '):</b> ' + p.unrecognized.slice(0, 30).map(function(x){ return '<span style="unicode-bidi:plaintext;">' + esc(x.payerName || '') + '</span> ' + nis(x.amount); }).join(' · ') + '</div>';
   }
   var amb = (p.ambiguous || []).filter(function(a){ return !done || !a.decision; });
   if (amb.length) {
-    h += '<div style="margin-top:10px;font-size:0.84rem;"><b>🤔 ' + amb.length + ' תשלומים מתאימים ליותר מחבר אחד — ' + (done ? 'לא נרשמו' : 'בחרו למי, או התעלמו') + ':</b>';
+    h += '<div style="margin-top:10px;font-size:0.84rem;"><b>🤔 ' + amb.length + ' תשלומים מתאימים ליותר מ' + esc(lbl('person')) + ' אחד — ' + (done ? 'לא נרשמו' : 'בחרו למי, או התעלמו') + ':</b>';
     amb.forEach(function(a){
       h += '<div style="padding:6px 0;border-top:1px solid var(--border);">💰 ' + nis(a.amount) + ' · <span style="unicode-bidi:plaintext;">"' + esc(a.rawText || a.payerName || '') + '"</span> ' + esc(a.date || '')
         + (a.viaPayer ? ' <span class="acc-imp-via-amb" style="color:var(--text2);">· ' + esc(a.viaPayer.name || '') + ' משלם ביותר מנכס אחד — בחרו את הנכס</span>' : '');   // v2.14.107 (ה11)
@@ -6433,7 +6483,7 @@ function accPreviewHtml(p, done){
     h += '</div>';
   }
   if ((p.unpaid || []).length) {
-    h += '<details style="margin-top:8px;font-size:0.8rem;color:var(--text2);"><summary>לא נמצא תשלום בקובץ: ' + p.unpaid.length + ' חברים</summary>' + p.unpaid.map(function(x){ return esc(x.name); }).join(' · ') + '</details>';
+    h += '<details style="margin-top:8px;font-size:0.8rem;color:var(--text2);"><summary>לא נמצא תשלום בקובץ: ' + p.unpaid.length + ' ' + esc(lbl('persons')) + '</summary>' + p.unpaid.map(function(x){ return esc(x.name); }).join(' · ') + '</details>';
   }
   if (!done) {
     h += '<div style="display:flex;gap:8px;margin-top:12px;"><button class="btn btn-accent" onclick="accImportCommit()" style="flex:1;">✅ אשר ורשום לחשבון</button>'
@@ -7340,13 +7390,13 @@ function p2MemberHasProject(tid) {
 function p2Nis(v) { return '₪' + (Math.round((parseFloat(v) || 0) * 100) / 100).toLocaleString('he-IL'); }
 function p2R2(v) { return Math.round((parseFloat(v) || 0) * 100) / 100; }
 function p2Explain(p) {
-  if (p.keywordIgnored) return '⚠️ מילת מפתח „' + esc(p.keyword) + '“ אבל אין פרויקט פעיל — נרשם לוועד';
+  if (p.keywordIgnored) return '⚠️ מילת מפתח „' + esc(p.keyword) + feeText('“ אבל אין פרויקט פעיל — נרשם לוועד', true);
   var s;
   if (p.keywordAmount > 0) s = 'מילת מפתח „' + esc(p.keyword) + '“ → לפרויקט';
-  else if (p.keywordWithVaad) s = '„' + esc(p.keyword) + '“ וגם „ועד“ בהערה → ועד קודם';
-  else s = 'ועד קודם (' + p2Nis(p.vaadOwed) + ' כולל חוב קודם), השאר לפרויקט';
+  else if (p.keywordWithVaad) s = '„' + esc(p.keyword) + feeText('“ וגם „ועד“ בהערה → ועד קודם', true);
+  else s = feeText('ועד קודם (', true) + p2Nis(p.vaadOwed) + ' כולל חוב קודם), השאר לפרויקט';
   if (p.project >= p.projectRemaining) s += ' · עד יתרת הפרויקט (' + p2Nis(p.projectRemaining) + ')';
-  if (p.credit > 0) s += ' · זכות בוועד ' + p2Nis(p.credit);
+  if (p.credit > 0) s += feeText(' · זכות בוועד ', true) + p2Nis(p.credit);
   if (p.ambAmount > 0) s += ' · כולל ' + p2Nis(p.ambAmount) + ' משורה שזקפת ידנית';   // v2.14.95
   return s;
 }
@@ -7374,7 +7424,7 @@ async function p2LoadImportPlan(P) {
       p.on = !!p.split; p.vaadEdit = p.vaad; p.projectEdit = p.project;
       map[String(p.tenantId)] = p;
     });
-  } catch (e) { toast('⚠️ חישוב הפיצול ועד / פרויקט נכשל — הכול יירשם לוועד', 'warn'); }
+  } catch (e) { toast(feeText('⚠️ חישוב הפיצול ועד / פרויקט נכשל — הכול יירשם לוועד'), 'warn'); }
   P._projPlanPending = false;
   if (window._pendingBankImport !== P) return;
   // v2.14.95 — an entry already re-planned with assigned ambiguous rows (ambIdx) is the
@@ -7432,7 +7482,7 @@ async function p2RefreshAmbPlan(P, tid) {
   catch (e) { failed = true; }
   P._p2AmbBusy--;
   if (window._pendingBankImport !== P || P._p2SeqBy[key] !== seq) return;   // a newer click won
-  if (failed) toast('⚠️ חישוב הפיצול ועד / פרויקט נכשל — השורה תירשם לוועד', 'warn');
+  if (failed) toast(feeText('⚠️ חישוב הפיצול ועד / פרויקט נכשל — השורה תירשם לוועד'), 'warn');
   if (failed || !p || (!p.split && !p.keywordIgnored)) delete P.projectPlan[key];
   else {
     p.on = !!p.split; p.vaadEdit = p.vaad; p.projectEdit = p.project;
@@ -7471,13 +7521,13 @@ function renderProjectSplitPanel(P) {
     return '<div class="p2-row" data-p2-tid="' + esc(tid) + '" style="padding:9px 0;border-top:1px solid rgba(255,255,255,.06);">' + head +
       '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;font-size:0.82rem;">' +
         '<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" class="p2-on" ' + (p.on ? 'checked' : '') + ' onchange="p2OnToggle(\'' + esc(tid) + '\',this.checked)"> לפצל</label>' +
-        '<label>ועד <input type="number" class="p2-v" min="0" step="0.01" value="' + p.vaadEdit + '" oninput="p2OnEdit(\'' + esc(tid) + '\',\'v\',this.value)" style="width:90px;"' + (p.on ? '' : ' disabled') + '></label>' +
+        feeText('<label>ועד <input type="number" class="p2-v" min="0" step="0.01" value="', true) + p.vaadEdit + '" oninput="p2OnEdit(\'' + esc(tid) + '\',\'v\',this.value)" style="width:90px;"' + (p.on ? '' : ' disabled') + '></label>' +
         '<label>' + esc(p.accLabel || 'פרויקט') + ' <input type="number" class="p2-p" min="0" step="0.01" value="' + p.projectEdit + '" oninput="p2OnEdit(\'' + esc(tid) + '\',\'p\',this.value)" style="width:90px;"' + (p.on ? '' : ' disabled') + '></label>' +
       '</div>' + why + '</div>';
   }).join('');
   box.innerHTML = '<div style="background:rgba(88,166,255,.08);border:1px solid rgba(88,166,255,.35);border-radius:10px;padding:12px 14px;margin:12px 0;">' +
-    '<div style="font-weight:700;color:var(--accent);margin-bottom:4px;">🧩 העברה משולבת — ועד + פרויקט</div>' +
-    '<div style="font-size:0.82rem;color:var(--text2);margin-bottom:8px;">הסכום של כל שורה קבוע; אפשר להזיז כסף בין הוועד לפרויקט. ביטול „לפצל“ = הכול לוועד, כמו לפני P2. נרשם רק ב„✅ אשר ורשום“.</div>' +
+    feeText('<div style="font-weight:700;color:var(--accent);margin-bottom:4px;">🧩 העברה משולבת — ועד + פרויקט</div>', true) +
+    feeText('<div style="font-size:0.82rem;color:var(--text2);margin-bottom:8px;">הסכום של כל שורה קבוע; אפשר להזיז כסף בין הוועד לפרויקט. ביטול „לפצל“ = הכול לוועד, כמו לפני P2. נרשם רק ב„✅ אשר ורשום“.</div>', true) +
     rows + '</div>';
   box.style.display = 'block';
 }
@@ -7527,15 +7577,15 @@ function p2OpenMarkSplit(id, em, plan, paidAmt) {
   box.innerHTML = '<div class="modal-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;">' +
     '<div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;max-width:420px;width:92%;color:var(--text);" dir="rtl">' +
       '<div style="font-weight:700;margin-bottom:6px;">🧩 ' + esc(plan.name || '') + ' — ' + p2Nis(plan.total) + '</div>' +
-      '<div style="font-size:0.82rem;color:var(--text2);margin-bottom:10px;">הסכום גבוה מהוועד ולדייר יש פרויקט. כך יתחלק (אפשר לשנות):</div>' +
+      feeText('<div style="font-size:0.82rem;color:var(--text2);margin-bottom:10px;">הסכום גבוה מהוועד ול', true) + esc(lbl('person')) + ' יש פרויקט. כך יתחלק (אפשר לשנות):</div>' +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:0.85rem;">' +
-        '<label>ועד <input type="number" id="p2mV" min="0" step="0.01" value="' + plan.vaad + '" oninput="p2MarkEdit(\'v\',this.value)" style="width:100px;"></label>' +
+        feeText('<label>ועד <input type="number" id="p2mV" min="0" step="0.01" value="', true) + plan.vaad + '" oninput="p2MarkEdit(\'v\',this.value)" style="width:100px;"></label>' +
         '<label>' + esc(plan.accLabel || 'פרויקט') + ' <input type="number" id="p2mP" min="0" step="0.01" value="' + plan.project + '" oninput="p2MarkEdit(\'p\',this.value)" style="width:100px;"></label>' +
       '</div>' +
       '<div style="font-size:0.76rem;color:var(--text2);margin-top:8px;">' + p2Explain(plan) + '</div>' +
       '<div style="display:flex;gap:8px;justify-content:flex-start;margin-top:14px;flex-wrap:wrap;">' +
         '<button class="btn btn-sm" style="background:var(--accent);color:#fff;" onclick="p2MarkCommit()">✅ אשר</button>' +
-        '<button class="btn btn-secondary btn-sm" onclick="p2MarkAllVaad()">הכול לוועד</button>' +
+        feeText('<button class="btn btn-secondary btn-sm" onclick="p2MarkAllVaad()">הכול לוועד</button>', true) +
         '<button class="btn btn-ghost btn-sm" onclick="p2MarkClose()">ביטול</button>' +
       '</div></div></div>';
   box.style.display = 'block';
@@ -7573,7 +7623,7 @@ async function p2MarkCommit() {
   await loadData();
   try { await loadAccountsStatus(); } catch (e) {}
   render();
-  if (j && j.ok) toast('💵 נרשם: ועד ' + p2Nis(p.vaadEdit) + ' · ' + (p.accLabel || 'פרויקט') + ' ' + p2Nis(p.projectEdit), 'success');
+  if (j && j.ok) toast(feeText('💵 נרשם: ועד ') + p2Nis(p.vaadEdit) + ' · ' + (p.accLabel || 'פרויקט') + ' ' + p2Nis(p.projectEdit), 'success');
   else toast('❌ ' + ((j && j.error) || 'השמירה נכשלה — לא נרשם דבר'), 'error');
 }
 
@@ -7586,7 +7636,7 @@ function commitBankImport(){
   var P = window._pendingBankImport;
   if(!P){ toast('אין ייבוא ממתין לאישור','error'); return; }
   var matched = P.matched, hebOfMk = P.hebOfMk, em = P.em;
-  if (P._projPlanPending || P._p2AmbBusy) { toast('⏳ מחשב פיצול ועד / פרויקט — נסה שוב בעוד רגע', 'info'); return; }
+  if (P._projPlanPending || P._p2AmbBusy) { toast(feeText('⏳ מחשב פיצול ועד / פרויקט — נסה שוב בעוד רגע'), 'info'); return; }
   var _p2Allocs = [], _p2ByTid = {};   // v2.14.88 (P2)
   var _p2Covered = {};                 // v2.14.95 — ambiguous rows already inside an allocation
 
@@ -7800,7 +7850,7 @@ function commitBankImport(){
   }
 
   var mCount = matched.reduce(function(s,x){ return s + x.count; }, 0);
-  toast('✅ נרשמו ' + mCount + ' תשלומים ל-' + matched.length + ' דיירים','success');
+  toast('✅ נרשמו ' + mCount + ' תשלומים ל-' + matched.length + ' ' + lbl('persons'),'success');
   if (_p2Allocs.length) {   // v2.14.88 (P2)
     var _p2Sum = _p2Allocs.reduce(function(s, a){ return Math.round((s + a.project) * 100) / 100; }, 0);
     toast('🧩 ' + _p2Allocs.length + ' העברות פוצלו — ' + p2Nis(_p2Sum) + ' לפרויקט', 'info');
@@ -7882,7 +7932,7 @@ function renderAmbiguousMatchPanel(rows){
     return d ? (distLabel + ' ' + d) : ('ללא ' + distLabel);
   };
   var h = '<div style="margin:12px 0;padding:14px;border-radius:12px;background:var(--card2,#161b22);border:1px solid var(--warn,#e3b341);">';
-  h += '<div style="font-weight:700;margin-bottom:6px;color:var(--warn,#e3b341);">🔀 ' + rows.length + ' תשלומים דורשים הכרעה — שורה אחת מתאימה ליותר מדייר אחד</div>';
+  h += '<div style="font-weight:700;margin-bottom:6px;color:var(--warn,#e3b341);">🔀 ' + rows.length + ' תשלומים דורשים הכרעה — שורה אחת מתאימה ליותר מ' + esc(lbl('person')) + ' אחד</div>';
   h += '<div style="font-size:0.8rem;color:var(--text2,#8b949e);margin-bottom:10px;">המערכת לא הצליחה להכריע לבד (שם/מילת חיפוש זהים, ואין דירה/גוש-חלקה שמפריד). בחר למי לזקוף כל תשלום, או התעלם.</div>';
   rows.forEach(function(r, i){
     var bankLine = '🏦 <span style="unicode-bidi:plaintext;">"' + esc(r.rawText||r.payerName||'') + '"</span>'
@@ -7980,7 +8030,7 @@ function renderPendingAmbiguousQueue(){
   var distOf = function(t){ if(!t) return ''; var dd=isKib?(t.gushChelka||''):(t.aptNumber||''); return dd?(distLabel+' '+dd):('ללא '+distLabel); };
   var h = '<div style="margin:12px 0;padding:14px;border-radius:12px;background:var(--card2,#161b22);border:1px solid var(--warn,#e3b341);">';
   h += '<div style="font-weight:700;margin-bottom:6px;color:var(--warn,#e3b341);">🤖 ' + rows.length + ' תשלומים מהסוכן האוטומטי דורשים הכרעה</div>';
-  h += '<div style="font-size:0.8rem;color:var(--text2,#8b949e);margin-bottom:10px;">הסוכן זיהה תשלומים שמתאימים ליותר מדייר אחד ולא הכריע לבד. בחר למי לזקוף כל אחד, או התעלם.</div>';
+  h += '<div style="font-size:0.8rem;color:var(--text2,#8b949e);margin-bottom:10px;">הסוכן זיהה תשלומים שמתאימים ליותר מ' + esc(lbl('person')) + ' אחד ולא הכריע לבד. בחר למי לזקוף כל אחד, או התעלם.</div>';
   rows.forEach(function(r){
     var key = _ambRowKey(r);
     var bankLine = '🏦 <span style="unicode-bidi:plaintext;">"' + esc(r.rawText||r.payerName||'') + '"</span>'
@@ -8085,9 +8135,9 @@ function renderClosedMonthApprovals(hits){
       +   '<div style="font-size:0.88rem;color:var(--text);">💰 <b>'+ esc(hit.name||'') +'</b> — '+ (amt!=null?nis(amt):'') +' עבור <b>'+ hebOf(hit.month) +'</b>'
       +     (hit.scope==='extra'?' <span style="color:var(--text2);">(חשבון נוסף)</span>':'') +'</div>'
       +   bankLine
-      +   (p2tag ? '<div class="cm-p2-tag" style="font-size:0.76rem;color:var(--warn);margin-top:3px;">⚠️ ייתכן שכולל תשלום פרויקט — זקיפה כאן הולכת כולה לוועד. את חלק הפרויקט רשמו ידנית בשורת הפרויקט.</div>' : '')
+      +   (p2tag ? feeText('<div class="cm-p2-tag" style="font-size:0.76rem;color:var(--warn);margin-top:3px;">⚠️ ייתכן שכולל תשלום פרויקט — זקיפה כאן הולכת כולה לוועד. את חלק הפרויקט רשמו ידנית בשורת הפרויקט.</div>', true) : '')
       +   '<div style="font-size:0.76rem;color:var(--text2);margin-top:3px;">🏷️ למה כאן: החודש כבר נסגר והחוב שלו כבר נצבר — '
-      +     (safe? 'הסכום תואם דמי הוועד (סומן אוטומטית).' : '<span style="color:var(--warn);">סכום/הערה חריגים — בדוק לפני אישור.</span>') +'</div>'
+      +     (safe? feeText('הסכום תואם דמי הוועד (סומן אוטומטית).', true) : '<span style="color:var(--warn);">סכום/הערה חריגים — בדוק לפני אישור.</span>') +'</div>'
       +   '<div style="font-size:0.76rem;color:var(--accent);margin-top:3px;">👁️ אם תזקוף: '+ preview(hit) +'</div>'
       + '</div>'
       + '<div style="display:flex;flex-direction:column;gap:5px;">'
@@ -8099,7 +8149,7 @@ function renderClosedMonthApprovals(hits){
   var h = '<div style="background:rgba(227,179,65,.10);border:1px solid rgba(227,179,65,.4);border-radius:10px;padding:12px 14px;margin:12px 0;">'
     + '<div style="font-weight:700;color:var(--warn);margin-bottom:4px;">⏳ תשלומים לחודשים שכבר נסגרו — דורשים אישור</div>'
     + '<div style="font-size:0.82rem;color:var(--text2);margin-bottom:10px;">התקבלו '+hits.length+' תשלומים עבור חודשים שכבר נסגרו והחוב שלהם כבר נצבר. אישור יזקוף את התשלום כנגד החוב המצטבר (פעם אחת). ללא אישור — לא ישתנה דבר.'
-    + (safeCount ? ' <b>'+safeCount+'</b> שורות סומנו אוטומטית כדמי-ועד רגילים.' : '') + '</div>'
+    + (safeCount ? ' <b>'+safeCount+feeText('</b> שורות סומנו אוטומטית כדמי-ועד רגילים.', true) : '') + '</div>'
     // ── batch bar ──
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.08);">'
     +   '<button class="btn btn-sm" style="background:var(--accent);" onclick="approveCheckedClosedMonthPayments()">✅ זקוף מסומנים</button>'
@@ -8322,7 +8372,7 @@ function showBankResult(matched,unmatched,total,ta,fn,filterByAmount,alreadyImpo
     h+='<button class="btn btn-secondary btn-sm" onclick="exportBankReport()">📊 ייצא דו"ח תקופה לאקסל</button>';
     h+='</div>';
   }
-  h+='<div style="margin-top:8px;font-size:0.78rem;color:var(--text2);">💡 לא זוהה? הוסף מילות חיפוש בטאב דיירים.</div>';
+  h+='<div style="margin-top:8px;font-size:0.78rem;color:var(--text2);">💡 לא זוהה? הוסף מילות חיפוש בטאב ' + esc(lbl('persons')) + '.</div>';
   rd.innerHTML=h;rd.style.display='block';
   window._lastBankMatched = matched;
   window._lastBankFileName = fn;
@@ -8424,6 +8474,10 @@ let rptExpenses = [];  // filtered expense rows with checkbox state
 // State is MODULE-level (never on `data` — loadData() replaces it, v2.13.20 rule).
 // ════════════════════════════════════════════════════════════════
 const RPT_TEMPLATE_DEFAULT = 'שלום {שם},\nלהלן סיכום הוצאות ועד הבית:\n\n{הוצאות}\n\nסה"כ הוצאות: *{סכום_כולל} ₪*\nיתרת חשבון: *{יתרה} ₪*\n\nתודה!';
+// v2.14.123 — the default follows the organisation; a SAVED template is never touched.
+function rptTemplateDefault() {
+  return lbl('body') === 'ועד הבית' ? RPT_TEMPLATE_DEFAULT : RPT_TEMPLATE_DEFAULT.replace('סיכום הוצאות ועד הבית', 'סיכום ההוצאות');
+}
 const RPT_NO_EXP_MSG = '⚠️ אין הוצאות נבחרות — טענו קובץ או בחרו דוח שמור';
 let rptRowsRaw = [];        // raw:true copy of the sheet (Excel serial for real date cells)
 let rptFileName = '';
@@ -8658,7 +8712,7 @@ function rptTplSaved() {
 }
 // Pure: state line next to 💾.
 function rptTplStateText(cur, saved) {
-  if (!saved) return cur === RPT_TEMPLATE_DEFAULT ? 'תבנית ברירת מחדל (עוד לא נשמרה תבנית משלכם)' : '● שינויים לא נשמרו';
+  if (!saved) return cur === rptTemplateDefault() ? 'תבנית ברירת מחדל (עוד לא נשמרה תבנית משלכם)' : '● שינויים לא נשמרו';
   return cur === saved ? '✅ תבנית שמורה' : '● שינויים לא נשמרו';
 }
 function rptRenderTplState() {
@@ -8669,7 +8723,7 @@ function rptRenderTplState() {
 function rptInitTemplate() {
   const ta = document.getElementById('rptTemplate');
   if (!ta || rptTplTouched) return;
-  ta.value = rptTplSaved() || RPT_TEMPLATE_DEFAULT;
+  ta.value = rptTplSaved() || rptTemplateDefault();
   rptRenderTplState();
   rptUpdatePreview();
 }
@@ -8695,7 +8749,7 @@ function rptResetTemplate() {
   if (!confirm('להחזיר את טקסט ברירת המחדל?\nהתבנית השמורה תוחלף רק אחרי "💾 שמור תבנית".')) return;
   const ta = document.getElementById('rptTemplate');
   if (!ta) return;
-  ta.value = RPT_TEMPLATE_DEFAULT;
+  ta.value = rptTemplateDefault();
   rptTplOnInput();
 }
 // Section enter (and once at boot from fillForm): template + saved-report selector.
@@ -9044,7 +9098,7 @@ function rptBuildMessage(tenantName) {
 }
 
 async function rptSendAll() {
-  if (!data.tenants.length) { toast('⚠️ אין דיירים רשומים', 'error'); return; }
+  if (!data.tenants.length) { toast('⚠️ אין ' + lbl('persons') + ' רשומים', 'error'); return; }
   const tmpl = document.getElementById('rptTemplate').value;
   if (!tmpl.trim()) { toast('⚠️ יש לנסח הודעה קודם', 'error'); return; }
   if (!rptHasSelected()) { toast(RPT_NO_EXP_MSG, 'error'); return; }   // v2.14.102
@@ -9063,9 +9117,9 @@ async function rptSendAll() {
       await new Promise(function(res){ setTimeout(res, 1200); });
     } catch(e) {}
   }
-  btn.disabled = false; btn.innerHTML = '📤 שלח לכל הדיירים';
+  btn.disabled = false; btn.innerHTML = '📤 שלח לכל ה' + esc(lbl('persons'));
   status.textContent = '';
-  toast('✅ נשלח ל-' + sent + ' דיירים!', 'success');
+  toast('✅ נשלח ל-' + sent + ' ' + lbl('persons') + '!', 'success');
 }
 
 // v2.14.118 — the same report as ONE message to the building's WhatsApp group(s)
@@ -9107,7 +9161,7 @@ function rptToggleSendList() {
   const div = document.getElementById('rptSendList');
   if (div.style.display === 'none') {
     // Build list
-    if (!data.tenants.length) { toast('⚠️ אין דיירים', 'error'); return; }
+    if (!data.tenants.length) { toast('⚠️ אין ' + lbl('persons'), 'error'); return; }
     let h = '';
     data.tenants.forEach(function(t) {
       h += '<div class="send-list-row">';
@@ -9300,7 +9354,7 @@ function rptCopyChartSummary() {
 }
 // ────────────────────────────────────────────────────────────────
 
-// ── Bulletin (הודעות ועד הבית) ───────────────────────────────────
+// ── Bulletin (הודעות לדיירים / לחברים / …) ───────────────────────────────────
 let blMessages = [];
 
 async function blSaveStorage() {
@@ -9316,7 +9370,7 @@ async function blSaveStorage() {
 function blRenderTenantGrid() {
   const grid = document.getElementById('blTenantGrid');
   if (!data.tenants || !data.tenants.length) {
-    grid.innerHTML = '<div style="color:var(--text2);font-size:0.84rem;padding:8px;">אין דיירים רשומים — הוסף דיירים בטאב "דיירים"</div>';
+    grid.innerHTML = '<div style="color:var(--text2);font-size:0.84rem;padding:8px;">אין ' + esc(lbl('persons')) + ' רשומים — הוסף ' + esc(lbl('persons')) + ' בטאב "' + esc(lbl('persons')) + '"</div>';
     blUpdateSelectedCount();
     return;
   }
@@ -9610,7 +9664,7 @@ async function blSend() {
       let ok = false;
       if (blCurrentChannel === 'email') {
         if (!t.email) { record.results.push({ name: t.name, ok: false, reason: 'אין מייל' }); continue; }
-        const subject = document.getElementById('blEmailSubject').value.trim() || document.getElementById('blSubject').value.trim() || 'הודעה מועד הבית';
+        const subject = document.getElementById('blEmailSubject').value.trim() || document.getElementById('blSubject').value.trim() || ('הודעה מ' + lbl('body'));
         const payload = { to: t.email, subject, body: msg };
         if (attachmentB64) payload.attachment = { content: attachmentB64, filename: attachmentName, type: attachmentType };
         const r = await fetch(API + '/send-email-tenant', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify(payload) });
@@ -9727,7 +9781,7 @@ function blRenderHistory() {
 async function repairTariffs(dryRun) {
   const out = document.getElementById('repairTariffsResult');
   if (!dryRun) {
-    if (!confirm('לבצע תיקון של הסכומים הצפויים?\n\nהפעולה מעדכנת רק כמה הדייר היה אמור לשלם — לא כמה שילם בפועל.\nמומלץ לגבות קודם.')) return;
+    if (!confirm('לבצע תיקון של הסכומים הצפויים?\n\nהפעולה מעדכנת רק כמה ה' + lbl('person') + ' היה אמור לשלם — לא כמה שילם בפועל.\nמומלץ לגבות קודם.')) return;
   }
   if (out) out.innerHTML = '<span style="font-size:0.83rem;color:var(--text2);">⏳ בודק…</span>';
   try {
@@ -9769,7 +9823,7 @@ async function undoLastImport(dryRun) {
   const box = function(color, html){ return '<div style="font-size:0.83rem;background:var(--surface2);border:1px solid var(--border);border-right:3px solid ' + color + ';border-radius:6px;padding:9px 12px;line-height:1.7;">' + html + '</div>'; };
   const blockedHtml = function(d){
     if (d.reason === 'none') return box('var(--text3)', 'ℹ️ <strong>אין ייבוא לביטול.</strong> ביטול אפשרי רק לייבוא האחרון שרשם תשלומים חדשים מאז עדכון המערכת (גרסה 2.14.53). ייבוא שכל התנועות בו כבר יובאו בעבר אינו נחשב.<br>אם הייבוא האחרון כבר בוטל, או שבוצעה "התחלה נקייה" מאז — גם אז אין מה לבטל.');
-    if (d.reason === 'closed') return box('#e5484d', '⛔ <strong>הביטול חסום:</strong> אחרי הייבוא נסגר חודש (' + (d.months || []).join(', ') + '), והתשלומים כבר נכנסו ליתרות הדיירים.<br>לתיקון דייר בודד — ערוך את "יתרת הפתיחה" שלו. לתיקון כללי — פנה לתמיכה.');
+    if (d.reason === 'closed') return box('#e5484d', '⛔ <strong>הביטול חסום:</strong> אחרי הייבוא נסגר חודש (' + (d.months || []).join(', ') + '), והתשלומים כבר נכנסו ליתרות ה' + esc(lbl('persons')) + '.<br>לתיקון ' + esc(lbl('person')) + ' בודד — ערוך את "יתרת הפתיחה" שלו. לתיקון כללי — פנה לתמיכה.');
     return box('#e5484d', '⛔ <strong>הביטול חסום:</strong> אחרי הייבוא בוצע שינוי ידני בנתונים שהייבוא רשם' +
       ((d.names || []).length ? ' — אצל: <strong>' + esc(d.names.join(', ')) + '</strong>' : '') +
       (d.queueConflict ? ' (וגם ברשימת התשלומים הממתינים להכרעה)' : '') +
@@ -9781,11 +9835,11 @@ async function undoLastImport(dryRun) {
     return box(done ? 'var(--accent)' : '#e3b341',
       (done ? '✅ <strong>הייבוא בוטל.</strong>' : '🔍 <strong>ייבוא שיבוטל:</strong>') + '<br>' +
       'מתי: ' + when + ' · מקור: ' + src + (sm.month ? ' · חודש: ' + esc(sm.month) : '') + '<br>' +
-      'דיירים: <strong>' + (sm.tenants || 0) + '</strong>' + ((sm.names || []).length ? ' — ' + esc(sm.names.join(', ')) : '') + '<br>' +
+      esc(lbl('persons')) + ': <strong>' + (sm.tenants || 0) + '</strong>' + ((sm.names || []).length ? ' — ' + esc(sm.names.join(', ')) : '') + '<br>' +
       'רישומי תשלום: ' + (sm.sentLogKeys || 0) + ' · זיכרון ייבוא: ' + (sm.fingerprints || 0));
   };
   if (!dryRun) {
-    if (!confirm('לבטל את ייבוא הבנק האחרון?\n\n• יבוטלו: התשלומים, הסטטוסים וזיכרון הייבוא שנרשמו בייבוא האחרון בלבד\n• לא ישתנה: כל מה שהיה לפני הייבוא, רשימת הדיירים, החוב ההתחלתי וההגדרות\n\nאפשר לבטל רק את הייבוא האחרון, ורק פעם אחת.\nגיבוי אוטומטי יישמר לפני הביטול.\nלהמשיך?')) return;
+    if (!confirm('לבטל את ייבוא הבנק האחרון?\n\n• יבוטלו: התשלומים, הסטטוסים וזיכרון הייבוא שנרשמו בייבוא האחרון בלבד\n• לא ישתנה: כל מה שהיה לפני הייבוא, רשימת ה' + lbl('persons') + ', החוב ההתחלתי וההגדרות\n\nאפשר לבטל רק את הייבוא האחרון, ורק פעם אחת.\nגיבוי אוטומטי יישמר לפני הביטול.\nלהמשיך?')) return;
   }
   if (out) out.innerHTML = '<span style="font-size:0.83rem;color:var(--text2);">⏳ ' + (dryRun ? 'בודק…' : 'מבטל…') + '</span>';
   try {
@@ -9815,7 +9869,7 @@ async function undoLastImport(dryRun) {
 async function resetBuildingPayments(dryRun) {
   const out = document.getElementById('resetPaymentsResult');
   if (!dryRun) {
-    if (!confirm('למחוק את כל התשלומים שנקלטו ולהתחיל מחדש?\n\n• יימחקו: כל סטטוסי התשלום, היסטוריית התשלומים, וזיכרון הייבוא (כולל חשבונות נוספים)\n• יישמרו: רשימת הדיירים, הטלפונים, התשלום החודשי המותאם, החוב ההתחלתי, והגדרות הבניין\n\n♻️ ניתן לשחזור: הכל חוזר בייבוא מחדש של קובץ הבנק.\nגיבוי אוטומטי יישמר לפני המחיקה.\nלהמשיך?')) return;
+    if (!confirm('למחוק את כל התשלומים שנקלטו ולהתחיל מחדש?\n\n• יימחקו: כל סטטוסי התשלום, היסטוריית התשלומים, וזיכרון הייבוא (כולל חשבונות נוספים)\n• יישמרו: רשימת ה' + lbl('persons') + ', הטלפונים, התשלום החודשי המותאם, החוב ההתחלתי, והגדרות הבניין\n\n♻️ ניתן לשחזור: הכל חוזר בייבוא מחדש של קובץ הבנק.\nגיבוי אוטומטי יישמר לפני המחיקה.\nלהמשיך?')) return;
   }
   if (out) out.innerHTML = '<span style="font-size:0.83rem;color:var(--text2);">⏳ ' + (dryRun ? 'בודק…' : 'מוחק…') + '</span>';
   try {
@@ -9882,7 +9936,7 @@ function restoreData(event) {
     try {
       const restored = JSON.parse(e.target.result);
       if (!restored.tenants || !Array.isArray(restored.tenants)) {
-        toast('❌ קובץ לא תקין – חסר מידע דיירים', 'error'); return;
+        toast('❌ קובץ לא תקין – חסר מידע ' + lbl('persons'), 'error'); return;
       }
       // שכבה 2: צור snapshot של המצב הנוכחי לפני הדריסה (ניתן לחזרה אם השחזור שגוי)
       try {
@@ -9906,7 +9960,7 @@ function restoreData(event) {
       Object.assign(data, restored);
       fillForm();
       render();
-      toast('✅ נתונים שוחזרו! ' + restored.tenants.length + ' דיירים', 'success');
+      toast('✅ נתונים שוחזרו! ' + restored.tenants.length + ' ' + lbl('persons'), 'success');
     } catch(e) {
       toast('❌ שגיאה בקריאת הקובץ', 'error');
     }
@@ -10073,7 +10127,7 @@ async function annualAppendAccountSheets(wb, year) {
 }
 
 async function exportAnnualPayments() {
-  if (!data.tenants || !data.tenants.length) { toast('⚠️ אין דיירים', 'error'); return; }
+  if (!data.tenants || !data.tenants.length) { toast('⚠️ אין ' + lbl('persons'), 'error'); return; }
 
   const cfg    = data.config || {};
   const year   = new Date().getFullYear();
@@ -10966,7 +11020,7 @@ async function tktLoad(btnEl) {
     if (nc) { nc.innerHTML = '<option value="">בחר קטגוריה</option>' + tktCategories.map(c => '<option>'+c+'</option>').join(''); }
     // Populate tenant select
     const ts = document.getElementById('tktTenantId');
-    if (ts) { ts.innerHTML = '<option value="">ועד הבית</option>' + (data.tenants||[]).map(t => '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join(''); }
+    if (ts) { ts.innerHTML = '<option value="">' + esc(lbl('body')) + '</option>' + (data.tenants||[]).map(t => '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join(''); }
     tktRender();
     // Update badge
     const open = tktData.filter(t => t.status !== 'נסגר' && t.status !== 'לא רלוונטי').length;
@@ -11028,7 +11082,7 @@ function tktOpenNew() {
   document.getElementById('tktTenantId').value = '';
   // Repopulate tenants
   const ts = document.getElementById('tktTenantId');
-  ts.innerHTML = '<option value="">ועד הבית</option>' + (data.tenants||[]).map(t => '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('');
+  ts.innerHTML = '<option value="">' + esc(lbl('body')) + '</option>' + (data.tenants||[]).map(t => '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('');
   openModal('tktNewModal');
 }
 
@@ -11144,7 +11198,7 @@ const TS_ITEMS = [
   },
   {
     cat: "ווטסאפ",
-    q: "רוצה להחליף מספר WhatsApp / חבר ועד חדש רוצה להתחבר",
+    q: "רוצה להחליף מספר WhatsApp / מנהל חדש רוצה להתחבר",
     a: [
       "עבור להגדרות ← 'החלפת מספר WhatsApp' ← לחץ 'נתק WhatsApp'",
       "חזור לאפליקציה ← לחץ 'חיבור ווטסאפ' ← סרוק QR עם המספר החדש",
@@ -11305,7 +11359,7 @@ function tsRender(items) {
     });
     html += '</div>';
   });
-  el.innerHTML = html;
+  el.innerHTML = orgTerms(html, true);
 }
 
 function tsToggle(idx) {
@@ -11427,7 +11481,7 @@ function tsOpenFullGuide() {
     '</div></body></html>';
 
   const w = window.open('', '_blank');
-  w.document.write(html2);
+  w.document.write(orgTerms(html2, true));
   w.document.close();
 }
 
@@ -11501,7 +11555,7 @@ const HELP_CONTENT = {
     `
   },
   bulletin: {
-    title: '📣 מדריך — הודעות ועד הבית',
+    title: '📣 מדריך — הודעות לדיירים',
     body: `
       <h3>שליחה בווטסאפ</h3>
       <p>בחר <strong>💬 WhatsApp</strong>, נסח הודעה, בחר דיירים ← שלח.</p>
@@ -11702,11 +11756,11 @@ function renderAccountTemplates() {
     if (tplIsProject(t)) return projectTplRowHtml(t, i);   // v2.14.86 (P1)
     const saved = t.linked !== undefined;
     const actions = saved
-      ? `<span style="font-size:0.75rem;color:var(--text2);">משויך ל-${t.linked} חברים</span>
-         <button class="btn btn-secondary btn-sm tpl-act-apply" onclick="openTplAction(${i},'apply')">👥 החל על חברים</button>
+      ? `<span style="font-size:0.75rem;color:var(--text2);">משויך ל-${t.linked} ${esc(lbl('persons'))}</span>
+         <button class="btn btn-secondary btn-sm tpl-act-apply" onclick="openTplAction(${i},'apply')">👥 החל על ${esc(lbl('persons'))}</button>
          ${t.pending ? `<button class="btn btn-secondary btn-sm tpl-act-start" onclick="openTplAction(${i},'start')">▶ התחל גבייה לכולם (${t.pending})</button>` : ''}
          ${t.linked ? `<button class="btn btn-danger-soft btn-sm tpl-act-remove" onclick="openTplAction(${i},'remove')">הסר מכולם</button>` : ''}`
-      : `<span style="font-size:0.75rem;color:var(--text3);">שמרו את התבניות כדי להחיל על חברים</span>`;
+      : `<span style="font-size:0.75rem;color:var(--text3);">שמרו את התבניות כדי להחיל על ${esc(lbl('persons'))}</span>`;
     return `
     <div style="padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;align-items:end;">
@@ -11718,8 +11772,8 @@ function renderAccountTemplates() {
       <button class="btn btn-danger-soft btn-sm" onclick="accountTemplates.splice(${i},1);renderAccountTemplates();" style="height:36px;">🗑️</button>
     </div>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-      <label style="font-size:0.75rem;display:flex;align-items:center;gap:4px;cursor:pointer;" title="חבר חדש (ידני או מקובץ דיירים) יקבל את החשבון אוטומטית">
-        <input type="checkbox" class="tpl-required" ${t.requiredForAll===true?'checked':''} onchange="accountTemplates[${i}].requiredForAll=this.checked"> חובה לכל החברים</label>
+      <label style="font-size:0.75rem;display:flex;align-items:center;gap:4px;cursor:pointer;" title="${esc(lbl('person'))} חדש (ידני או מקובץ ${esc(lbl('persons'))}) יקבל את החשבון אוטומטית">
+        <input type="checkbox" class="tpl-required" ${t.requiredForAll===true?'checked':''} onchange="accountTemplates[${i}].requiredForAll=this.checked"> חובה לכל ה${esc(lbl('persons'))}</label>
       <label style="font-size:0.75rem;">משלם:
         <select onchange="accountTemplates[${i}].defaultPayer=this.value" style="width:auto;">
           <option value="owner" ${t.defaultPayer!=='tenant'?'selected':''}>בעלים</option>
@@ -11831,16 +11885,16 @@ function schedSegHtml(segs, cancelFrom) {
 function schedRenderView(v) {
   if (!v || !v.ok) return { title: '📆 תדירות וחודשי חיוב', current: '<div style="color:var(--danger);">' + esc((v && v.error) || 'שגיאה') + '</div>', timeline: '', form: '' };
   if (v.rotations) billRotationsCache = v.rotations;
-  const title = '📆 תדירות וחודשי חיוב — ' + esc(v.label) + ' (כל החברים)';
+  const title = '📆 תדירות וחודשי חיוב — ' + esc(v.label) + ' (כל ה' + esc(lbl('persons')) + ')';
   const current = 'בחודש הפעיל (' + amtFmtMonth(v.mkNow) + '): <strong style="color:var(--accent);">' + esc(FREQ_LABEL[v.frequency] || '') + '</strong> · ' + billMonthsShort(v.frequency, v.billingMonths) +
-    ' · משויך ל-' + v.linked + ' חברים' + (v.personal ? ' · ' + v.personal + ' עם תדירות אישית' : '');
+    ' · משויך ל-' + v.linked + ' ' + esc(lbl('persons')) + '' + (v.personal ? ' · ' + v.personal + ' עם תדירות אישית' : '');
   let form = '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;">' +
     '<div><label style="font-size:0.75rem;">תדירות</label><span id="schedFreqBox">' + billFreqSelect(v.frequency, 'schedSetFreq(v);') + '</span></div>' +
     '<div><label style="font-size:0.75rem;">חודשי חיוב</label><span id="schedRotBox">' + (billRotationSelect(v.frequency, v.billingMonths, 'schedCtx.months=v.slice();') || '<div style="font-size:0.8rem;padding-top:8px;">כל חודש</div>') + '</span></div>' +
     '<div><label style="font-size:0.75rem;">החל מחודש</label><input type="month" id="schedFrom" min="' + v.mkNow + '" max="' + v.maxMonth + '" value="' + (v.paidNow > 0 ? v.nextMonth : v.mkNow) + '" style="width:100%;"></div></div>' +
     '<div id="schedErr" style="color:var(--danger);font-size:0.8rem;min-height:1em;"></div>';
-  if (v.personal > 0) form += '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;cursor:pointer;"><input type="checkbox" id="schedInclPersonal"> להחיל גם על ' + v.personal + ' חברים עם תדירות אישית</label>';
-  if (v.paidNow > 0) form += '<div style="font-size:0.78rem;color:var(--text2);">💡 ' + v.paidNow + ' חברים כבר שילמו את ' + amtFmtMonth(v.mkNow) + ' — שינוי שמשנה אם החודש הזה מחויב יכול להתחיל מ-' + amtFmtMonth(v.nextMonth) + '.</div>';
+  if (v.personal > 0) form += '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;cursor:pointer;"><input type="checkbox" id="schedInclPersonal"> להחיל גם על ' + v.personal + ' ' + esc(lbl('persons')) + ' עם תדירות אישית</label>';
+  if (v.paidNow > 0) form += '<div style="font-size:0.78rem;color:var(--text2);">💡 ' + v.paidNow + ' ' + esc(lbl('persons')) + ' כבר שילמו את ' + amtFmtMonth(v.mkNow) + ' — שינוי שמשנה אם החודש הזה מחויב יכול להתחיל מ-' + amtFmtMonth(v.nextMonth) + '.</div>';
   form += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-secondary btn-sm" data-sched-op="set">🔍 תצוגה מקדימה</button></div>' +
     '<div style="font-size:0.75rem;color:var(--text2);margin-top:6px;">חודשים קודמים נשארים כפי שחויבו. הסכום הוא לכל חיוב (למשל דו-חודשי ₪200 = ₪200 כל חודשיים).</div>';
   return { title: title, current: current, timeline: schedSegHtml(v.segments, v.cancelFrom), form: form };
@@ -11865,7 +11919,7 @@ function schedRenderPlan(p) {
   if (p.op === 'cancel') h += '✖ השינוי המתוכנן מ-' + amtFmtMonth(p.fromMonth) + ' יבוטל.';
   else {
     h += 'מ-' + amtFmtMonth(p.fromMonth) + ': <strong>' + esc(FREQ_LABEL[p.oldFrequency] || '') + ' (' + esc(p.oldLabel) + ') → ' + esc(FREQ_LABEL[p.frequency] || '') + ' (' + esc(p.newLabel) + ')</strong><br>' +
-      '👥 יעברו: <strong>' + p.follow.length + '</strong> חברים' + (p.follow.length ? ' (' + tplNames(p.follow, 15) + ')' : '') + '<br>' +
+      '👥 יעברו: <strong>' + p.follow.length + '</strong> ' + esc(lbl('persons')) + '' + (p.follow.length ? ' (' + tplNames(p.follow, 15) + ')' : '') + '<br>' +
       (p.personal.length ? '🔒 עם תדירות אישית — לא ישתנו: ' + p.personal.length + ' (' + tplNames(p.personal, 15) + ')<br>' : '') +
       (p.replaced && p.replaced.length ? '⚠️ מחליף שינוי מתוכנן: ' + p.replaced.map(function(r){ return esc(r.label) + ' מ-' + amtFmtMonth(r.from); }).join(', ') + '<br>' : '');
   }
@@ -11942,7 +11996,7 @@ async function schedCommit() {
   if (!schedCtx || !schedCtx.plan || !schedCtx.body) { toast('הציגו תצוגה מקדימה תקינה קודם', 'error'); return; }
   const p = schedCtx.plan;
   const q = p.op === 'cancel' ? 'לבטל את השינוי המתוכנן מ-' + amtFmtMonth(p.fromMonth) + '?'
-          : 'לשנות ל' + (FREQ_LABEL[p.frequency] || '') + ' (' + p.newLabel + ') מ-' + amtFmtMonth(p.fromMonth) + ' עבור ' + p.follow.length + ' חברים?';
+          : 'לשנות ל' + (FREQ_LABEL[p.frequency] || '') + ' (' + p.newLabel + ') מ-' + amtFmtMonth(p.fromMonth) + ' עבור ' + p.follow.length + ' ' + lbl('persons') + '?';
   if (!confirm(q)) return;
   const body = Object.assign({}, schedCtx.body, { dryRun: false });
   try {
@@ -11995,7 +12049,7 @@ function tplTypeSelect(t, i) {
   const linked = t && t.linked !== undefined && (t.linked || 0) > 0;
   const cur = proj ? 'project' : (t.type === 'formula' ? 'formula' : 'fixed');
   const dis = (v) => (linked && ((v === 'project') !== proj)) ? ' disabled' : '';
-  return '<select class="tpl-type" onchange="setTplType(' + i + ', this.value)" style="width:100%;"' + (linked && proj ? ' disabled title="משויך לדיירים — לא ניתן לשנות סוג"' : '') + '>' +
+  return '<select class="tpl-type" onchange="setTplType(' + i + ', this.value)" style="width:100%;"' + (linked && proj ? ' disabled title="משויך ל' + esc(lbl('persons')) + ' — לא ניתן לשנות סוג"' : '') + '>' +
     '<option value="fixed"' + (cur === 'fixed' ? ' selected' : '') + dis('fixed') + '>קבוע</option>' +
     '<option value="formula"' + (cur === 'formula' ? ' selected' : '') + dis('formula') + '>מחושב</option>' +
     '<option value="project"' + (cur === 'project' ? ' selected' : '') + dis('project') + '>פרויקט (תשלומים)</option></select>';
@@ -12026,23 +12080,23 @@ function projectTplRowHtml(t, i) {
   const saved = t.linked !== undefined;
   const p = t.project || {};
   const actions = saved
-    ? '<span style="font-size:0.75rem;color:var(--text2);">משויך ל-' + t.linked + ' דיירים</span>' +
-      '<button class="btn btn-secondary btn-sm tpl-act-proj-apply" onclick="openTplAction(' + i + ',\'project\')">👥 החל על דיירים</button>' +
-      '<button class="btn btn-secondary btn-sm tpl-act-proj-migrate" onclick="openTplAction(' + i + ',\'migrate\')" title="העברת הסכום שנרשם בחוב הפתיחה של הוועד לחשבון הפרויקט (חד-פעמי)">🔁 העברה מחוב פתיחה</button>' +
+    ? '<span style="font-size:0.75rem;color:var(--text2);">משויך ל-' + t.linked + ' ' + esc(lbl('persons')) + '</span>' +
+      '<button class="btn btn-secondary btn-sm tpl-act-proj-apply" onclick="openTplAction(' + i + ',\'project\')">👥 החל על ' + esc(lbl('persons')) + '</button>' +
+      '<button class="btn btn-secondary btn-sm tpl-act-proj-migrate" onclick="openTplAction(' + i + ',\'migrate\')" title="' + feeText('העברת הסכום שנרשם בחוב הפתיחה של הוועד לחשבון הפרויקט (חד-פעמי)">🔁 העברה מחוב פתיחה</button>', true) +
       (t.linked ? '<button class="btn btn-secondary btn-sm tpl-act-proj-status" onclick="openProjectStatus(' + i + ')">📊 מצב פרויקט</button>' : '') +
       (t.linked ? '<button class="btn btn-danger-soft btn-sm tpl-act-remove" onclick="openTplAction(' + i + ',\'remove\')">הסר מכולם</button>' : '')
-    : '<span style="font-size:0.75rem;color:var(--text3);">שמרו את התבניות כדי להחיל על דיירים</span>';
+    : '<span style="font-size:0.75rem;color:var(--text3);">שמרו את התבניות כדי להחיל על ' + esc(lbl('persons')) + '</span>';
   return '<div class="tpl-proj-row" style="padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);border-inline-start:3px solid var(--accent);">' +
     '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;align-items:end;">' +
       '<div><label style="font-size:0.75rem;">שם הפרויקט</label><input type="text" value="' + esc(t.label || '') + '" onchange="accountTemplates[' + i + '].label=this.value" style="width:100%;"></div>' +
-      '<div><label style="font-size:0.75rem;">סך לדייר ₪ (ברירת מחדל)</label><input type="number" class="tpl-proj-total" min="0" step="0.01" value="' + (p.defaultTotal || '') + '" onchange="setTplProject(' + i + ',\'defaultTotal\',this.value)" style="width:100%;"></div>' +
+      '<div><label style="font-size:0.75rem;">סך ל' + esc(lbl('person')) + ' ₪ (ברירת מחדל)</label><input type="number" class="tpl-proj-total" min="0" step="0.01" value="' + (p.defaultTotal || '') + '" onchange="setTplProject(' + i + ',\'defaultTotal\',this.value)" style="width:100%;"></div>' +
       '<div><label style="font-size:0.75rem;">תשלומים (ברירת מחדל)</label><input type="number" class="tpl-proj-n" min="1" max="24" step="1" value="' + (p.defaultInstallments || 3) + '" onchange="setTplProject(' + i + ',\'defaultInstallments\',this.value)" style="width:100%;"></div>' +
       '<div><label style="font-size:0.75rem;">סוג</label>' + tplTypeSelect(t, i) + '</div>' +
       '<button class="btn btn-danger-soft btn-sm" onclick="accountTemplates.splice(' + i + ',1);renderAccountTemplates();" style="height:36px;">🗑️</button>' +
     '</div>' +
     '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px;">' +
-      '<label style="font-size:0.75rem;" title="ברירת המחדל לחודש התחלה בחלון ההחלה (אפשר לשנות לכל דייר)">חודש התחלה: <input type="month" class="tpl-proj-start" value="' + esc(p.startMonth || '') + '" onchange="setTplProject(' + i + ',\'startMonth\',this.value)" style="width:auto;"></label>' +
-      '<label style="font-size:0.75rem;" title="מילים בהערת ההעברה (מופרדות בפסיק, למשל: שיפוץ, לובי). מילה בלי „ועד“ בהערה → כל ההעברה לפרויקט. בלי מילה → ועד קודם, השאר לפרויקט.">מילות מפתח: <input type="text" class="tpl-proj-kw" placeholder="שיפוץ, לובי" value="' + esc(p.noteKeyword || '') + '" onchange="setTplProject(' + i + ',\'noteKeyword\',this.value)" style="width:150px;"></label>' +
+      '<label style="font-size:0.75rem;" title="ברירת המחדל לחודש התחלה בחלון ההחלה (אפשר לשנות לכל ' + esc(lbl('person')) + ')">חודש התחלה: <input type="month" class="tpl-proj-start" value="' + esc(p.startMonth || '') + '" onchange="setTplProject(' + i + ',\'startMonth\',this.value)" style="width:auto;"></label>' +
+      feeText('<label style="font-size:0.75rem;" title="מילים בהערת ההעברה (מופרדות בפסיק, למשל: שיפוץ, לובי). מילה בלי „ועד“ בהערה → כל ההעברה לפרויקט. בלי מילה → ועד קודם, השאר לפרויקט.">מילות מפתח: <input type="text" class="tpl-proj-kw" placeholder="שיפוץ, לובי" value="', true) + esc(p.noteKeyword || '') + '" onchange="setTplProject(' + i + ',\'noteKeyword\',this.value)" style="width:150px;"></label>' +
       '<label style="font-size:0.75rem;">משלם: <select onchange="accountTemplates[' + i + '].defaultPayer=this.value" style="width:auto;">' +
         '<option value="owner"' + (t.defaultPayer !== 'tenant' ? ' selected' : '') + '>בעלים</option>' +
         '<option value="tenant"' + (t.defaultPayer === 'tenant' ? ' selected' : '') + '>שוכר</option></select></label>' +
@@ -12071,7 +12125,7 @@ function projPickerHtml(curId) {
 }
 function openProjects() {
   const list = projLinkedList();
-  if (!list.length) { toast('אין עדיין פרויקט עם דיירים', 'error'); return; }
+  if (!list.length) { toast('אין עדיין פרויקט עם ' + lbl('persons'), 'error'); return; }
   let last = projLastTpl;
   if (!last) { try { last = localStorage.getItem('vpProjLast'); } catch(e) {} }
   const p = list.find(function(x){ return x.id === last; }) || list[0];
@@ -12089,15 +12143,15 @@ function renderPayProjShortcut() {
 function renderProjectApplyPlan(p, box) {
   const ml = function(m){ return m ? String(m).slice(5) + '/' + String(m).slice(0, 4) : ''; };
   let h = '<div class="tpl-plan-summary" style="' + box + '">' +
-    '➕ ייווצר ל-<strong>' + p.add + '</strong> דיירים · סה״כ יעד: <strong>₪' + p.sumTotal + '</strong>' +
+    '➕ ייווצר ל-<strong>' + p.add + '</strong> ' + esc(lbl('persons')) + ' · סה״כ יעד: <strong>₪' + p.sumTotal + '</strong>' +
     (p.errors ? ' · <span style="color:var(--danger);">⚠️ ' + p.errors + ' שורות עם שגיאה</span>' : '') + '<br>' +
     '✔️ כבר משויכים (ידלגו): ' + p.already.length +
     (p.conflicts.length ? ' · ⚠️ חשבון בשם זהה שלא מקושר: ' + tplNames(p.conflicts, 10) : '') + '<br>' +
-    '📅 תשלום = הסך חלקי מספר התשלומים, מעוגל כלפי מטה; יתרת העיגול בתשלום האחרון. תשלום גבוה או נמוך מהמתוכנן עובר לתשלום הבא. דייר מושהה לא מסומן כברירת מחדל.' +
+    '📅 תשלום = הסך חלקי מספר התשלומים, מעוגל כלפי מטה; יתרת העיגול בתשלום האחרון. תשלום גבוה או נמוך מהמתוכנן עובר לתשלום הבא. ' + esc(lbl('person')) + ' מושהה לא מסומן כברירת מחדל.' +
     '</div>';
   if (!p.rows.length) return h;
   h += '<div style="max-height:340px;overflow:auto;margin-top:10px;"><table id="projApplyTable" style="width:100%;font-size:0.8rem;"><tr>' +
-    '<th></th><th style="text-align:right;">דירה</th><th style="text-align:right;">דייר</th><th style="text-align:right;">סך ₪</th><th style="text-align:right;">תשלומים</th><th style="text-align:right;">חודש התחלה</th><th style="text-align:right;">לוח</th></tr>' +
+    '<th></th><th style="text-align:right;">' + esc(lbl('unit')) + '</th><th style="text-align:right;">' + esc(lbl('person')) + '</th><th style="text-align:right;">סך ₪</th><th style="text-align:right;">תשלומים</th><th style="text-align:right;">חודש התחלה</th><th style="text-align:right;">לוח</th></tr>' +
     p.rows.map(function(r){
       const tid = esc(r.tid);
       const sched = !r.include ? '<span style="color:var(--text3);">—</span>'
@@ -12116,18 +12170,18 @@ function renderProjectApplyPlan(p, box) {
 // v2.14.87 (P1ב) — the opening-debt migration table (every number from the server plan).
 function renderProjectMigratePlan(p, box) {
   let h = '<div class="tpl-plan-summary" style="' + box + '">' +
-    '🔁 יועבר אצל <strong>' + p.add + '</strong> דיירים · סה״כ מחוב הפתיחה לפרויקט: <strong>₪' + p.sumPart + '</strong> · יעד הפרויקט שלהם: ₪' + p.sumTotal +
+    '🔁 יועבר אצל <strong>' + p.add + '</strong> ' + esc(lbl('persons')) + ' · סה״כ מחוב הפתיחה לפרויקט: <strong>₪' + p.sumPart + '</strong> · יעד הפרויקט שלהם: ₪' + p.sumTotal +
     (p.errors ? ' · <span style="color:var(--danger);">⚠️ ' + p.errors + ' שורות עם שגיאה</span>' : '') + '<br>' +
     (p.already.length ? '✔️ כבר בפרויקט (ידלגו): ' + tplNames(p.already, 10) + '<br>' : '') +
-    'לכל שורה מסומנת: חוב הפתיחה של הוועד יורד ב\"חלק הפרויקט\", ונפתח חשבון פרויקט עם הסך המלא, \"שולם לפני המעבר\" = סך פחות חלק הפרויקט, ולוח על חלק הפרויקט בלבד. ' +
-    'ההצעה = חוב הפתיחה פחות מה שלא שולם לוועד בחודש האחרון שנסגר, ולא יותר מהסך — בדקו כל שורה. 🔎 = נשאר חוב לוועד. ⚠️ = שילם בחודש הפעיל יותר מדמי הוועד (אולי כסף של הפרויקט שעוד לא נסגר) — לא מסומן.' +
+    feeText('לכל שורה מסומנת: חוב הפתיחה של הוועד יורד ב\"חלק הפרויקט\", ונפתח חשבון פרויקט עם הסך המלא, \"שולם לפני המעבר\" = סך פחות חלק הפרויקט, ולוח על חלק הפרויקט בלבד. ', true) +
+    feeText('ההצעה = חוב הפתיחה פחות מה שלא שולם לוועד בחודש האחרון שנסגר, ולא יותר מהסך — בדקו כל שורה. 🔎 = נשאר חוב לוועד. ⚠️ = שילם בחודש הפעיל יותר מדמי הוועד (אולי כסף של הפרויקט שעוד לא נסגר) — לא מסומן.', true) +
     '</div>';
-  if (!p.rows.length) return h + '<div style="margin-top:8px;color:var(--text2);">אין דיירים עם חוב פתיחה שאינם בפרויקט.</div>';
+  if (!p.rows.length) return h + '<div style="margin-top:8px;color:var(--text2);">אין ' + esc(lbl('persons')) + ' עם חוב פתיחה שאינם בפרויקט.</div>';
   h += '<div style="max-height:360px;overflow:auto;margin-top:10px;"><table id="projMigrateTable" style="width:100%;font-size:0.78rem;"><tr>' +
-    '<th></th><th style="text-align:right;">דירה</th><th style="text-align:right;">דייר</th><th>חוב פתיחה</th><th>חלק הפרויקט ₪</th><th>נשאר בוועד</th><th>סך פרויקט ₪</th><th>שולם לפני</th><th>תשלומים</th><th>חודש התחלה</th><th style="text-align:right;">לוח</th></tr>' +
+    '<th></th><th style="text-align:right;">' + esc(lbl('unit')) + '</th><th style="text-align:right;">' + esc(lbl('person')) + feeText('</th><th>חוב פתיחה</th><th>חלק הפרויקט ₪</th><th>נשאר בוועד</th><th>סך פרויקט ₪</th><th>שולם לפני</th><th>תשלומים</th><th>חודש התחלה</th><th style="text-align:right;">לוח</th></tr>', true) +
     p.rows.map(function(r){
       const tid = esc(r.tid);
-      const flags = (r.surplusNow > 0 ? ' <span class="mig-surplus" title="שילם בחודש הפעיל ₪' + r.surplusNow + ' מעבר לדמי הוועד">⚠️</span>' : '') + (r.check ? ' <span class="mig-check" title="נשאר חוב לוועד — בדקו">🔎</span>' : '') + (r.suspended ? ' <span title="מושהה בוועד">⏸</span>' : '');
+      const flags = (r.surplusNow > 0 ? ' <span class="mig-surplus" title="שילם בחודש הפעיל ₪' + r.surplusNow + feeText(' מעבר לדמי הוועד">⚠️</span>', true) : '') + (r.check ? feeText(' <span class="mig-check" title="נשאר חוב לוועד — בדקו">🔎</span>', true) : '') + (r.suspended ? feeText(' <span title="מושהה בוועד">⏸</span>', true) : '');
       const sched = !r.include ? '<span style="color:var(--text3);">—</span>'
         : r.error ? '<span class="mig-row-err" style="color:var(--danger);">' + esc(r.error) + '</span>'
         : '<span class="mig-row-sched">' + esc(r.scheduleText || '') + '</span>';
@@ -12150,7 +12204,7 @@ function projMigrationHtml(v) {
   if (!m) return '';
   const when = String(m.at || '').slice(0, 10).split('-').reverse().join('.');
   return '<div class="proj-migration" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px dashed var(--border);font-size:0.8rem;">' +
-    '🔁 הועבר מחוב פתיחה ב-' + esc(when) + ' אצל ' + m.count + ' דיירים. ' +
+    '🔁 הועבר מחוב פתיחה ב-' + esc(when) + ' אצל ' + m.count + ' ' + esc(lbl('persons')) + '. ' +
     (m.canUndo
       ? '<button class="btn btn-secondary btn-sm" data-proj-op="undo">↩️ בטל העברה</button> <span style="color:var(--text2);">(מחזיר את חוב הפתיחה ומוחק את חשבונות הפרויקט שנוצרו)</span>'
       : '<span style="color:var(--text2);">לא ניתן לבטל: ' + esc((m.blocks || []).slice(0, 3).join(' · ')) + ((m.blocks || []).length > 3 ? ' …' : '') + '</span>') +
@@ -12211,29 +12265,29 @@ function projSummaryHtml(v) {
     'יעד <strong>₪' + s.total + '</strong> · נגבה <strong>₪' + s.paid + '</strong> (' + s.pct + '%) · יתרה <strong>₪' + s.remaining + '</strong><br>' +
     // v2.14.108 — how many members are in each state, in words; a state with 0 members is not shown
     // (a red "חוב שנותר 0" read like an alarm). Same four states as the "מצב" column.
-    'מצב הדיירים: ' + [
+    'מצב ה' + esc(lbl('persons')) + ': ' + [
       c.active ? c.active + ' בתשלומים' : '',
       c.done   ? c.done + ' השלימו' : '',
       c.debt   ? '<span style="color:var(--danger);">' + c.debt + ' סיימו את הלוח ועדיין חייבים</span>' : '',
       c.credit ? c.credit + ' שילמו יותר מהסך (זכות להעברה)' : ''
     ].filter(Boolean).join(' · ') +
     (s.unscheduled ? ' · <span style="color:var(--danger);">⚠️ בלי לוח: ' + s.unscheduled + '</span>' : '') +
-    (s.allDone ? '<br>✅ כל הדיירים השלימו — אפשר \"הסר מכולם\" בהגדרות.' : '') +
-    (c.credit ? '<br><span style="color:var(--text2);">\"זכות להעברה\" — העברה לדמי הוועד תתאפשר בגרסה הבאה (P3). בינתיים הזכות נשמרת בחשבון הפרויקט.</span>' : '') +
+    (s.allDone ? '<br>✅ כל ה' + esc(lbl('persons')) + ' השלימו — אפשר \"הסר מכולם\" בהגדרות.' : '') +
+    (c.credit ? feeText('<br><span style="color:var(--text2);">\"זכות להעברה\" — העברה לדמי הוועד תתאפשר בגרסה הבאה (P3). בינתיים הזכות נשמרת בחשבון הפרויקט.</span>', true) : '') +
     '</div>';
 }
 
 function projRowsHtml(v, editIdx, plan, input) {
   const ml = function(m){ return m ? String(m).slice(5) + '/' + String(m).slice(0, 4) : ''; };
   let h = '<table class="proj-table" style="width:100%;font-size:0.8rem;margin-top:10px;"><tr>' +
-    '<th style="text-align:right;">דירה</th><th style="text-align:right;">דייר</th><th>סך</th><th>שולם</th><th>יתרה</th><th>נותרו</th><th style="text-align:center;" title="מה שנותר לשלם, לפי היתרה בפועל (אחרי תשלומים וזכות)">פריסת תשלומים</th><th style="text-align:right;">מצב</th><th></th></tr>';
+    '<th style="text-align:right;">' + esc(lbl('unit')) + '</th><th style="text-align:right;">' + esc(lbl('person')) + '</th><th>סך</th><th>שולם</th><th>יתרה</th><th>נותרו</th><th style="text-align:center;" title="מה שנותר לשלם, לפי היתרה בפועל (אחרי תשלומים וזכות)">פריסת תשלומים</th><th style="text-align:right;">מצב</th><th></th></tr>';
   v.rows.forEach(function(r, i){
     const extra = (r.paidBefore > 0 ? ' · כולל ₪' + r.paidBefore + ' לפני המעבר' : '') + (r.alert ? ' ⚠️ חרג ממספר התשלומים' : '') + (r.behind ? ' · בפיגור ₪' + r.owedPrior : '') + (r.startsLater ? ' · מתחיל ' + ml(r.startMonth) : '') + (r.suspended ? ' · ⏸' : '') + (!r.scheduled ? ' · ⚠️ בלי לוח' : '');
     h += '<tr class="proj-row"><td>' + esc(r.unit) + '</td><td>' + esc(r.name) + '</td><td>₪' + r.total + '</td><td>₪' + r.paid + '</td><td>₪' + r.remaining + '</td><td>' + (r.left > 0 ? r.left : '—') + '</td>' +   // v2.14.114 — nothing left → —
       // v2.14.108 — the remaining plan from the ACTUAL balance (server planText); old payload → schedule
       '<td style="text-align:center;">' + esc(r.planText !== undefined ? (r.planText || '—') : (r.scheduleText || '')) + '</td>' +
       '<td style="color:' + projStatusColor(r.status) + ';">' + esc(r.statusLabel) + esc(extra) + '</td>' +
-      '<td><button class="btn btn-secondary btn-sm" data-proj-op="edit" data-i="' + i + '" title="שינוי לוח לדייר">✏️</button></td></tr>';
+      '<td><button class="btn btn-secondary btn-sm" data-proj-op="edit" data-i="' + i + '" title="שינוי לוח ל' + esc(lbl('person')) + '">✏️</button></td></tr>';
     if (editIdx === i) h += '<tr class="proj-edit"><td colspan="9">' + projEditHtml(r, plan, input) + '</td></tr>';
   });
   return h + '</table>';
@@ -12274,7 +12328,7 @@ function projRender() {
   else if (tab === 'cashflow') body = projLedCashflowHtml(projCtx.view);   // v2.14.111
   else body = projMigrationHtml(projCtx.view) + (projCtx.view.rows.length   // v2.14.87 (P1ב)
     ? projRowsHtml(projCtx.view, projCtx.edit, projCtx.plan, projCtx.input)
-    : '<div style="color:var(--text2);">עדיין אין דיירים בפרויקט — \"👥 החל על דיירים\" בהגדרות.</div>');
+    : '<div style="color:var(--text2);">עדיין אין ' + esc(lbl('persons')) + ' בפרויקט — \"👥 החל על ' + esc(lbl('persons')) + '\" בהגדרות.</div>');
   document.getElementById('projBody').innerHTML = projLedgerHtml(projCtx.view) + (projCtx.view.ledger ? projTabsHtml(projCtx.view, tab) : '') + body;
 }
 
@@ -12299,12 +12353,12 @@ function projLedgerHtml(v) {
   let h = '<div class="ple-wrap" style="margin-top:4px;">' +
     '<h3 style="margin:6px 0;font-size:0.95rem;">💼 הכנסות מול הוצאות</h3>' +
     '<div class="ple-cards" style="display:flex;gap:8px;flex-wrap:wrap;">' +
-    card('נגבה מהדיירים', projLedFmt(L.collected), 'var(--accent)', 'מתוך יעד ' + projLedFmt(L.target)) +
+    card('נגבה מה' + esc(lbl('persons')), projLedFmt(L.collected), 'var(--accent)', 'מתוך יעד ' + projLedFmt(L.target)) +
     card('שולם לספקים', projLedFmt(L.spent), '', '') +
     card('יתרה בקופת הפרויקט', projLedFmt(L.cash), L.cash < 0 ? 'var(--danger)' : '', 'נגבה פחות שולם — יתרה חשבונאית') +
     card('נותר לשלם לספקים', projLedFmt(L.toPay), '', 'לפי החוזים: ' + projLedFmt(L.budget)) +
     '</div>' +
-    '<div class="ple-mixed-note" style="font-size:0.74rem;color:var(--text2);margin-top:4px;">הכסף של הפרויקט נמצא בחשבון הוועד — היתרה כאן חשבונאית: מה שנגבה מהדיירים פחות מה ששולם לספקים.</div>';
+    feeText('<div class="ple-mixed-note" style="font-size:0.74rem;color:var(--text2);margin-top:4px;">הכסף של הפרויקט נמצא בחשבון הוועד — היתרה כאן חשבונאית: מה שנגבה מה', true) + esc(lbl('persons')) + ' פחות מה ששולם לספקים.</div>';
   if (L.next) h += '<div class="ple-next" style="font-size:0.8rem;margin-top:6px;">📅 התשלום הבא לספק: <strong>' + esc(L.next.label) + '</strong> · ' + projLedFmt(L.next.amount) + ' · ' + projLedMonth(L.next.month) +
     (L.next.short ? ' <span style="color:var(--danger);">— יותר מהיתרה כרגע</span>' : '') + '</div>';
   (L.warnings || []).forEach(function(w){ h += '<div class="ple-warn" style="font-size:0.8rem;color:var(--danger);margin-top:4px;">⚠️ ' + esc(w) + '</div>'; });
@@ -12397,7 +12451,7 @@ function projTabsHtml(v, tab) {
     PROJ_TABS.map(function(t){
       const on = t[0] === tab;
       return '<button type="button" role="tab" aria-selected="' + on + '" class="proj-tab' + (on ? ' on' : '') + '" data-proj-op="tab" data-tab="' + t[0] + '" style="background:none;border:none;border-bottom:' + (on ? '2px solid var(--accent)' : '2px solid transparent') +
-        ';padding:6px 10px;cursor:pointer;font-family:inherit;font-size:0.86rem;color:' + (on ? 'var(--text)' : 'var(--text2)') + ';' + (on ? 'font-weight:700;' : '') + '">' + t[1] + (count[t[0]] === null ? '' : ' <span style="font-size:0.75rem;color:var(--text2);">(' + count[t[0]] + ')</span>') + '</button>';
+        ';padding:6px 10px;cursor:pointer;font-family:inherit;font-size:0.86rem;color:' + (on ? 'var(--text)' : 'var(--text2)') + ';' + (on ? 'font-weight:700;' : '') + '">' + orgTerms(t[1], true) + (count[t[0]] === null ? '' : ' <span style="font-size:0.75rem;color:var(--text2);">(' + count[t[0]] + ')</span>') + '</button>';
     }).join('') + '</div>';
 }
 
@@ -12410,10 +12464,10 @@ function projLedCashflowHtml(v) {
   let h = '<div class="ple-tab-cf">' +
     '<div class="cf-recon" style="font-size:0.84rem;margin:4px 0;">נגבה <strong>' + projLedFmt(T.paid) + '</strong> + צפוי <strong>' + projLedFmt(T.expected) + '</strong> = <strong>' + projLedFmt(T.income) + '</strong>' +
     (L.target ? ' · יעד ' + projLedFmt(L.target) : '') + ' · יתרה היום <strong>' + projLedFmt(C.balanceNow) + '</strong></div>' +
-    '<div style="font-size:0.76rem;color:var(--text2);margin-bottom:6px;">מתחילת הפרויקט: חודשים שעברו — מה שנגבה ושולם בפועל (נגבה לפי החודש שהתשלום שייך אליו, כמו בדוח הגבייה). מהחודש הפעיל — גם מה שנותר לגבות לפי לוחות התשלומים ואבני הדרך לספקים. הצפי מניח שכל הדיירים משלמים בזמן.</div>';
+    '<div style="font-size:0.76rem;color:var(--text2);margin-bottom:6px;">מתחילת הפרויקט: חודשים שעברו — מה שנגבה ושולם בפועל (נגבה לפי החודש שהתשלום שייך אליו, כמו בדוח הגבייה). מהחודש הפעיל — גם מה שנותר לגבות לפי לוחות התשלומים ואבני הדרך לספקים. הצפי מניח שכל ה' + esc(lbl('persons')) + ' משלמים בזמן.</div>';
   if (C.adjust) h += '<div style="font-size:0.76rem;color:var(--text2);">כולל ' + projLedFmt(C.adjust) + ' בחודש הראשון — תשלומים מלפני תחילת הלוח (למשל העברה מחוב פתיחה).</div>';
   if (C.firstShort) h += '<div class="cf-short" style="font-size:0.84rem;color:var(--danger);margin:4px 0;">⚠️ ב-' + projLedMonth(C.firstShort.month) + ' חסרים ' + projLedFmt(C.firstShort.amount) +
-    ' — אפשר לדחות אבן דרך, להקדים גבייה, או לתכנן מימון זמני מקופת הוועד.</div>';
+    feeText(' — אפשר לדחות אבן דרך, להקדים גבייה, או לתכנן מימון זמני מקופת הוועד.</div>', true);
   else if (C.shortAfterUndated) h += '<div class="cf-short" style="font-size:0.84rem;color:var(--warn);margin:4px 0;">⚠️ בלי התשלומים שעוד אין להם מועד היתרה מספיקה, אבל איתם חסרים ' + projLedFmt(C.shortAfterUndated) + '.</div>';
   else if (C.months.length) h += '<div class="cf-ok" style="font-size:0.84rem;color:var(--accent);margin:4px 0;">✅ לפי הצפי היתרה לא יורדת מתחת לאפס.</div>';
   h += '<table class="cf-table" style="width:100%;font-size:0.8rem;margin-top:6px;"><tr><th style="text-align:right;">חודש</th><th>נגבה בפועל</th><th>צפי גבייה</th><th>שולם לספקים</th><th style="text-align:right;">לתשלום לספקים</th><th>יתרה</th></tr>';
@@ -12438,9 +12492,9 @@ function projLedCloseHtml(L, st) {
   if (L.closed) {
     const c = L.closed, f = c.figures || {};
     return '<div class="ple-closed" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--accent);font-size:0.82rem;">' +
-      '🏁 <strong>הפרויקט נסגר</strong> ב-' + projLedDate(String(c.at || '').slice(0, 10)) + ' · ' + esc(PROJ_CLOSE_KIND[c.kind] || '') + ' ' + projLedFmt(Math.abs(f.cash || 0)) + ' · החלטה: <strong>' + esc(c.label) + '</strong>' +
+      '🏁 <strong>הפרויקט נסגר</strong> ב-' + projLedDate(String(c.at || '').slice(0, 10)) + ' · ' + esc(PROJ_CLOSE_KIND[c.kind] || '') + ' ' + projLedFmt(Math.abs(f.cash || 0)) + ' · החלטה: <strong>' + esc(feeText(orgTerms(c.label))) + '</strong>' +
       (c.note ? ' · ' + esc(c.note) : '') +
-      '<div style="font-size:0.74rem;color:var(--text2);margin-top:2px;">בסגירה: נגבה ' + projLedFmt(f.collected) + ' · שולם לספקים ' + projLedFmt(f.spent) + '. התקציב וההוצאות נעולים. ביצוע ההחלטה (זיכוי, החזר או העברה) נעשה בנפרד — הסגירה רק רושמת אותה. הגבייה מהדיירים לא נעצרת.</div>' +
+      '<div style="font-size:0.74rem;color:var(--text2);margin-top:2px;">בסגירה: נגבה ' + projLedFmt(f.collected) + ' · שולם לספקים ' + projLedFmt(f.spent) + '. התקציב וההוצאות נעולים. ביצוע ההחלטה (זיכוי, החזר או העברה) נעשה בנפרד — הסגירה רק רושמת אותה. הגבייה מה' + esc(lbl('persons')) + ' לא נעצרת.</div>' +
       '<button class="btn btn-secondary btn-sm" data-proj-op="led-reopen" style="margin-top:6px;">↩️ פתיחה מחדש</button></div>';
   }
   if (st.mode !== 'close') return '<div style="margin-top:8px;"><button class="btn btn-secondary btn-sm" data-proj-op="led-close">🏁 סגירת פרויקט</button></div>';
@@ -12451,14 +12505,14 @@ function projLedCloseHtml(L, st) {
     '<strong>🏁 סגירת פרויקט — דוח סופי</strong>' +
     '<div style="margin-top:4px;">יעד ' + projLedFmt(f.target) + ' · נגבה ' + projLedFmt(f.collected) + ' · תקציב ' + projLedFmt(f.budget) + ' · שולם לספקים ' + projLedFmt(f.spent) + '</div>' +
     '<div style="margin-top:2px;">יתרה: <strong style="color:' + (p.kind === 'deficit' ? 'var(--danger)' : 'var(--accent)') + ';">' + esc(PROJ_CLOSE_KIND[p.kind]) + ' ' + projLedFmt(Math.abs(f.cash)) + '</strong></div>';
-  (p.open || []).forEach(function(o){ h += '<div style="color:var(--warn);margin-top:2px;">⚠️ ' + esc(o) + '</div>'; });
+  (p.open || []).forEach(function(o){ h += '<div style="color:var(--warn);margin-top:2px;">⚠️ ' + esc(String(o).replace(/^דיירים(?= עוד חייבים)/, function() { return lbl('persons'); })) + '</div>'; });
   h += '<div style="margin-top:6px;">החלטה:</div>';
   p.options.forEach(function(o){
-    h += '<label style="display:flex;gap:6px;align-items:center;justify-content:flex-start;margin:3px 0;cursor:pointer;"><input type="radio" name="pleCloseDec" data-led-c="decision" value="' + esc(o.id) + '"' + (st.decision === o.id ? ' checked' : '') + ' style="width:auto;margin:0;"> ' + esc(o.label) + '</label>';
+    h += '<label style="display:flex;gap:6px;align-items:center;justify-content:flex-start;margin:3px 0;cursor:pointer;"><input type="radio" name="pleCloseDec" data-led-c="decision" value="' + esc(o.id) + '"' + (st.decision === o.id ? ' checked' : '') + ' style="width:auto;margin:0;"> ' + esc(feeText(orgTerms(o.label))) + '</label>';
   });
   return h + '<label style="display:block;margin-top:6px;">הערה (למשל: החלטת אסיפה מתאריך)<br><input type="text" data-led-c="note" value="' + esc(st.note || '') + '" style="width:100%;"></label>' +
     '<div style="display:flex;gap:8px;margin-top:8px;"><button class="btn btn-green btn-sm" data-proj-op="led-close-ok">✅ סגור פרויקט</button><button class="btn btn-secondary btn-sm" data-proj-op="led-cancel">ביטול</button></div>' +
-    '<div style="font-size:0.74rem;color:var(--text2);margin-top:4px;">הסגירה רושמת את ההחלטה ונועלת את התקציב וההוצאות. היא לא מזכה, לא מחזירה ולא מעבירה כסף, ולא משנה את הגבייה מהדיירים. אפשר לפתוח מחדש.</div></div>';
+    '<div style="font-size:0.74rem;color:var(--text2);margin-top:4px;">הסגירה רושמת את ההחלטה ונועלת את התקציב וההוצאות. היא לא מזכה, לא מחזירה ולא מעבירה כסף, ולא משנה את הגבייה מה' + esc(lbl('persons')) + '. אפשר לפתוח מחדש.</div></div>';
 }
 
 async function projLedClosePreview() {
@@ -12791,13 +12845,13 @@ async function projOnClick(ev) {
 
 async function projUndoMigration() {
   if (!projCtx) return;
-  if (!confirm('לבטל את ההעברה האחרונה? חוב הפתיחה של הוועד יחזור, וחשבונות הפרויקט שנוצרו בהעברה יימחקו.')) return;
+  if (!confirm(feeText('לבטל את ההעברה האחרונה? חוב הפתיחה של הוועד יחזור, וחשבונות הפרויקט שנוצרו בהעברה יימחקו.'))) return;
   try {
     const res = await fetch(API + '/account-templates/' + encodeURIComponent(projCtx.tplId) + '/project-migrate-undo', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dryRun: false }) });
     const d = await res.json();
     if (!d.ok) { toast(d.error || 'שגיאה', 'error'); return; }
-    toast('↩️ ההעברה בוטלה אצל ' + d.undone + ' דיירים', 'success');
+    toast('↩️ ההעברה בוטלה אצל ' + d.undone + ' ' + lbl('persons'), 'success');
     await projLoad();
     await loadAccountsStatus(); render();
   } catch(e) { toast('שגיאת רשת', 'error'); }
@@ -12831,11 +12885,11 @@ function openTplAction(i, mode) {
   if (!t || t.linked === undefined) { toast('שמרו את התבניות קודם', 'error'); return; }
   tplAct = { mode: mode, tplId: t.id, label: t.label, plan: null, amounts: {}, rows: {}, opts: { startSuspended: false, includeSuspended: false } };
   const title = { apply: '👥 החלת ', remove: 'הסרת ', start: '▶ התחלת גבייה: ', project: '👥 פרויקט ', migrate: '🔁 פרויקט ' }[mode] || '';
-  document.getElementById('tplApplyTitle').textContent = title + (t.label || '') + (mode === 'apply' ? ' על חברים' : mode === 'remove' ? ' מכל החברים' : mode === 'project' ? ' — החלה על דיירים' : mode === 'migrate' ? ' — העברה מחוב פתיחה' : '');
+  document.getElementById('tplApplyTitle').textContent = title + (t.label || '') + (mode === 'apply' ? ' על ' + lbl('persons') : mode === 'remove' ? ' מכל ה' + lbl('persons') : mode === 'project' ? ' — החלה על ' + lbl('persons') : mode === 'migrate' ? ' — העברה מחוב פתיחה' : '');
   const opts = document.getElementById('tplApplyOpts');
   opts.innerHTML = mode !== 'apply' ? '' :
     '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;margin-bottom:4px;cursor:pointer;"><input type="checkbox" id="tplOptSusp"> ⏸ התחל מושהה — לא לחייב עד שאלחץ "▶ התחל גבייה לכולם"</label>' +
-    '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;cursor:pointer;"><input type="checkbox" id="tplOptInclSusp"> לכלול גם חברים מושהים</label>';
+    '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;cursor:pointer;"><input type="checkbox" id="tplOptInclSusp"> לכלול גם ' + esc(lbl('persons')) + ' מושהים</label>';
   if (mode === 'apply') {
     document.getElementById('tplOptSusp').addEventListener('change', function(){ tplAct.opts.startSuspended = this.checked; tplActRefresh(); });
     document.getElementById('tplOptInclSusp').addEventListener('change', function(){ tplAct.opts.includeSuspended = this.checked; tplActRefresh(); });
@@ -12893,16 +12947,16 @@ function renderTplPlan(mode, p) {
   if (mode === 'apply') {
     const mkLbl = p.mk ? p.mk.slice(5) + '/' + p.mk.slice(0, 4) : '';
     let h = '<div class="tpl-plan-summary" style="' + box + '">' +
-      '➕ יתווסף ל-<strong>' + p.add.length + '</strong> חברים · סה״כ לחיוב: <strong>₪' + p.totalPerCharge + '</strong><br>' +
+      '➕ יתווסף ל-<strong>' + p.add.length + '</strong> ' + esc(lbl('persons')) + ' · סה״כ לחיוב: <strong>₪' + p.totalPerCharge + '</strong><br>' +
       '✔️ כבר משויכים (ידלגו): ' + p.already.length +
-      ' · ⏸ חברים מושהים' + (p.includeSuspended ? ' (נכללים)' : ' (ידלגו)') + ': ' + (p.includeSuspended ? 0 : p.skippedSuspended.length) +
+      ' · ⏸ ' + esc(lbl('persons')) + ' מושהים' + (p.includeSuspended ? ' (נכללים)' : ' (ידלגו)') + ': ' + (p.includeSuspended ? 0 : p.skippedSuspended.length) +
       (p.conflicts.length ? ' · ⚠️ חשבון בשם זהה שלא מקושר: ' + p.conflicts.length + ' (' + tplNames(p.conflicts, 10) + ')' : '') + '<br>' +
       (p.startSuspended
         ? '⏸ החשבון ייווצר <strong>מושהה</strong> — לא יחויב עד "▶ התחל גבייה לכולם".'
         : '📅 החיוב מתחיל מהחודש הפעיל (' + mkLbl + ') ונכנס לחוב בסגירת החודש. כדי להתחיל מאוחר יותר — סמנו "התחל מושהה".') +
       '</div>';
     if (p.add.length) {
-      h += '<div style="max-height:280px;overflow:auto;margin-top:10px;"><table id="tplApplyAmounts" style="width:100%;font-size:0.83rem;"><tr><th style="text-align:right;">חבר</th><th style="text-align:right;">סכום ₪ (ניתן לשנות)</th></tr>' +
+      h += '<div style="max-height:280px;overflow:auto;margin-top:10px;"><table id="tplApplyAmounts" style="width:100%;font-size:0.83rem;"><tr><th style="text-align:right;">' + esc(lbl('person')) + '</th><th style="text-align:right;">סכום ₪ (ניתן לשנות)</th></tr>' +
         p.add.map(function(a){ return '<tr><td>' + esc(a.name) + '</td><td><input type="number" min="0" step="0.01" data-tid="' + esc(a.tid) + '" value="' + a.amount + '" style="width:110px;"></td></tr>'; }).join('') +
         '</table></div>';
     }
@@ -12910,12 +12964,12 @@ function renderTplPlan(mode, p) {
   }
   if (mode === 'remove') {
     return '<div class="tpl-plan-summary" style="' + box + '">' +
-      '🗑️ יימחק אצל <strong>' + p.del.length + '</strong> חברים (ללא יתרה ותשלומים)' + (p.del.length ? ': ' + tplNames(p.del) : '') + '<br>' +
-      '⏸ יושהה אצל <strong>' + p.suspend.length + '</strong> חברים — יש יתרה או תשלומים, ולכן החשבון לא נמחק: החוב/הזכות נשמרים ונראים, ולא נוסף חיוב חדש' + (p.suspend.length ? ': ' + tplNames(p.suspend) : '') + '<br>' +
+      '🗑️ יימחק אצל <strong>' + p.del.length + '</strong> ' + esc(lbl('persons')) + ' (ללא יתרה ותשלומים)' + (p.del.length ? ': ' + tplNames(p.del) : '') + '<br>' +
+      '⏸ יושהה אצל <strong>' + p.suspend.length + '</strong> ' + esc(lbl('persons')) + ' — יש יתרה או תשלומים, ולכן החשבון לא נמחק: החוב/הזכות נשמרים ונראים, ולא נוסף חיוב חדש' + (p.suspend.length ? ': ' + tplNames(p.suspend) : '') + '<br>' +
       (p.keep.length ? 'כבר מושהים (ללא שינוי): ' + p.keep.length : '') + '</div>';
   }
-  return '<div class="tpl-plan-summary" style="' + box + '">▶ הגבייה תתחיל אצל <strong>' + p.start.length + '</strong> חברים, מהחודש הפעיל' + (p.start.length ? ': ' + tplNames(p.start) : '') +
-    '<br><span style="color:var(--text2);">רק חשבונות שנוצרו מושהים ב"החל על חברים". השהיה שסומנה ידנית לחבר מסוים לא משתנה.</span></div>';
+  return '<div class="tpl-plan-summary" style="' + box + '">▶ הגבייה תתחיל אצל <strong>' + p.start.length + '</strong> ' + esc(lbl('persons')) + ', מהחודש הפעיל' + (p.start.length ? ': ' + tplNames(p.start) : '') +
+    '<br><span style="color:var(--text2);">רק חשבונות שנוצרו מושהים ב"החל על ' + esc(lbl('persons')) + '". השהיה שסומנה ידנית ל' + esc(lbl('person')) + ' מסוים לא משתנה.</span></div>';
 }
 
 async function tplActCommit() {
@@ -12925,11 +12979,11 @@ async function tplActCommit() {
   const n = mode === 'apply' ? p.add.length + p.relink.length : mode === 'remove' ? p.del.length + p.suspend.length : (mode === 'project' || mode === 'migrate') ? p.add : p.start.length;
   if (!n) { toast('אין מה לבצע', 'error'); return; }
   // each plan shape has only its own lists → build only this mode's question
-  const q = mode === 'migrate' ? 'להעביר ₪' + p.sumPart + ' מחוב הפתיחה של ' + p.add + ' דיירים לחשבון "' + tplAct.label + '"? (אפשר לבטל עד שייסגר חודש או שיירשם תשלום לפרויקט)'
-          : mode === 'project' ? 'ליצור את "' + tplAct.label + '" ל-' + p.add + ' דיירים, סה״כ יעד ₪' + p.sumTotal + '?'
-          : mode === 'apply' ? 'להוסיף את "' + tplAct.label + '" ל-' + p.add.length + ' חברים?'
-          : mode === 'remove' ? 'למחוק אצל ' + p.del.length + ' ולהשהות אצל ' + p.suspend.length + ' חברים?'
-          : 'להתחיל גבייה אצל ' + p.start.length + ' חברים?';
+  const q = mode === 'migrate' ? 'להעביר ₪' + p.sumPart + ' מחוב הפתיחה של ' + p.add + ' ' + lbl('persons') + ' לחשבון "' + tplAct.label + '"? (אפשר לבטל עד שייסגר חודש או שיירשם תשלום לפרויקט)'
+          : mode === 'project' ? 'ליצור את "' + tplAct.label + '" ל-' + p.add + ' ' + lbl('persons') + ', סה״כ יעד ₪' + p.sumTotal + '?'
+          : mode === 'apply' ? 'להוסיף את "' + tplAct.label + '" ל-' + p.add.length + ' ' + lbl('persons') + '?'
+          : mode === 'remove' ? 'למחוק אצל ' + p.del.length + ' ולהשהות אצל ' + p.suspend.length + ' ' + lbl('persons') + '?'
+          : 'להתחיל גבייה אצל ' + p.start.length + ' ' + lbl('persons') + '?';
   if (!confirm(q)) return;
   const body = tplActBody(mode); body.dryRun = false;
   try {
@@ -12937,7 +12991,7 @@ async function tplActCommit() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
     if (!d.ok) { toast('שגיאה: ' + (d.error || ''), 'error'); return; }
-    toast(mode === 'migrate' ? '✅ הועבר לחשבון הפרויקט אצל ' + d.moved + ' דיירים' : mode === 'project' ? '✅ הפרויקט נוסף ל-' + d.added + ' דיירים' : mode === 'apply' ? '✅ נוסף ל-' + d.added + ' חברים' : mode === 'remove' ? '✅ נמחק: ' + d.deleted + ' · הושהה: ' + d.suspended : '✅ הגבייה התחילה אצל ' + d.started + ' חברים', 'success');
+    toast(mode === 'migrate' ? '✅ הועבר לחשבון הפרויקט אצל ' + d.moved + ' ' + lbl('persons') : mode === 'project' ? '✅ הפרויקט נוסף ל-' + d.added + ' ' + lbl('persons') : mode === 'apply' ? '✅ נוסף ל-' + d.added + ' ' + lbl('persons') : mode === 'remove' ? '✅ נמחק: ' + d.deleted + ' · הושהה: ' + d.suspended : '✅ הגבייה התחילה אצל ' + d.started + ' ' + lbl('persons'), 'success');
     closeTplAction();
     await loadData(); await loadAccountTemplates(); await loadAccountsStatus(); render();
   } catch(e) { toast('שגיאת רשת', 'error'); }
@@ -12967,15 +13021,15 @@ function amtSegHtml(segs, cancelFrom) {
 function amtRenderView(v) {
   if (!v || !v.ok) return { title: '📅 סכום מתוארך', current: '<div style="color:var(--danger);">' + esc((v && v.error) || 'שגיאה') + '</div>', timeline: '', form: '' };
   const isTpl = v.scope === 'tpl';
-  const title = '📅 סכום מתוארך — ' + esc(v.label) + (isTpl ? ' (כל החברים)' : ' · ' + esc(v.name));
+  const title = '📅 סכום מתוארך — ' + esc(v.label) + (isTpl ? ' (כל ה' + esc(lbl('persons')) + ')' : ' · ' + esc(v.name));
   const current = 'סכום החודש הפעיל (' + amtFmtMonth(v.mkNow) + '): <strong style="color:var(--accent);">₪' + v.amountNow + '</strong>' +
-    (isTpl ? ' · משויך ל-' + v.linked + ' חברים' + (v.personal ? ' · ' + v.personal + ' עם סכום אישי' : '') : '');
+    (isTpl ? ' · משויך ל-' + v.linked + ' ' + esc(lbl('persons')) + '' + (v.personal ? ' · ' + v.personal + ' עם סכום אישי' : '') : '');
   let form = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;">' +
     '<div><label style="font-size:0.75rem;">סכום חדש ₪</label><input type="number" id="amtNewRate" min="0" step="0.01" style="width:100%;"></div>' +
     '<div><label style="font-size:0.75rem;">החל מחודש</label><input type="month" id="amtFrom" min="' + v.mkNow + '" max="' + v.maxMonth + '" value="' + (v.defaultFrom || v.mkNow) + '" style="width:100%;"></div></div>' +
     '<div id="amtErr" style="color:var(--danger);font-size:0.8rem;min-height:1em;"></div>';
-  if (isTpl && v.personal > 0) form += '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;cursor:pointer;"><input type="checkbox" id="amtInclPersonal"> להחיל גם על ' + v.personal + ' חברים עם סכום אישי (יחזרו לסכום ההגדרה)</label>';
-  if (isTpl ? v.paidNow > 0 : v.paidThisMonth) form += '<div style="font-size:0.78rem;color:var(--text2);">💡 ' + (isTpl ? v.paidNow + ' חברים כבר שילמו' : 'כבר שולם') + ' את ' + amtFmtMonth(v.mkNow) + ' — שינוי יכול להתחיל מ-' + amtFmtMonth(v.nextMonth) + '.</div>';
+  if (isTpl && v.personal > 0) form += '<label style="display:flex;gap:6px;align-items:center;font-size:0.85rem;cursor:pointer;"><input type="checkbox" id="amtInclPersonal"> להחיל גם על ' + v.personal + ' ' + esc(lbl('persons')) + ' עם סכום אישי (יחזרו לסכום ההגדרה)</label>';
+  if (isTpl ? v.paidNow > 0 : v.paidThisMonth) form += '<div style="font-size:0.78rem;color:var(--text2);">💡 ' + (isTpl ? v.paidNow + ' ' + esc(lbl('persons')) + ' כבר שילמו' : 'כבר שולם') + ' את ' + amtFmtMonth(v.mkNow) + ' — שינוי יכול להתחיל מ-' + amtFmtMonth(v.nextMonth) + '.</div>';
   form += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-secondary btn-sm" data-amt-op="set">🔍 תצוגה מקדימה</button>' +
     (!isTpl && v.canRevert && v.source === 'personal' ? '<button class="btn btn-secondary btn-sm" data-amt-op="revert">↩ חזור לסכום ההגדרה מהחודש שנבחר</button>' : '') + '</div>' +
     '<div style="font-size:0.75rem;color:var(--text2);margin-top:6px;">חודשים קודמים נשארים בסכום שלהם. אפשר לבחור את החודש הפעיל או חודש עתידי.</div>';
@@ -12994,7 +13048,7 @@ function amtRenderPlan(scope, p) {
   if (p.op === 'cancel') h += '✖ השינוי המתוכנן מ-' + amtFmtMonth(p.fromMonth) + ' יבוטל.';
   else if (scope === 'tpl') {
     h += 'מ-' + amtFmtMonth(p.fromMonth) + ': <strong>₪' + p.oldAmount + ' → ₪' + p.amount + '</strong><br>' +
-      '👥 יעברו לסכום החדש: <strong>' + p.follow.length + '</strong> חברים' + (p.follow.length ? ' (' + tplNames(p.follow, 15) + ')' : '') + '<br>' +
+      '👥 יעברו לסכום החדש: <strong>' + p.follow.length + '</strong> ' + esc(lbl('persons')) + '' + (p.follow.length ? ' (' + tplNames(p.follow, 15) + ')' : '') + '<br>' +
       (p.personal.length ? '🔒 עם סכום אישי — לא ישתנו: ' + p.personal.length + ' (' + tplNames(p.personal, 15) + ')<br>' : '') +
       (p.replaced && p.replaced.length ? '⚠️ מחליף שינוי מתוכנן: ' + p.replaced.map(function(r){ return '₪' + r.rate + ' מ-' + amtFmtMonth(r.from); }).join(', ') + '<br>' : '');
   } else {
@@ -13086,7 +13140,7 @@ async function amtCommit() {
   if (!amtCtx || !amtCtx.plan || !amtCtx.body) { toast('הציגו תצוגה מקדימה תקינה קודם', 'error'); return; }
   const p = amtCtx.plan;
   const q = p.op === 'cancel' ? 'לבטל את השינוי המתוכנן מ-' + amtFmtMonth(p.fromMonth) + '?'
-          : amtCtx.scope === 'tpl' ? 'לשנות ל-₪' + p.amount + ' מ-' + amtFmtMonth(p.fromMonth) + ' עבור ' + p.follow.length + ' חברים?'
+          : amtCtx.scope === 'tpl' ? 'לשנות ל-₪' + p.amount + ' מ-' + amtFmtMonth(p.fromMonth) + ' עבור ' + p.follow.length + ' ' + lbl('persons') + '?'
           : 'לשנות ל-₪' + p.to + ' מ-' + amtFmtMonth(p.fromMonth) + '?';
   if (!confirm(q)) return;
   const body = Object.assign({}, amtCtx.body, { dryRun: false });
@@ -13128,7 +13182,7 @@ async function runValidateCollection() {
 function renderValidateCollection(d) {
   if (!d || !d.ok) return '<div style="color:var(--danger);">' + esc((d && d.error) || 'שגיאה') + '</div>';
   const s = d.summary || {};
-  let h = '<div class="vc-summary" style="font-size:0.83rem;margin-bottom:6px;">🩺 ' + s.members + ' חברים · ' + s.templates + ' חשבונות מוגדרים · ' + s.accounts + ' חשבונות חברים — ' +
+  let h = '<div class="vc-summary" style="font-size:0.83rem;margin-bottom:6px;">🩺 ' + s.members + ' ' + esc(lbl('persons')) + ' · ' + s.templates + ' חשבונות מוגדרים · ' + s.accounts + ' חשבונות ' + esc(lbl('persons')) + ' — ' +
     (d.issues.length ? '<strong>' + (s.errors || 0) + ' שגיאות, ' + (s.warnings || 0) + ' אזהרות</strong>' : '<span style="color:var(--accent);">✅ לא נמצאו בעיות</span>') + '</div>';
   const ic = { error: '⛔', warn: '⚠️', info: 'ℹ️' };
   d.issues.forEach(function(i){
@@ -13342,7 +13396,7 @@ function renderTenantAccountsModal() {
     </details>`;
 
   if (!taModalAccounts.length) {
-    el.innerHTML = slotsHtml + '<div style="font-size:0.83rem;color:var(--text3);">עדיין אין חשבונות נוספים לדייר זה.</div>';
+    el.innerHTML = slotsHtml + '<div style="font-size:0.83rem;color:var(--text3);">עדיין אין חשבונות נוספים ל' + esc(lbl('person')) + ' זה.</div>';
     return;
   }
   el.innerHTML = slotsHtml + taModalAccounts.map((acc, i) => {
@@ -13440,7 +13494,7 @@ function addTenantAccountRow() {
     const availableTemplates = accountTemplates.filter(t => !tplIsProject(t) && !existingTpl.includes(t.id) && !existingLabels.includes(t.label.trim().toLowerCase()));   // v2.14.86 — a project is applied with its schedule (👥 החל על דיירים)
 
     if (!availableTemplates.length) {
-      toast('כל החשבונות הזמינים כבר שויכו לדייר זה', 'error');
+      toast('כל החשבונות הזמינים כבר שויכו ל' + lbl('person') + ' זה', 'error');
       return;
     }
 
@@ -13467,7 +13521,7 @@ function addTenantAccountRow() {
       const tpl = availableTemplates[idx];
       if (!tpl) { bar.remove(); return; }
       const already = taModalAccounts.some(a => a.label.trim().toLowerCase() === tpl.label.trim().toLowerCase());
-      if (already) { toast('חשבון זה כבר קיים לדייר', 'error'); bar.remove(); return; }
+      if (already) { toast('חשבון זה כבר קיים ל' + lbl('person'), 'error'); bar.remove(); return; }
       taModalAccounts.push({ id: 'acc_' + Date.now(), templateId: tpl.id, label: tpl.label, type: tpl.type, frequency: tpl.frequency, billingMonths: tpl.billingMonths, amount: tpl.amount, openingDebt: 0, matchKeywords: '', payer: tpl.defaultPayer === 'tenant' ? 'tenant' : 'owner', active: true });
       taOpenLastAccount();
       bar.remove();
@@ -13787,8 +13841,8 @@ async function showExcessDebtList() {
 function buildExcessDebtHtml(rows, threshold, month) {
   var h = '<div style="font-size:0.76rem;color:var(--text3);margin-bottom:4px;">חודש פעיל: ' + (month||'') + '</div>';
   h += '<div style="font-size:0.75rem;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:14px;line-height:1.6;">'
-     + 'דיירים שסך חובם שווה או גדול מ-<strong>' + (threshold||0).toLocaleString() + '₪</strong>. '
-     + 'הסכום כולל דמי ועד לחודש השוטף, חוב מחודשים קודמים וחשבונות נוספים. '
+     + esc(lbl('persons')) + ' שסך חובם שווה או גדול מ-<strong>' + (threshold||0).toLocaleString() + '₪</strong>. '
+     + feeText('הסכום כולל דמי ועד לחודש השוטף, חוב מחודשים קודמים וחשבונות נוספים. ', true)
      + 'ניתן לשנות את הסף בהגדרות ← הגדרות תשלום ותזמון.</div>';
 
   if (!rows.length) {
@@ -13802,7 +13856,7 @@ function buildExcessDebtHtml(rows, threshold, month) {
     h += '<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">';
     h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">'
        + '<div style="font-size:0.95rem;font-weight:700;">' + esc(r.name)
-       + (r.apartment ? ' <span style="font-size:0.72rem;color:var(--text3);font-weight:400;">דירה ' + esc(r.apartment) + '</span>' : '')
+       + (r.apartment ? ' <span style="font-size:0.72rem;color:var(--text3);font-weight:400;">' + esc(lbl('unit')) + ' ' + esc(r.apartment) + '</span>' : '')
        + '</div>'
        + '<div style="font-weight:800;font-size:1.05rem;color:var(--danger);white-space:nowrap;">' + _exNis(r.owed) + '</div>'
        + '</div>';
@@ -13852,7 +13906,7 @@ function buildExcessDebtHtml(rows, threshold, month) {
   }
 
   h += '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;padding:12px 4px;border-top:2px solid var(--border);">'
-     + '<div style="font-weight:700;font-size:1rem;">סה״כ (' + rows.length + ' דיירים)</div>'
+     + '<div style="font-weight:700;font-size:1rem;">סה״כ (' + rows.length + ' ' + esc(lbl('persons')) + ')</div>'
      + '<div style="font-weight:800;font-size:1.25rem;color:var(--accent);">' + _exNis(sum) + '</div></div>';
   return h;
 }
@@ -13910,7 +13964,7 @@ async function sendExcessAlert(channel) {
     var d = await r.json();
     if (!d.ok) throw new Error(d.error || 'שגיאה');
     st.style.color = '#22c55e';
-    st.textContent = '✅ נשלח ונרשם בכרטיס הדייר (' + _exFmtDate(d.sentAt) + ')';
+    st.textContent = '✅ נשלח ונרשם בכרטיס ה' + lbl('person') + ' (' + _exFmtDate(d.sentAt) + ')';
     toast('✅ ההתראה נשלחה', 'success');
     await refreshExcessDebtCard();
     setTimeout(function(){ closeModal('excessAlertModal'); showExcessDebtList(); }, 1200);
@@ -13932,7 +13986,7 @@ function getBuildingInfo() {
   var b = (typeof window !== 'undefined' && window.__vpBuilding) ? window.__vpBuilding : {};
   var c = (typeof data !== 'undefined' && data && data.config) ? data.config : {};
   return {
-    buildingName: b.buildingName || c.buildingName || 'ועד הבית',
+    buildingName: b.buildingName || c.buildingName || lbl('body'),
     address:      b.address || c.address || '',
     vaadPhone:    c.vaadPhone || b.phone || '',
     email:        b.email || c.email || '',
@@ -13962,6 +14016,9 @@ function nextLetterDocNo() {
 // dueDate}. Amounts and the total come straight from the row — no money math
 // happens here.
 function buildExcessLetterHtml(row, opts) {
+  // v2.14.123 — the legal sentences keep their wording for ועד הבית; any other body gets a
+  // form without a gendered verb (ועד יהיה / הנהלה תהיה).
+  const isVaad = lbl('body') === 'ועד הבית';
   opts = opts || {};
   var b = opts.building || getBuildingInfo();
   var nis = function(n){ return (Math.round((parseFloat(n)||0)*100)/100).toLocaleString('he-IL') + ' ₪'; };
@@ -14015,11 +14072,11 @@ function buildExcessLetterHtml(row, opts) {
   var meta = [];
   if (b.address)   meta.push(esc(b.address));
   var contact = [];
-  if (b.vaadPhone) contact.push('טלפון ועד: ' + esc(b.vaadPhone));
+  if (b.vaadPhone) contact.push((isVaad ? 'טלפון ועד: ' : 'טלפון: ') + esc(b.vaadPhone));
   if (b.email)     contact.push('דוא"ל: ' + esc(b.email));
 
   var recipientMeta = [];
-  if (row.apartment) recipientMeta.push('דירה: ' + esc(row.apartment));
+  if (row.apartment) recipientMeta.push(esc(lbl('unit')) + ': ' + esc(row.apartment));
   if (row.phone)     recipientMeta.push('טלפון: ' + esc(row.phone));
   if (row.email)     recipientMeta.push('דוא"ל: ' + esc(row.email));
 
@@ -14056,7 +14113,7 @@ function buildExcessLetterHtml(row, opts) {
     + '@media print{body{margin:0;}.noprint{display:none;}}'
     + '.noprint{margin-top:22px;padding:9px 20px;font-size:14px;cursor:pointer;}'
     + '</style></head><body>'
-    + '<div class="hdr"><div><div class="bn">' + esc(b.buildingName || 'ועד הבית') + '</div>'
+    + '<div class="hdr"><div><div class="bn">' + esc(b.buildingName || lbl('body')) + '</div>'
     +   (meta.length ? '<div class="sub">' + meta.join(' · ') + '</div>' : '')
     +   (contact.length ? '<div class="sub">' + contact.join(' | ') + '</div>' : '')
     + '</div><div class="brand">VaadPro</div></div>'
@@ -14066,7 +14123,7 @@ function buildExcessLetterHtml(row, opts) {
     +   (recipientMeta.length ? '<div class="rm">' + recipientMeta.join(' | ') + '</div>' : '')
     + '</div>'
     + '<p>שלום רב,</p>'
-    + '<p>הננו פונים אליך בעניין יתרת חוב פתוחה לועד הבית של הבניין בכתובת הנ"ל. לאחר בדיקה במערכת הניהול שלנו, עולה כי נכון לתאריך המכתב, קיים חוב שטרם שולם, כמפורט בטבלה להלן.</p>'
+    + '<p>הננו פונים אליך בעניין יתרת חוב פתוחה ' + (isVaad ? 'לועד הבית של הבניין בכתובת הנ"ל' : 'ל' + esc(lbl('body'))) + '. לאחר בדיקה במערכת הניהול שלנו, עולה כי נכון לתאריך המכתב, קיים חוב שטרם שולם, כמפורט בטבלה להלן.</p>'
     + '<p>אנו מבקשים ממך לסדר את התשלום בהקדם האפשרי ולא יאוחר מ־14 יום מתאריך מכתב זה.</p>'
     + '<table><thead><tr><th>פירוט</th><th>סכום לתשלום</th><th>סטטוס</th><th>הערות</th></tr></thead><tbody>'
     +   rowsHtml
@@ -14074,12 +14131,12 @@ function buildExcessLetterHtml(row, opts) {
     +     '<td colspan="2">⚠ יש לשלם עד: ' + esc(dueDate) + '</td></tr>'
     + '</tbody></table>'
     + '<div class="warn"><div class="wt">⚠ הודעת אזהרה</div>'
-    +   'אם לא יתקבל התשלום במועד הנקוב, ועד הבית יהיה רשאי לנקוט בהליכים משפטיים לגביית החוב, לרבות פנייה לבית משפט לתביעות קטנות או לעורך דין. כל עלויות הגבייה ישולמו על ידי החייב.'
+    +   'אם לא יתקבל התשלום במועד הנקוב, ' + (isVaad ? 'ועד הבית יהיה רשאי' : 'נהיה רשאים') + ' לנקוט בהליכים משפטיים לגביית החוב, לרבות פנייה לבית משפט לתביעות קטנות או לעורך דין. כל עלויות הגבייה ישולמו על ידי החייב.'
     + '</div>'
-    + '<div class="sign"><div class="rb">בכבוד רב,</div>' + esc(b.buildingName || 'ועד הבית')
+    + '<div class="sign"><div class="rb">בכבוד רב,</div>' + esc(b.buildingName || lbl('body'))
     +   (b.address ? '<br>' + esc(b.address) : '') + '</div>'
     + '<div class="sigs">'
-    +   '<div class="sigcol"><div class="sigline"></div><div class="siglabel">חתימת מנהל הועד</div>'
+    +   '<div class="sigcol"><div class="sigline"></div><div class="siglabel">' + (isVaad ? 'חתימת מנהל הועד' : 'חתימה מטעם ' + esc(lbl('body'))) + '</div>'
     +     '<div class="signame">' + (b.managerName ? esc(b.managerName) : 'שם: ______________________') + '</div></div>'
     +   '<div class="sigcol"><div class="sigline"></div><div class="siglabel">חתימה וחותמת עו"ד</div>'
     +     '<div class="signame">שם: ______________________</div></div>'
@@ -14119,7 +14176,7 @@ function openExcessLetter(name, msg) {
       + '<div class="date">' + today + '</div>'
       + '<h1>הודעה על חוב פתוח</h1>'
       + '<div class="body">' + esc(msg || '').replace(/\*/g,'') + '</div>'
-      + '<div class="sig">בכבוד רב,<br>ועד הבית</div>'
+      + '<div class="sig">בכבוד רב,<br>' + esc(lbl('body')) + '</div>'
       + '<button class="noprint" onclick="window.print()">🖨️ הדפס</button>'
       + '</body></html>';
   }
@@ -14201,13 +14258,13 @@ function showTenantStatusList(bucket) {
   let h = '<div style="font-size:0.76rem;color:var(--text3);margin-bottom:4px;">חודש פעיל: ' + getEffectiveMonth() + '</div>';
   h += '<div style="font-size:0.75rem;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:14px;line-height:1.6;">'
      + (isPending
-        ? 'דיירים שחייבים כסף נכון לעכשיו — כולל מי ששילם חלקית ומי ששילם את החודש אך נותר לו חוב מחודשים קודמים. הסכום כולל דמי ועד, חוב קודם וחשבונות נוספים.'
-        : 'דיירים שאינם חייבים דבר — שילמו את החודש במלואו, ללא חוב קודם וללא חשבון נוסף פתוח.')
+        ? esc(lbl('persons')) + feeText(' שחייבים כסף נכון לעכשיו — כולל מי ששילם חלקית ומי ששילם את החודש אך נותר לו חוב מחודשים קודמים. הסכום כולל דמי ועד, חוב קודם וחשבונות נוספים.', true)
+        : esc(lbl('persons')) + ' שאינם חייבים דבר — שילמו את החודש במלואו, ללא חוב קודם וללא חשבון נוסף פתוח.')
      + '</div>';
 
   if (!rows.length) {
     h += '<div style="font-size:0.85rem;color:var(--text3);padding:14px 4px;text-align:center;">'
-       + (isPending ? '🎉 אין חייבים — כולם שילמו.' : 'אין דיירים ללא חוב.') + '</div>';
+       + (isPending ? '🎉 אין חייבים — כולם שילמו.' : 'אין ' + esc(lbl('persons')) + ' ללא חוב.') + '</div>';
   } else {
     let sum = 0;
     for (const r of rows) {
@@ -14218,7 +14275,7 @@ function showTenantStatusList(bucket) {
           parts.push('<span style="color:var(--warn);">שילם חלקית ' + nis(r.paidAmount) + ' מתוך ' + nis(r.expected) + '</span>'
                    + ' · נותר ' + nis(r.currentMonthDebt));
         } else {
-          parts.push('דמי ועד ' + getEffectiveMonth() + ': ' + nis(r.currentMonthDebt));
+          parts.push(feeText('דמי ועד ', true) + getEffectiveMonth() + ': ' + nis(r.currentMonthDebt));
         }
       } else if (r.exempt) {
         parts.push('<span style="color:var(--text2);">⏸ מושהה מגבייה</span>');
@@ -14251,13 +14308,13 @@ function showTenantStatusList(bucket) {
     }
     if (isPending) {
       h += '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;padding:12px 4px;border-top:2px solid var(--border);">'
-         + '<div style="font-weight:700;font-size:1rem;">סה״כ (' + rows.length + ' דיירים)</div>'
+         + '<div style="font-weight:700;font-size:1rem;">סה״כ (' + rows.length + ' ' + esc(lbl('persons')) + ')</div>'
          + '<div style="font-weight:800;font-size:1.25rem;color:var(--accent);">' + nis(sum) + '</div>'
          + '</div>'
          + '<div style="font-size:0.72rem;color:var(--text3);margin-top:6px;">סכום זה זהה ל&quot;סה״כ לגביה&quot; בכרטיס הראשי.</div>';
     } else {
       h += '<div style="margin-top:16px;padding:12px 4px;border-top:2px solid var(--border);font-weight:700;font-size:0.95rem;">'
-         + 'סה״כ ' + rows.length + ' דיירים ללא חוב</div>';
+         + 'סה״כ ' + rows.length + ' ' + esc(lbl('persons')) + ' ללא חוב</div>';
     }
   }
 
@@ -14288,11 +14345,11 @@ function showCollectionBreakdown() {
   h += '<div style="font-weight:700;font-size:0.82rem;color:var(--text2);margin:12px 0 2px;">💰 ' + esc(t('mainAccount')) + ' (חשבון ראשי)</div>';
   h += row('חיוב החודש שטרם שולם',
            b.mainCurrent,
-           'דמי הוועד של ' + getEffectiveMonth() + ' — ' + b.mainCurrentCount + ' דיירים שעדיין לא שילמו את החודש',
+           feeText('דמי הוועד של ', true) + getEffectiveMonth() + ' — ' + b.mainCurrentCount + ' ' + esc(lbl('persons')) + ' שעדיין לא שילמו את החודש',
            'var(--warn)');
   h += row('חוב מחודשים קודמים',
            b.mainDebt,
-           'חודשים שנסגרו ללא תשלום + יתרת פתיחה שהוזנה ידנית — ' + b.mainDebtCount + ' דיירים',
+           'חודשים שנסגרו ללא תשלום + יתרת פתיחה שהוזנה ידנית — ' + b.mainDebtCount + ' ' + esc(lbl('persons')),
            'var(--danger)');
 
   h += '<div style="font-weight:700;font-size:0.82rem;color:var(--text2);margin:16px 0 2px;">💳 חשבונות נוספים</div>';
@@ -14303,14 +14360,14 @@ function showCollectionBreakdown() {
       const parts = [];
       if (e.current > 0) parts.push('חיוב החודש: ' + nis(e.current));
       if (e.debt > 0)    parts.push('חוב קודם: ' + nis(e.debt));
-      h += row(e.label + ' <span style="font-size:0.7rem;color:var(--text3);">(' + e.count + ' דיירים)</span>',
+      h += row(e.label + ' <span style="font-size:0.7rem;color:var(--text3);">(' + e.count + ' ' + esc(lbl('persons')) + ')</span>',
                e.total, parts.join(' · '), 'var(--warn)');
     }
     h += row('<strong>סה״כ חשבונות נוספים</strong>', b.extrasTotal, '', 'var(--text)');
   }
 
   if (b.mainCredit > 0) {
-    h += '<div style="font-size:0.74rem;color:#22c55e;margin-top:12px;">ℹ️ קיים קרדיט של ' + nis(b.mainCredit) + ' לזכות דיירים — יקוזז בחיוב הבא ואינו נכלל בסכום לגבייה.</div>';
+    h += '<div style="font-size:0.74rem;color:#22c55e;margin-top:12px;">ℹ️ קיים קרדיט של ' + nis(b.mainCredit) + ' לזכות ' + esc(lbl('persons')) + ' — יקוזז בחיוב הבא ואינו נכלל בסכום לגבייה.</div>';
   }
 
   h += '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;padding:12px 4px;border-top:2px solid var(--border);">'
@@ -14744,7 +14801,7 @@ function mntRenderRecipients(selectedIds) {
   const el = document.getElementById('mntRecipientsList');
   if (!el) return;
   const tenants = data.tenants || [];
-  if (!tenants.length) { el.innerHTML = '<div style="color:var(--text2);font-size:0.82rem;">אין דיירים רשומים</div>'; return; }
+  if (!tenants.length) { el.innerHTML = '<div style="color:var(--text2);font-size:0.82rem;">אין ' + esc(lbl('persons')) + ' רשומים</div>'; return; }
   el.innerHTML = tenants.map(t =>
     '<label style="display:flex;align-items:center;gap:8px;padding:4px;cursor:pointer;border-radius:4px;">'+
     '<input type="checkbox" class="mntRecipCheck" value="' + esc(t.id) + '" ' + (selectedIds.map(String).includes(String(t.id)) ? 'checked' : '') + '> ' +
@@ -15091,7 +15148,7 @@ function mtgSendChannelChange() {
   if (on) box.innerHTML = waGroupPickHtml('mtg');
   document.getElementById('mtgSendNote').textContent = on
     ? 'הסיכום יישלח כהודעה אחת לקבוצה, בלי הקישור האישי לאישור קריאה. כדי שכל אחד יקבל קישור לאישור — שלחו גם בפרטי.'
-    : 'הסיכום ישלח לכל הדיירים הפעילים עם הפרוטוקול וההחלטות שנרשמו.';
+    : 'הסיכום ישלח לכל ה' + lbl('persons') + ' הפעילים עם הפרוטוקול וההחלטות שנרשמו.';
 }
 
 async function mtgSendGroup(id, btn) {
@@ -15151,24 +15208,24 @@ async function mtgOpenConfirmations(id) {
       `<div style="margin-bottom:16px;">
         <!-- כותרת סיכום -->
         <div style="font-size:0.85rem;color:var(--text2);margin-bottom:12px;">
-          <strong>${total}</strong> דיירים סה"כ · <span style="color:var(--accent);font-weight:700;">${confirmedCount}</span> הגיבו
+          <strong>${total}</strong> ${esc(lbl('persons'))} סה"כ · <span style="color:var(--accent);font-weight:700;">${confirmedCount}</span> הגיבו
         </div>
         <!-- כרטיסי אחוזים -->
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px;">
           <div style="background:rgba(37,211,102,.1);border:1px solid rgba(37,211,102,.25);border-radius:10px;padding:10px 12px;text-align:center;">
             <div style="font-size:1.35rem;font-weight:800;color:var(--accent);">${agreePct}%</div>
             <div style="font-size:0.75rem;color:var(--text2);margin-top:2px;">✅ מסכימים</div>
-            <div style="font-size:0.8rem;font-weight:600;color:var(--accent);margin-top:1px;">${agreeList.length} דיירים</div>
+            <div style="font-size:0.8rem;font-weight:600;color:var(--accent);margin-top:1px;">${agreeList.length} ${esc(lbl('persons'))}</div>
           </div>
           <div style="background:rgba(248,81,73,.1);border:1px solid rgba(248,81,73,.25);border-radius:10px;padding:10px 12px;text-align:center;">
             <div style="font-size:1.35rem;font-weight:800;color:#f85149;">${disagreePct}%</div>
             <div style="font-size:0.75rem;color:var(--text2);margin-top:2px;">❌ לא מסכימים</div>
-            <div style="font-size:0.8rem;font-weight:600;color:#f85149;margin-top:1px;">${disagreeList.length} דיירים</div>
+            <div style="font-size:0.8rem;font-weight:600;color:#f85149;margin-top:1px;">${disagreeList.length} ${esc(lbl('persons'))}</div>
           </div>
           <div style="background:rgba(240,165,0,.1);border:1px solid rgba(240,165,0,.25);border-radius:10px;padding:10px 12px;text-align:center;">
             <div style="font-size:1.35rem;font-weight:800;color:#f0a500;">${pendingPct}%</div>
             <div style="font-size:0.75rem;color:var(--text2);margin-top:2px;">⏳ לא הגיבו</div>
-            <div style="font-size:0.8rem;font-weight:600;color:#f0a500;margin-top:1px;">${pendingList.length} דיירים</div>
+            <div style="font-size:0.8rem;font-weight:600;color:#f0a500;margin-top:1px;">${pendingList.length} ${esc(lbl('persons'))}</div>
           </div>
         </div>
         <!-- פס התקדמות -->

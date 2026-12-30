@@ -41,8 +41,16 @@ function extractFunctions(src, names, { optional = [] } = {}) {
   return out;
 }
 
+// v2.14.123 — page functions write דייר / דיירים through lbl() / orgTerms(). A test that is not
+// about the terms gets the default ones (ועד בית); an extracted real function wins over these.
+const ORG_DEFAULTS = {
+  lbl: k => ({ person: 'דייר', persons: 'דיירים', unit: 'דירה', body: 'ועד הבית', mainAccount: 'ועד בית' })[k],
+  orgTerms: s => String(s),
+  feeText: s => String(s),   // v2.14.124
+  esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+};
 function runInSandbox(code, extraGlobals = {}) {
-  const ctx = Object.assign({ module: { exports: {} }, console, Date, JSON, Math, parseFloat, parseInt, isNaN, String, Object, Array }, extraGlobals);
+  const ctx = Object.assign({ module: { exports: {} }, console, Date, JSON, Math, parseFloat, parseInt, isNaN, String, Object, Array }, ORG_DEFAULTS, extraGlobals);
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   return ctx.module.exports;
@@ -71,7 +79,7 @@ const SERVER_FNS = [
   'hebMonthToMonthKey',
   // v2.14.0 — חייבים חריגים (excessive debt)
   'getExcessDebtThreshold', 'buildDebtDetail', 'buildExcessDebtRows',
-  'buildDebtDetailBlock', 'buildExcessDebtMessage',
+  'buildDebtDetailBlock', 'buildExcessDebtMessage', 'excessDefaultTemplate', 'feeText',
   // v2.14.60 — collection report (read-only)
   'crMonthAdd', 'crMonthsBetween', 'crTenantCreatedMonth', 'crBuildingStartMonth',
   'crCell', 'crMainMonth', 'crExtraMonth', 'crAccountKey', 'buildCollectionReport',
@@ -509,7 +517,8 @@ function loadApplyAmbiguous(building, reqBody) {
   const code = months + '\n'
     + extractFunctions(src, ['getMonthKey', 'bankRowFingerprint', 'bankFpPrefixes', 'bankFpAlreadySeen', 'bankRowMonthKey', 'monthInInterval', 'pickRateFromIntervals', 'resolveTariffRate', 'crSuspendedIn', 'paymentRateForMonth', 'applyPaymentToDebt', 'recordPayment', 'parseSentLogAmount', 'accumulatePaidAmount',
          // v2.14.78 (1ה) — the extra-account branch + the shared row key
-         'ambiguousRowKey', 'accFpList', 'accLinkedToTemplate', 'mergeExtraPaymentHistory', 'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'accTemplateFor', 'tplNameKey', 'crAccountKey'])
+         'ambiguousRowKey', 'accFpList', 'accLinkedToTemplate', 'mergeExtraPaymentHistory', 'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'accTemplateFor', 'tplNameKey', 'crAccountKey', 'getLabels'])
+    + src.match(/const LABELS = \{[\s\S]*?\n\};\n/)[0] + src.match(/const LABEL_LANG = [^;]*;/)[0]
     + 'function handler(req, res) {' + handlerBody + '}\nmodule.exports = { handler };';
   const mod = runInSandbox(code, stubs);
   mod.handler(stubs.req, stubs.res);
@@ -696,6 +705,7 @@ function runManualImport(opts) {
     console: { log() {}, warn() {}, error() {} }, alert: () => {}, setTimeout: () => 0,
     confirm: q => { confirms.push(q); return typeof opts.confirm === 'function' ? opts.confirm(q) : !!opts.confirm; },
     fetch: (u, o) => { env._posted = o && o.body ? JSON.parse(o.body) : null; return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }); },
+    lbl: ORG_DEFAULTS.lbl, feeText: ORG_DEFAULTS.feeText,   // v2.14.123
     accountTemplates: []   // v2.14.88 (P2) — page global read by the preview's split step
   };
   Object.assign(env, opts.env || {});
@@ -741,5 +751,5 @@ module.exports = {
   EXTRA_AMOUNT_FNS,
   readSource, extractFunctions, runInSandbox, extractFunctionParsed, runManualImport, runDataSync,
   loadServer, loadBankAnalyzer, loadCloseMonth, loadMonthCloseLog, loadCloseRoute, monthCloseLogSrc, MONTH_CLOSE_FNS, loadCloseExtra, loadSentlogKeyDelete, loadResetPayments, loadResetBuildingFull, loadImportUndo, loadUndoRoute, loadApplyClosedMonth, loadApplyAmbiguous, loadDeliverySuspect, enrichTenants, portalCurrent, loadPortalRoute, loadSendOneRoute,
-  extractHtmlRegion, makeRunner
+  extractHtmlRegion, makeRunner, ORG_DEFAULTS
 };

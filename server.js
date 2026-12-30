@@ -2719,7 +2719,7 @@ app.post('/api/data', authMiddleware, (req, res) => {
       const maxT = getPlanMaxTenants(user);
       const planName = user.plan.charAt(0).toUpperCase() + user.plan.slice(1);
       if (req.body.tenants.length > maxT) {
-        return res.json({ ok: false, limitError: true, error: `הגעת למגבלת ${maxT} דיירים בתוכנית ${planName} — צור קשר לשדרוג`, max: maxT });
+        return res.json({ ok: false, limitError: true, error: `הגעת למגבלת ${maxT} ${getLabels(loadTenantData(req.user.tenantId).config || {}).persons} בתוכנית ${planName} — צור קשר לשדרוג`, max: maxT });
       }
     }
     // ── v2.14.69: suspension periods (tenant + each extra account) ──────
@@ -4077,7 +4077,7 @@ function planTemplateTariff(d, tplId, body) {
   const tpl = templates.find(t => t && t.id === tplId);
   if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות — שמרו את ההגדרות ונסו שוב' };
   if ((tpl.type || 'fixed') !== 'fixed') return { ok: false, error: 'סכום מתוארך זמין לחשבון קבוע בלבד' };
-  if (isProjectTpl(tpl)) return { ok: false, error: 'בחשבון פרויקט הסכומים אישיים — שינוי לוח לדייר דרך 📊 מצב פרויקט' };   // v2.14.86 (P1)
+  if (isProjectTpl(tpl)) return { ok: false, error: 'בחשבון פרויקט הסכומים אישיים — שינוי לוח ל' + getLabels((d && d.config) || {}).person + ' דרך 📊 מצב פרויקט' };   // v2.14.86 (P1)
   const op = body.op === 'cancel' ? 'cancel' : 'set';
   const v = extraValidateFromMonth(d, body.fromMonth);
   if (!v.ok) return v;
@@ -4121,7 +4121,7 @@ function planTemplateTariff(d, tplId, body) {
   }
   if (paidBlocked.length) {
     return { ok: false, code: 'paidThisMonth', paidBlocked, suggest: crMonthAdd(mkNow, 1),
-      error: paidBlocked.length + ' חברים כבר שילמו את ' + extraFmtMonth(mkNow) + ' לפי הסכום הקודם, ולכן אי אפשר לשנות את החודש הפעיל. בחרו ' + extraFmtMonth(crMonthAdd(mkNow, 1)) + ' או חודש מאוחר יותר.' };
+      error: paidBlocked.length + ' ' + getLabels((d && d.config) || {}).persons + ' כבר שילמו את ' + extraFmtMonth(mkNow) + ' לפי הסכום הקודם, ולכן אי אפשר לשנות את החודש הפעיל. בחרו ' + extraFmtMonth(crMonthAdd(mkNow, 1)) + ' או חודש מאוחר יותר.' };
   }
   const oldAmount = r2(tplAmountForMonth(tpl, fromMonth));
   const noop = (op === 'set' && oldAmount === amount && !replaced.length && !revertPersonal.length)
@@ -4169,7 +4169,7 @@ function planMemberTariff(d, tid, accId, body) {
   body = body || {};
   const r2 = n => Math.round(n * 100) / 100;
   const t = (d.tenants || []).find(x => String(x.id) === String(tid));
-  if (!t) return { ok: false, error: 'חבר לא נמצא' };
+  if (!t) return { ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' };
   const acc = (t.extraAccounts || []).find(a => a && String(a.id) === String(accId));
   if (!acc) return { ok: false, error: 'החשבון לא נמצא — שמרו את החשבונות ונסו שוב' };
   if ((acc.type || 'fixed') !== 'fixed') return { ok: false, error: 'סכום מתוארך זמין לחשבון קבוע בלבד' };
@@ -4459,7 +4459,7 @@ function planTemplateSchedule(d, tplId, body) {
   }
   if (paidBlocked.length) {
     return { ok: false, code: 'paidThisMonth', paidBlocked, suggest: crMonthAdd(mkNow, 1),
-      error: paidBlocked.length + ' חברים כבר שילמו את ' + extraFmtMonth(mkNow) + ', והשינוי משנה אם החודש הזה מחויב — אי אפשר לשנות את החודש הפעיל. בחרו ' + extraFmtMonth(crMonthAdd(mkNow, 1)) + ' או חודש מאוחר יותר.' };
+      error: paidBlocked.length + ' ' + getLabels((d && d.config) || {}).persons + ' כבר שילמו את ' + extraFmtMonth(mkNow) + ', והשינוי משנה אם החודש הזה מחויב — אי אפשר לשנות את החודש הפעיל. בחרו ' + extraFmtMonth(crMonthAdd(mkNow, 1)) + ' או חודש מאוחר יותר.' };
   }
   const oldSpec = tplScheduleAt(tpl, fromMonth);
   const noop = (op === 'set' && JSON.stringify(oldSpec) === JSON.stringify(spec) && !replaced.length && !revertPersonal.length)
@@ -5227,13 +5227,28 @@ const EXCESS_DEBT_DEFAULT_TEMPLATE =
   'פירוט החוב:\n{פירוט_חוב}\n\n' +
   'נודה להסדרת התשלום בהקדם. אם ההודעה אינה תואמת את רישומיך, נשמח שתיצור קשר.\n\n' +
   'בברכה,\nועד הבית';
+// v2.14.124 — "ועד" as the main account's name in a fixed text; same rules as feeText in app.html.
+function feeText(cfg, s) {
+  const M = getLabels(cfg || {}).mainAccount;
+  if (M === 'ועד בית') return String(s);
+  return String(s).replace(/מקופת הוועד/g, 'מהקופה הכללית').replace(/לקופת הוועד/g, 'לקופה הכללית')
+    .replace(/דמי[ -]ועד רגילים|דמי הוועד הרגילים|דמי[ -]ה?וו?עד(?![א-ת])/g, () => M)
+    .replace(/(^|[^א-ת„"])([לבמ]?)ה?וו?עד(?![א-ת”“"]| בית| הבית)/g, (w, before, pre) => before + pre + M);
+}
+// v2.14.123 — the default follows the organisation (config labels): any body but ועד הבית gets
+// a neutral first line and its own signature. A saved template is never changed.
+function excessDefaultTemplate(cfg) {
+  const body = getLabels(cfg || {}).body;
+  if (body === 'ועד הבית') return EXCESS_DEBT_DEFAULT_TEMPLATE;
+  return EXCESS_DEBT_DEFAULT_TEMPLATE.replace('ברישומי הוועד', 'ברישומינו').replace(/ועד הבית$/, () => body);
+}
 
 /**
  * Compose the alert message for one excessive-debt row.
  * Reuses the shared placeholder helpers — never a copy of send logic.
  */
 function buildExcessDebtMessage(d, tenant, row, tmpl, tenantDataId) {
-  const template = tmpl || (d.config || {}).excessDebtTemplate || EXCESS_DEBT_DEFAULT_TEMPLATE;
+  const template = tmpl || (d.config || {}).excessDebtTemplate || excessDefaultTemplate(d.config);
   const month = getEffectiveMonth(d.config || {});
   // ⚠️ v2.14.1 — pass openingDebt through. Rebuilding a PARTIAL object here
   // ({months, accounts} only) silently dropped the carried-forward debt from the
@@ -5283,7 +5298,7 @@ app.post('/api/excess-debt/preview', authMiddleware, (req, res) => {
     const { tenantId, template } = req.body || {};
     const d = loadTenantData(req.user.tenantId);
     const row = buildExcessDebtRows(d).rows.find(r => String(r.id) === String(tenantId));
-    if (!row) return res.json({ ok: false, error: 'הדייר אינו ברשימת החריגים' });
+    if (!row) return res.json({ ok: false, error: 'ה' + getLabels((d && d.config) || {}).person + ' אינו ברשימת החריגים' });
     const tenant = d.tenants.find(t => String(t.id) === String(tenantId));
     res.json({ ok: true, message: buildExcessDebtMessage(d, tenant, row, template, req.user.tenantId), row });
   } catch (e) {
@@ -5304,16 +5319,16 @@ app.post('/api/excess-debt/send', authMiddleware, async (req, res) => {
   try {
     const d = loadTenantData(req.user.tenantId);
     const row = buildExcessDebtRows(d).rows.find(r => String(r.id) === String(tenantId));
-    if (!row) return res.json({ ok: false, error: 'הדייר אינו ברשימת החריגים' });
+    if (!row) return res.json({ ok: false, error: 'ה' + getLabels((d && d.config) || {}).person + ' אינו ברשימת החריגים' });
     const tenant = d.tenants.find(t => String(t.id) === String(tenantId));
     const msg = buildExcessDebtMessage(d, tenant, row, template, req.user.tenantId);
 
     if (channel === 'wa') {
-      if (!tenant.phone) return res.json({ ok: false, error: 'לדייר אין מספר טלפון' });
+      if (!tenant.phone) return res.json({ ok: false, error: 'ל' + getLabels((d && d.config) || {}).person + ' אין מספר טלפון' });
       await sendWaMsg(req.user.tenantId, tenant.phone, msg);
     } else if (channel === 'email') {
-      if (!tenant.email) return res.json({ ok: false, error: 'לדייר אין כתובת מייל' });
-      await sendBuildingMail(req.user.tenantId, tenant.email, 'הודעה על חוב פתוח — ועד הבית', escHtmlSrv(msg).replace(/\n/g, '<br>'));
+      if (!tenant.email) return res.json({ ok: false, error: 'ל' + getLabels((d && d.config) || {}).person + ' אין כתובת מייל' });
+      await sendBuildingMail(req.user.tenantId, tenant.email, 'הודעה על חוב פתוח — ' + getLabels((d && d.config) || {}).body, escHtmlSrv(msg).replace(/\n/g, '<br>'));
     } else if (channel !== 'letter') {
       return res.json({ ok: false, error: 'ערוץ לא מוכר' });
     }
@@ -5620,7 +5635,7 @@ function accNotifyText(d, tenant, acc) {
 app.post('/api/send/:id', authMiddleware, async (req, res) => {
   const d      = loadTenantData(req.user.tenantId);
   const tenant = d.tenants.find(t => String(t.id) === req.params.id);
-  if (!tenant) return res.json({ ok: false, error: 'דייר לא נמצא' });
+  if (!tenant) return res.json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
   const month  = getEffectiveMonth(d.config);
   const globalAmount = (d.config||{}).amount || 300;
   const mk     = getMonthKey(d.config);
@@ -5738,7 +5753,7 @@ app.post('/api/send-group', authMiddleware, async (req, res) => {
   if (!groupId || !message || !String(message).trim()) return res.json({ ok: false, error: 'חסר מידע' });
   const group = (loadTenantData(req.user.tenantId).waGroups || []).find(g => g.id === groupId);
   if (!group) return res.json({ ok: false, error: 'הקבוצה לא מוגדרת לבניין — בחרו אותה בהגדרות › חיבור ווטסאפ' });
-  if (/tenant-portal\.html\?token=/.test(message)) return res.json({ ok: false, error: 'ההודעה כוללת קישור אישי לפורטל של דייר — אי אפשר לשלוח אותו לקבוצה' });
+  if (/tenant-portal\.html\?token=/.test(message)) return res.json({ ok: false, error: 'ההודעה כוללת קישור אישי לפורטל — אי אפשר לשלוח אותו לקבוצה' });
   try { await sendWaGroupMsg(req.user.tenantId, group, String(message)); res.json({ ok: true }); }
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
@@ -7488,7 +7503,7 @@ app.post('/api/apply-closed-month-payment', authMiddleware, (req, res) => {
     const d = loadTenantData(req.user.tenantId);
     const tid = String(tenantId);
     const tenant = (d.tenants || []).find(t => String(t.id) === tid);
-    if (!tenant) return res.status(404).json({ ok: false, error: 'דייר לא נמצא' });
+    if (!tenant) return res.status(404).json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
 
     const isExtra = scope === 'extra';
     // Confirm the month really is closed for the relevant space — otherwise this
@@ -7647,9 +7662,9 @@ app.post('/api/apply-ambiguous-match', authMiddleware, (req, res) => {
       const patchA = {};
       if (decision !== 'ignore' && !writtenA) {
         tenantA = (d.tenants || []).find(t => String(t.id) === String(tenantId));
-        if (!tenantA) return res.status(404).json({ ok: false, error: 'דייר לא נמצא' });
+        if (!tenantA) return res.status(404).json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
         const accA = tplR ? accLinkedToTemplate(tenantA, tplR, d.accountTemplates || []) : null;
-        if (!accA || accA.active === false) return res.status(400).json({ ok: false, error: 'לחבר הזה אין חשבון ' + (row.accountLabel || '') + ' פעיל — שייכו אותו קודם, או בחרו חבר אחר.' });
+        if (!accA || accA.active === false) return res.status(400).json({ ok: false, error: 'ל' + getLabels((d && d.config) || {}).person + ' הזה אין חשבון ' + (row.accountLabel || '') + ' פעיל — שייכו אותו קודם, או בחרו ' + getLabels((d && d.config) || {}).person + ' אחר.' });
         const mk = bankRowMonthKey(row.date) || getMonthKey(d.config);
         if ((d.closedMonthsExtra || []).includes(mk)) {
           const q = Array.isArray(d.pendingClosedMonthPayments) ? d.pendingClosedMonthPayments : [];
@@ -7694,7 +7709,7 @@ app.post('/api/apply-ambiguous-match', authMiddleware, (req, res) => {
     if (decision !== 'ignore' && !alreadyWritten) {
       const tid = String(tenantId);
       tenant = (d.tenants || []).find(t => String(t.id) === tid);
-      if (!tenant) return res.status(404).json({ ok: false, error: 'דייר לא נמצא' });
+      if (!tenant) return res.status(404).json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
 
       // Resolve the payment's month from its date (fallback: current month), Hebrew key.
       const mk = bankRowMonthKey(row.date) || getMonthKey(d.config);
@@ -8241,12 +8256,13 @@ async function runMeetingReminderCron() {
         const unconfirmed = tenants.filter(t => !confirmed[String(t.id)]);
         if (!unconfirmed.length) continue;
 
-        const msg = `📋 תזכורת — אסיפת דיירים ${mtg.date}\n\nטרם אישרת קריאת פרוטוקול האסיפה.\nניתן לאשר דרך פורטל הדיירים.\n\nתודה, ועד הבית`;
+        const orgL = getLabels(d.config || {});
+        const msg = `📋 תזכורת — אסיפת ${orgL.persons} ${mtg.date}\n\nטרם אישרת קריאת פרוטוקול האסיפה.\nניתן לאשר דרך פורטל ה${orgL.persons}.\n\nתודה, ${orgL.body}`;
 
         for (const tenant of unconfirmed) {
           try {
             if (tenant.phone) await sendWaMsg(user.tenantId, tenant.phone, msg);
-            else if (tenant.email) await sendBuildingMail(user.tenantId, tenant.email, `תזכורת אישור אסיפת דיירים — ${mtg.date}`, escHtmlSrv(msg).replace(/\n/g,'<br>'));
+            else if (tenant.email) await sendBuildingMail(user.tenantId, tenant.email, `תזכורת אישור אסיפת ${orgL.persons} — ${mtg.date}`, escHtmlSrv(msg).replace(/\n/g,'<br>'));
             remindersSent++;
           } catch(e) {}
         }
@@ -9332,7 +9348,7 @@ app.post('/api/portal/meetings/:id/confirm', async (req, res) => {
       const users = loadUsers();
       const user = users.find(u => (u.tenantId || u.id) === entry.tenantDataId);
       const tenantName = entry.tenantName || entry.tenantId;
-      const msg = `⚠️ VaadPro — אי-הסכמה לאסיפה\n\nדייר/ת ${tenantName} לא הסכים/ה להחלטות אסיפת ${mtg.date}${note ? '\n\nהערה: ' + note : ''}`;
+      const msg = `⚠️ VaadPro — אי-הסכמה לאסיפה\n\n${(getLabels((d && d.config) || {}).person === 'דייר') ? 'דייר/ת' : getLabels((d && d.config) || {}).person} ${tenantName} לא הסכים/ה להחלטות אסיפת ${mtg.date}${note ? '\n\nהערה: ' + note : ''}`;
       if (user && d.config && d.config.vaadPhone) {
         await sendWaMsg(entry.tenantDataId, d.config.vaadPhone, msg);
       } else if (user && user.email) {
@@ -9391,14 +9407,14 @@ app.post('/api/portal/ticket', (req, res) => {
   const description = cleanText(req.body.description, 2000), floor = cleanLine(req.body.floor, 20), entrance = cleanLine(req.body.entrance, 20);
   const location = req.body.location === 'דירה' ? 'דירה' : 'כללי', priority = req.body.priority === 'דחוף' ? 'דחוף' : 'רגיל';
   if (!token || !category || !description) return res.json({ ok: false, error: 'חסרים פרטים' });
-  if (rlTake('ticket:' + String(token).slice(0, 40), 15, 24 * HOUR)) return res.json({ ok: false, error: 'נפתחו היום הרבה תקלות מהקישור הזה — פנו לוועד או נסו מחר' });   // v2.14.120
+  if (rlTake('ticket:' + String(token).slice(0, 40), 15, 24 * HOUR)) return res.json({ ok: false, error: 'נפתחו היום הרבה תקלות מהקישור הזה — פנו טלפונית או נסו מחר' });   // v2.14.120
   if (!TICKET_CATEGORIES.includes(category)) return res.json({ ok: false, error: 'קטגוריה לא תקינה' });
   const tokens = loadPortalTokens();
   const entry  = tokens[token];
   if (!entry || Date.now() > entry.expires) return res.status(401).json({ ok: false, error: 'לינק לא תקין' });
   const d      = loadTenantData(entry.tenantDataId);
   const tenant = d.tenants.find(t => String(t.id) === entry.tenantId);
-  if (!tenant) return res.status(404).json({ ok: false, error: 'דייר לא נמצא' });
+  if (!tenant) return res.status(404).json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
   const tickets = loadTickets(entry.tenantDataId);
   const ticket = {
     id:          nextTicketId(tickets),
@@ -9528,7 +9544,7 @@ app.get('/api/portal/:token', (req, res) => {
   }
     const d = loadTenantData(entry.tenantDataId);
   const tenant = d.tenants.find(t => String(t.id) === entry.tenantId);
-  if (!tenant) return res.status(404).json({ ok: false, error: 'דייר לא נמצא' });
+  if (!tenant) return res.status(404).json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
 
   const config = d.config || {};
   // Building display name lives on the USER account (users.json), not in config
@@ -9680,7 +9696,7 @@ app.get('/api/portal/:token', (req, res) => {
         suspended: a.suspended === true
       }))
     },
-    building: { name: portalBuildingName, org: t(getLabels(d.config), 'org'), mainAccount: t(getLabels(d.config), 'mainAccount') },
+    building: { name: portalBuildingName, org: t(getLabels(d.config), 'org'), body: t(getLabels(d.config), 'body'), person: t(getLabels(d.config), 'person'), persons: t(getLabels(d.config), 'persons'), mainAccount: t(getLabels(d.config), 'mainAccount') },
     current: _current,
     // v2.14.79 (1ו, ז6-A) — per-account cards + the grand total, from the server.
     accountsView: _accountsView,
@@ -9831,7 +9847,7 @@ app.post('/api/tickets', authMiddleware, (req, res) => {
     vendor:      vendor || '',
     cost:        null,
     tenantId:    reportingTenantId || null,
-    tenantName:  tenant ? tenant.name : (openedByVaad ? 'ועד הבית' : ''),
+    tenantName:  tenant ? tenant.name : (openedByVaad ? getLabels((d && d.config) || {}).body : ''),
     tenantPhone: tenant ? tenant.phone : '',
     openedByVaad: !!openedByVaad,
     createdAt:   new Date().toISOString(),
@@ -9998,18 +10014,20 @@ app.delete('/api/meetings/:id', authMiddleware, (req, res) => {
  * for ONE member). Without = the group version: no personal link in it.
  * @param {object} mtg
  * @param {string|null} portalLink
+ * @param {object} [L] getLabels(config) — who meets (persons) and who signs (body)
  */
-function meetingSummaryText(mtg, portalLink) {
+function meetingSummaryText(mtg, portalLink, L) {
+  L = L || { persons: 'דיירים', body: 'ועד הבית' };
   const decisionsText = (mtg.decisions || []).map((dec, i) =>
     `${i+1}. ${dec.text}${dec.dueDate ? ' (יעד: '+dec.dueDate+')' : ''}${dec.assignee ? ' — '+dec.assignee : ''}`
   ).join('\n');
-  return `📋 סיכום אסיפת דיירים\n` +
+  return `📋 סיכום אסיפת ${L.persons}\n` +
     `תאריך: ${mtg.date}\n` +
     `סוג: ${mtg.type}\n\n` +
     (mtg.protocol ? `📝 פרוטוקול:\n${mtg.protocol}\n\n` : '') +
     (decisionsText ? `✅ החלטות:\n${decisionsText}\n\n` : '') +
-    (portalLink ? `🔗 לאישור קריאה:\n${portalLink}\n\n` : `🔗 לאישור קריאה: דרך הקישור האישי שלכם לפורטל הדיירים\n\n`) +
-    `בברכה, ועד הבית`;
+    (portalLink ? `🔗 לאישור קריאה:\n${portalLink}\n\n` : `🔗 לאישור קריאה: דרך הקישור האישי שלכם לפורטל ה${L.persons}\n\n`) +
+    `בברכה, ${L.body}`;
 }
 
 // v2.14.118 — the summary to ONE saved group. Does NOT set summarySentAt: that starts the
@@ -10020,7 +10038,7 @@ app.post('/api/meetings/:id/send-group', authMiddleware, async (req, res) => {
   if (!mtg) return res.status(404).json({ ok: false, error: 'אסיפה לא נמצאה' });
   const group = (loadTenantData(tid).waGroups || []).find(g => g.id === (req.body && req.body.groupId));
   if (!group) return res.json({ ok: false, error: 'הקבוצה לא מוגדרת לבניין — בחרו אותה בהגדרות › חיבור ווטסאפ' });
-  try { await sendWaGroupMsg(tid, group, meetingSummaryText(mtg, null)); }
+  try { await sendWaGroupMsg(tid, group, meetingSummaryText(mtg, null, getLabels(loadTenantData(tid).config || {}))); }
   catch (e) { return res.json({ ok: false, error: e.message }); }
   res.json({ ok: true });
 });
@@ -10068,7 +10086,7 @@ app.post('/api/meetings/:id/send-summary', authMiddleware, async (req, res) => {
 
       const portalLink = `${appUrl}/tenant-portal.html?token=${tok}`;
 
-      const summary = meetingSummaryText(mtg, portalLink);
+      const summary = meetingSummaryText(mtg, portalLink, getLabels(d.config || {}));
 
       if ((channel === 'whatsapp' || channel === 'both') && tenant.phone) {
         await sendWaMsg(req.user.tenantId, tenant.phone, summary);
@@ -10077,7 +10095,7 @@ app.post('/api/meetings/:id/send-summary', authMiddleware, async (req, res) => {
       if ((channel === 'email' || channel === 'both') && tenant.email) {
         await sendBuildingMail(
           req.user.tenantId, tenant.email,
-          `סיכום אסיפת דיירים — ${mtg.date}`,
+          `סיכום אסיפת ${getLabels(d.config || {}).persons} — ${mtg.date}`,
           escHtmlSrv(summary).replace(/\n/g, '<br>').replace(portalLink, `<a href="${portalLink}">${portalLink}</a>`)
         );
         results.email++;
@@ -11326,7 +11344,7 @@ function planAccountBankImport(d, input) {
   const tpl = templates.find(t => t && t.id === input.templateId);
   if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות › חשבונות נוספים' };
   if (tpl.type === 'formula') return { ok: false, error: 'חשבון מחושב — קליטת קובץ בנק תתווסף בשלב 2' };
-  if (isProjectTpl(tpl)) return { ok: false, error: 'חשבון פרויקט נגבה לאותו חשבון בנק של הוועד — הקצאת העברה משולבת תתווסף ב-P2. בינתיים: סימון ידני בחשבון הפרויקט.' };   // v2.14.86 (P1)
+  if (isProjectTpl(tpl)) return { ok: false, error: feeText((d && d.config) || {}, 'חשבון פרויקט נגבה לאותו חשבון בנק של הוועד — הקצאת העברה משולבת תתווסף ב-P2. בינתיים: סימון ידני בחשבון הפרויקט.') };   // v2.14.86 (P1)
   const rows = Array.isArray(input.rows) ? input.rows : [];
   if (rows.length < 2) return { ok: false, error: 'הקובץ ריק' };
   const mapping = input.mapping || tpl.bankMapping || d.bankMapping || {};
@@ -11790,8 +11808,8 @@ function planApplyTemplate(d, tplId, opts) {
   const templates = d.accountTemplates || [];
   const tpl = templates.find(t => t && t.id === tplId);
   if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות — שמרו את ההגדרות ונסו שוב' };
-  if ((tpl.type || 'fixed') !== 'fixed') return { ok: false, error: 'החלה על כל החברים זמינה כרגע לחשבון קבוע בלבד' };
-  if (isProjectTpl(tpl)) return { ok: false, error: 'חשבון פרויקט — השתמשו ב"👥 החל על דיירים" של הפרויקט (סך, תשלומים וחודש לכל דייר)' };   // v2.14.86 (P1)
+  if ((tpl.type || 'fixed') !== 'fixed') return { ok: false, error: 'החלה על כל ה' + getLabels((d && d.config) || {}).persons + ' זמינה כרגע לחשבון קבוע בלבד' };
+  if (isProjectTpl(tpl)) return { ok: false, error: 'חשבון פרויקט — השתמשו ב"👥 החל על ' + getLabels((d && d.config) || {}).persons + '" של הפרויקט (סך, תשלומים וחודש לכל ' + getLabels((d && d.config) || {}).person + ')' };   // v2.14.86 (P1)
   const k = tplNameKey(tpl.label);
   const amounts = (opts.amounts && typeof opts.amounts === 'object') ? opts.amounts : {};
   const add = [], already = [], skippedSuspended = [], relink = [], conflicts = [];
@@ -12419,7 +12437,7 @@ function projectLedgerView(d, tplId, collected, target, mkNow) {
   const toPay = r2(lines.reduce((t, l) => t + Math.max(0, l.left), 0));
   if (budget > 0 && target > 0 && budget > target + 0.005) warnings.push('התקציב (₪' + budget + ') גבוה מיעד הגבייה (₪' + r2(target) + ') — חסרים ₪' + r2(budget - target));
   if (dueNow > 0) warnings.push('אבני דרך שהגיע מועדן ולא שולמו: ₪' + dueNow + (dueNow > cash ? ' — יותר מהיתרה בקופת הפרויקט (₪' + cash + ')' : ''));
-  if (cash < 0) warnings.push('שולם לספקים יותר ממה שנגבה מהדיירים — הפער (₪' + r2(-cash) + ') יצא מקופת הוועד');
+  if (cash < 0) warnings.push('שולם לספקים יותר ממה שנגבה מה' + getLabels((d && d.config) || {}).persons + ' — הפער (₪' + r2(-cash) + feeText((d && d.config) || {}, ') יצא מקופת הוועד'));
   upcoming.sort((a, b) => a.month < b.month ? -1 : a.month > b.month ? 1 : 0);
   const next = upcoming.length ? upcoming[0] : null;
   const expenses = exps.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || '').localeCompare(a.at || '')).map(e => {
@@ -12671,7 +12689,7 @@ function planProjectChange(d, tid, accId, body) {
   body = body || {};
   const r2 = n => Math.round(n * 100) / 100;
   const t = (d.tenants || []).find(x => String(x.id) === String(tid));
-  if (!t) return { ok: false, error: 'חבר לא נמצא' };
+  if (!t) return { ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' };
   const acc = (t.extraAccounts || []).find(a => a && String(a.id) === String(accId));
   if (!acc) return { ok: false, error: 'החשבון לא נמצא' };
   if (!accIsProject(d, acc)) return { ok: false, error: 'זה לא חשבון פרויקט' };
@@ -12771,7 +12789,7 @@ function planProjectMigrate(d, tplId, body) {
   if (!tpl) return { ok: false, error: 'החשבון לא נמצא בהגדרות — שמרו את ההגדרות ונסו שוב' };
   if (!isProjectTpl(tpl)) return { ok: false, error: 'זה לא חשבון פרויקט' };
   const P = projectSanitize(tpl.project);
-  if (!P.defaultTotal) return { ok: false, error: 'קבעו \"סך לדייר\" בהגדרת הפרויקט ושמרו — הוא הבסיס להצעה' };
+  if (!P.defaultTotal) return { ok: false, error: 'קבעו \"סך ל' + getLabels((d && d.config) || {}).person + '\" בהגדרת הפרויקט ושמרו — הוא הבסיס להצעה' };
   const mkNow = getMonthKey(d.config || {}), emNow = getEffectiveMonth(d.config || {});
   const defStart = P.startMonth && P.startMonth > mkNow ? P.startMonth : mkNow;
   const inRows = (body.rows && typeof body.rows === 'object') ? body.rows : {};
@@ -12999,12 +13017,12 @@ function validateProjectAllocations(pre, postedSentLog, allocs) {
   for (const a of allocs) {
     const tid = String(a && a.tenantId);
     const t = (pre.tenants || []).find(x => String(x.id) === tid);
-    if (!t) return { ok: false, error: 'פיצול פרויקט: דייר לא נמצא' };
-    if (seen.has(tid)) return { ok: false, error: 'פיצול פרויקט: דייר מופיע פעמיים — ' + (t.name || tid) };
+    if (!t) return { ok: false, error: 'פיצול פרויקט: ' + getLabels((pre && pre.config) || {}).person + ' לא נמצא' };
+    if (seen.has(tid)) return { ok: false, error: 'פיצול פרויקט: ' + getLabels((pre && pre.config) || {}).person + ' מופיע פעמיים — ' + (t.name || tid) };
     seen.add(tid);
     if (a.month && a.month !== mkNow) return { ok: false, error: 'פיצול פרויקט: רק בחודש הפעיל — ' + (t.name || tid) };
     const total = r2(parseFloat(a.total)), vaad = r2(parseFloat(a.vaad)), project = r2(parseFloat(a.project));
-    if (!(total > 0) || !(project > 0) || !(vaad >= 0) || r2(vaad + project) !== total) return { ok: false, error: 'פיצול פרויקט: ועד + פרויקט ≠ הסכום — ' + (t.name || tid) };
+    if (!(total > 0) || !(project > 0) || !(vaad >= 0) || r2(vaad + project) !== total) return { ok: false, error: feeText((pre && pre.config) || {}, 'פיצול פרויקט: ועד + פרויקט ≠ הסכום — ') + (t.name || tid) };
     const acc = (t.extraAccounts || []).find(x => x && x.id === a.accId);
     if (!acc || !accIsProject(pre, acc) || acc.active === false || acc.suspended === true) return { ok: false, error: 'פיצול פרויקט: חשבון הפרויקט לא פעיל — ' + (t.name || tid) };
     const view = projectMemberView(pre, t, acc, mkNow, emNow);
@@ -13012,11 +13030,11 @@ function validateProjectAllocations(pre, postedSentLog, allocs) {
     const key = tid + '_' + emNow;
     const before = (pre.sentLog || {})[key], after = postedSentLog[key];
     const kind = a.kind === 'manual' ? 'manual' : 'bank';
-    if (kind === 'manual' && sentLogIsPayment(before)) return { ok: false, error: 'פיצול פרויקט: הוועד של החודש כבר סומן כשולם — ' + (t.name || tid) };
+    if (kind === 'manual' && sentLogIsPayment(before)) return { ok: false, error: feeText((pre && pre.config) || {}, 'פיצול פרויקט: הוועד של החודש כבר סומן כשולם — ') + (t.name || tid) };
     if (vaad > 0) {
       const want = kind === 'manual' ? vaad : r2((parseSentLogAmount(before) || 0) + vaad);
-      if (!sentLogIsPayment(after) || r2(parseSentLogAmount(after) || 0) !== want) return { ok: false, error: 'פיצול פרויקט: סכום הוועד לא תואם — ' + (t.name || tid) };
-    } else if (String(after || '') !== String(before || '')) return { ok: false, error: 'פיצול פרויקט: הוועד היה אמור להישאר ללא שינוי — ' + (t.name || tid) };
+      if (!sentLogIsPayment(after) || r2(parseSentLogAmount(after) || 0) !== want) return { ok: false, error: feeText((pre && pre.config) || {}, 'פיצול פרויקט: סכום הוועד לא תואם — ') + (t.name || tid) };
+    } else if (String(after || '') !== String(before || '')) return { ok: false, error: feeText((pre && pre.config) || {}, 'פיצול פרויקט: הוועד היה אמור להישאר ללא שינוי — ') + (t.name || tid) };
   }
   return { ok: true };
 }
@@ -13072,7 +13090,7 @@ function validateCollection(d) {
   templates.filter(t => t.requiredForAll === true).forEach(tpl => {
     push('missingRequired', 'error', 'חשבון חובה חסר: ' + crAccountKey(tpl.label),
       tenants.filter(t => !accLinkedToTemplate(t, tpl, templates)).map(t => t.name || String(t.id)),
-      'השתמשו ב"👥 החל על חברים" בהגדרות › חשבונות נוספים.');
+      'השתמשו ב"👥 החל על ' + getLabels((d && d.config) || {}).persons + '" בהגדרות › חשבונות נוספים.');
   });
   const unlinked = [], nameOnly = [], zeroAcc = [], hidden = [], payerNoPhone = [], projNoSchedule = [];
   tenants.forEach(t => {
@@ -13097,11 +13115,11 @@ function validateCollection(d) {
   push('zeroAccount', 'warn', 'חשבון פעיל עם סכום ₪0 — לא יחויב לעולם', zeroAcc);
   push('projectNoSchedule', 'warn', 'חשבון פרויקט בלי לוח תשלומים — לא יחויב', projNoSchedule,
     'פתחו 📊 מצב פרויקט ← ✏️ שנה לוח, וקבעו סך ומספר תשלומים.');
-  push('unlinked', 'warn', 'חשבון חבר שלא מקושר לאף חשבון בהגדרות', unlinked,
-    'לא ייכלל ב"החל על חברים" / "הסר מכולם". השוו את השם לשם שבהגדרות.');
+  push('unlinked', 'warn', 'חשבון ' + getLabels((d && d.config) || {}).person + ' שלא מקושר לאף חשבון בהגדרות', unlinked,
+    'לא ייכלל ב"החל על ' + getLabels((d && d.config) || {}).persons + '" / "הסר מכולם". השוו את השם לשם שבהגדרות.');
   push('payerNoPhone', 'info', 'משלם = שוכר, אבל אין טלפון שוכר (נשלח לטלפון הראשי)', payerNoPhone);
   push('nameOnlyLink', 'info', 'מקושר לפי שם בלבד — יקושר קבוע בשמירה הבאה', nameOnly);
-  push('memberNoPhone', 'warn', 'חבר בלי טלפון', tenants.filter(t => !String(t.phone || '').trim()).map(t => t.name || String(t.id)));
+  push('memberNoPhone', 'warn', getLabels((d && d.config) || {}).person + ' בלי טלפון', tenants.filter(t => !String(t.phone || '').trim()).map(t => t.name || String(t.id)));
   const accounts = tenants.reduce((s, t) => s + ((t.extraAccounts || []).length), 0);
   return { ok: true, summary: { members: tenants.length, templates: templates.length, accounts,
     errors: issues.filter(i => i.severity === 'error').length, warnings: issues.filter(i => i.severity === 'warn').length }, issues };
@@ -13320,7 +13338,7 @@ function planTenantFileAccounts(d, input) {
     let t, isNew = false;
     if (r.tenantId !== undefined && r.tenantId !== null && r.tenantId !== '') {
       t = byId.get(String(r.tenantId));
-      if (!t) { errors.push({ row, msg: (r.name || '') + ' — החבר לא נמצא במערכת; החשבונות שלו לא עודכנו' }); continue; }
+      if (!t) { errors.push({ row, msg: (r.name || '') + ' — ה' + getLabels((d && d.config) || {}).person + ' לא נמצא במערכת; החשבונות שלו לא עודכנו' }); continue; }
     } else {
       isNew = true;
       t = { id: '__new_' + row, name: r.name || '', suspended: r.suspended === true, extraAccounts: [] };
@@ -13341,7 +13359,7 @@ function planTenantFileAccounts(d, input) {
       slotItems.push({ row, tid: isNew ? null : String(t.id), isNew, name, which, ref: pc.value, changes: [wl + ': ' + curTxt + ' → ' + tfSlotText(d, slotCands(), which, pc.value)] });
       if (pc.value !== 'none') {
         const tgt = pc.value === 'self' ? { phone: r.phone !== undefined ? r.phone : t.phone } : slotCands().find(c => String(c.id) === pc.value);
-        if (tgt && !String(tgt.phone || '').trim()) warnings.push({ row, msg: name + ' · ' + wl + ' — לדייר המקושר אין טלפון; תזכורות של חשבון שהוא משלם יגיעו לטלפון הראשי.' });
+        if (tgt && !String(tgt.phone || '').trim()) warnings.push({ row, msg: name + ' · ' + wl + ' — ל' + getLabels((d && d.config) || {}).person + ' המקושר אין טלפון; תזכורות של חשבון שהוא משלם יגיעו לטלפון הראשי.' });
       }
     }
     for (const tplId of tplIds) {
@@ -13362,7 +13380,7 @@ function planTenantFileAccounts(d, input) {
       if (status === null && amount === null && opening === null && payer === null) continue;   // nothing asked → untouched
       // v2.14.84 (1ב2, ת5-A) — "שוכר" set by the file while the member has no renter phone → warning
       const noRenterPhone = !payerSlotResolve(d, t, 'tenant').phone;   // v2.14.105 — a linked renter row counts
-      const warnRenter = () => warnings.push({ row, msg: name + ' · ' + label + ' — משלם = שוכר, אבל אין לחבר טלפון שוכר. המשלם נשמר; הזינו טלפון שוכר ב-💳 חשבונות החבר.' });
+      const warnRenter = () => warnings.push({ row, msg: name + ' · ' + label + ' — משלם = שוכר, אבל אין ל' + getLabels((d && d.config) || {}).person + ' טלפון שוכר. המשלם נשמר; הזינו טלפון שוכר ב-💳 חשבונות ה' + getLabels((d && d.config) || {}).person + '.' });
       const base = { row, tid: isNew ? null : String(t.id), isNew, name, tplId, label };
       const acc = accLinkedToTemplate(t, tpl, templates);
       if (status === 'none') {
@@ -13377,11 +13395,11 @@ function planTenantFileAccounts(d, input) {
       }
       if (!acc) {
         if ((t.extraAccounts || []).some(a => a && tplNameKey(a.label) === tplNameKey(tpl.label))) {
-          errors.push({ row, msg: name + ' · ' + label + ' — לחבר יש חשבון באותו שם שאינו מקושר להגדרה; לא נוצר חשבון כפול' });
+          errors.push({ row, msg: name + ' · ' + label + ' — ל' + getLabels((d && d.config) || {}).person + ' יש חשבון באותו שם שאינו מקושר להגדרה; לא נוצר חשבון כפול' });
           continue;
         }
         if (status === null) {
-          warnings.push({ row, msg: name + ' · ' + label + ' — הוזנו סכום, יתרה או משלם, אבל החבר לא משויך לחשבון. כדי לשייך כתבו "פעיל" או "מושהה" בעמודה "' + label + '".' });
+          warnings.push({ row, msg: name + ' · ' + label + ' — הוזנו סכום, יתרה או משלם, אבל ה' + getLabels((d && d.config) || {}).person + ' לא משויך לחשבון. כדי לשייך כתבו "פעיל" או "מושהה" בעמודה "' + label + '".' });
           continue;
         }
         const amt = amount !== null ? amount : r2(tplAmountForMonth(tpl, mk));
@@ -13563,7 +13581,7 @@ app.post('/api/account-templates', authMiddleware, (req, res) => {
     if (!old) continue;
     // v2.14.86 (P1) — a definition linked to members never switches between project and not
     if (isProjectTpl(old) !== isProjectTpl(t) && countLinkedToTemplate(d, old, d.accountTemplates || []) > 0) {
-      return res.json({ ok: false, error: 'לא ניתן לשנות את סוג החשבון "' + crAccountKey(old.label) + '" (פרויקט / לא פרויקט) כשהוא משויך לחברים', typeLocked: t.id });
+      return res.json({ ok: false, error: 'לא ניתן לשנות את סוג החשבון "' + crAccountKey(old.label) + '" (פרויקט / לא פרויקט) כשהוא משויך ל' + getLabels((d && d.config) || {}).persons, typeLocked: t.id });
     }
     if (Array.isArray(old.amountTariffs) && old.amountTariffs.length) t.amountTariffs = old.amountTariffs;
     const was = Math.round(tplAmountForMonth(old, mkS) * 100) / 100;
@@ -13588,7 +13606,7 @@ app.post('/api/account-templates', authMiddleware, (req, res) => {
   for (const p of prevT) {
     if (!p || templates.some(t => t.id === p.id)) continue;
     const n = countLinkedToTemplate(d, p, prevT);
-    if (n > 0) return res.json({ ok: false, error: 'לא ניתן למחוק את "' + crAccountKey(p.label) + '" — משויך ל-' + n + ' חברים. השתמשו קודם ב"הסר מכולם".', linked: n, templateId: p.id });
+    if (n > 0) return res.json({ ok: false, error: 'לא ניתן למחוק את "' + crAccountKey(p.label) + '" — משויך ל-' + n + ' ' + getLabels((d && d.config) || {}).persons + '. השתמשו קודם ב"הסר מכולם".', linked: n, templateId: p.id });
   }
   const stamped = stampTemplateIds(d, prevT);
   const payload = { accountTemplates: templates };
@@ -13732,7 +13750,7 @@ app.get('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {
   const d = loadTenantData(req.user.tenantId);
   const tid = req.params.tenantId;
   const tenant = (d.tenants || []).find(t => String(t.id) === String(tid));
-  if (!tenant) return res.json({ ok: false, error: 'דייר לא נמצא' });
+  if (!tenant) return res.json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
   const accounts = tenant.extraAccounts || [];
   // v2.14.64 (0c) — CONSUMES extraAccountSplit. totalDebt keeps its meaning (debt from
   // BEFORE this month, after credit) = owedPrior; the split fields are added for display.
@@ -13766,7 +13784,7 @@ app.post('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {
   const d = loadTenantData(req.user.tenantId);
   const tid = req.params.tenantId;
   const tenantIdx = (d.tenants || []).findIndex(t => String(t.id) === String(tid));
-  if (tenantIdx < 0) return res.json({ ok: false, error: 'דייר לא נמצא' });
+  if (tenantIdx < 0) return res.json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
   const { accounts } = req.body;
   if (!Array.isArray(accounts)) return res.json({ ok: false, error: 'accounts must be array' });
   // Preserve existing openingDebt values — only update amount/label fields
@@ -13856,7 +13874,7 @@ app.post('/api/tenant-accounts/:tenantId', authMiddleware, (req, res) => {
   };
   const ownerC  = req.body.owner  !== undefined ? cleanSlot(req.body.owner, 'owner')   : null;
   const renterC = req.body.tenant !== undefined ? cleanSlot(req.body.tenant, 'tenant') : null;
-  if (slotErr.length) return res.json({ ok: false, error: 'הדייר המקושר לא נמצא ברשימה (' + slotErr.map(w => w === 'owner' ? 'בעלים' : 'שוכר').join(', ') + ') — רעננו ובחרו שוב.' });
+  if (slotErr.length) return res.json({ ok: false, error: 'ה' + getLabels((d && d.config) || {}).person + ' המקושר לא נמצא ברשימה (' + slotErr.map(w => w === 'owner' ? 'בעלים' : 'שוכר').join(', ') + ') — רעננו ובחרו שוב.' });
   d.tenants[tenantIdx].extraAccounts = merged;   // v2.14.105 — after the slot check (a refused save changes nothing)
   if (req.body.owner  !== undefined) d.tenants[tenantIdx].owner  = ownerC;
   if (req.body.tenant !== undefined) d.tenants[tenantIdx].tenant = renterC;
@@ -13937,7 +13955,7 @@ app.post('/api/mark-account-paid/:tenantId/:accountId', authMiddleware, (req, re
   const tid = String(req.params.tenantId);
   const accId = req.params.accountId;
   const tenant = (d.tenants || []).find(t => String(t.id) === tid);
-  if (!tenant) return res.json({ ok: false, error: 'דייר לא נמצא' });
+  if (!tenant) return res.json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
   const acc = (tenant.extraAccounts || []).find(a => a.id === accId);
   if (!acc) return res.json({ ok: false, error: 'חשבון לא נמצא' });
 

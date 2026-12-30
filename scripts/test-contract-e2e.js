@@ -520,7 +520,7 @@ t.eq('receipt (lastBankSyncImport) includes alreadyImported',
     env.meta.A = shared; env.meta.B = shared;
     const routes = {};
     const app = {}; ['get', 'post'].forEach(v => { app[v] = (p, ...h) => { routes[v + ' ' + p] = h[h.length - 1]; }; });
-    const deps = { app, authMiddleware: null, WA_MODE: 'server', WA_MSG_STORE_MAX: 500, WA_GROUPS_CACHE_MS: 120000, getWa: x => env.wa[x],
+    const deps = { app, authMiddleware: null, getLabels: c => (c.lab || { persons: 'דיירים', body: 'ועד הבית' }), WA_MODE: 'server', WA_MSG_STORE_MAX: 500, WA_GROUPS_CACHE_MS: 120000, getWa: x => env.wa[x],
       loadTenantData: x => JSON.parse(JSON.stringify(env.db[x])), saveTenantData: (x, p) => { env.saves.push([x, Object.keys(p)]); Object.assign(env.db[x], p); },
       loadMeetings: x => x === 'A' ? [{ id: 'm1', date: '1.12', type: 'רגילה', protocol: 'פרוט', decisions: [{ text: 'לצבוע', assignee: 'דן' }] }] : [] };
     const code = XG(srv, ['waGroupView', 'waGroupClient', 'waGroupError', 'listWaGroups', 'planWaGroups', 'sendWaGroupMsg', 'meetingSummaryText'])

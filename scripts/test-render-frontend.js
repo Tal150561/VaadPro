@@ -17,7 +17,8 @@
 // block or the portal banner, run this. If markers below stop matching, the
 // test fails loudly rather than silently testing nothing.
 
-const { readSource, extractHtmlRegion, extractFunctions, runInSandbox, makeRunner } = require('./test-lib');
+const { readSource, extractHtmlRegion, extractFunctions, runInSandbox, makeRunner, ORG_DEFAULTS } = require('./test-lib');
+Object.assign(globalThis, ORG_DEFAULTS);   // v2.14.123 — default org terms for functions run with new Function
 
 const t = makeRunner('frontend render');
 
@@ -1833,7 +1834,7 @@ t.section('v2.14.43 — reset split (client) + admin openingDebt reset');
 
   // CLIENT copy: recoverable framing, no more openingDebt scare line.
   t.eq('client card says recoverable (ניתן לשחזור)', app2.includes('ניתן לשחזור'), true);
-  t.eq('client card points to edit/import for opening debt', app2.includes('ייבא קובץ דיירים מעודכן'), true);
+  t.eq('client card points to edit/import for opening debt', app2.includes('ייבא קובץ <span data-lbl="persons">דיירים</span> מעודכן'), true);
   t.eq('client confirm no longer claims openingDebt reset', /יאופס: החוב ההתחלתי \(openingDebt\) של כל דייר/.test(app2), false);
 
   // ADMIN endpoint (v2.14.51 full wipe) exists, super-admin gated, validates, backs up.
@@ -1892,7 +1893,7 @@ t.section('v2.14.43 — reset split (client) + admin openingDebt reset');
     // Settings card
     t.eq('settings card present', app2.includes("toggleSection('secUndoImport')") && app2.includes('id="secUndoImportBody"'), true);
     t.eq('card help button → guide anchor', app2.includes("showHelp('settings#set-undo')"), true);
-    t.eq('dry-run button with tooltip', /onclick="undoLastImport\(true\)" title="בדיקה בלבד/.test(app2), true);
+    t.eq('dry-run button with tooltip', /onclick="undoLastImport\(true\)" data-lbl-attr="title" title="בדיקה בלבד/.test(app2), true);
     t.eq('undo button with tooltip', /onclick="undoLastImport\(false\)" title="מבטל את ייבוא הבנק האחרון בלבד/.test(app2), true);
     t.eq('card explains: last only, once', app2.includes('רק הייבוא האחרון, ורק פעם אחת.'), true);
     t.eq('card explains: blocked after month close', app2.includes('<strong>נסגר חודש</strong> אחרי הייבוא'), true);
@@ -1918,7 +1919,7 @@ t.section('v2.14.43 — reset split (client) + admin openingDebt reset');
   const guide2 = readSource('public/vaadpro-guide.js');
   t.eq('guide: full wipe is support-only', guide2.includes('ניקוי מלא של הבניין (כולל חוב התחלתי ותעריפים) מתבצע רק דרך התמיכה'), true);
   t.eq('guide: tenants-file import does not delete payments', guide2.includes('לא מוחק תשלומים שכבר נקלטו'), true);
-  t.eq('guide: clean slate BEFORE tenants import', guide2.includes('קודם 🧹 התחלה נקייה, ורק אחר כך ייבוא קובץ החברים'), true);
+  t.eq('guide: clean slate BEFORE tenants import', guide2.includes('קודם 🧹 התחלה נקייה, ורק אחר כך ייבוא קובץ הדיירים'), true);
 
   // TOOLTIPS: every customer-row action button has a title=.
   const rowStart = adm.indexOf('<button class="btn btn-sm btn-blue" ${act(\'openPlanModal');
@@ -2036,7 +2037,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.section('v2.14.56 — tenant-portal.html renders the new states');
   t.eq('current card: exempt badge', (pg.match(/⏸ פטור החודש/g) || []).length >= 2, true);
   t.eq('switchMonth: review from hist.review', pg.includes("status = hist.review ? 'review' : (hist.paid ? 'paid' : 'unpaid');"), true);
-  t.eq('history list: review icon + text', pg.includes("const isReview = r.review === true;") && pg.includes("meta = 'בבירור מול הוועד';"), true);
+  t.eq('history list: review icon + text', pg.includes("const isReview = r.review === true;") && pg.includes("meta = 'בבירור מול ' + portalBodyText('הוועד');"), true);
   t.eq('bank notice hidden for exempt', pg.includes("if (c.status !== 'paid' && c.status !== 'exempt' && bankNotice)"), true);
   t.eq('breakdown consumes monthDue', pg.includes('mainCurrent: (c.monthDue !== undefined && c.monthDue !== null) ? c.monthDue : c.amount'), true);
   t.eq('breakdown: exempt row', pg.includes("'⏸ פטור'"), true);
@@ -2095,7 +2096,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.eq('Tami (paid, prior 230) → no warn', owesNothing(row(6, 230, { ['6_' + SEPx]: bankx(230) })), false);
   t.eq('older server (no owedNow) → never warn', owesNothing({ shouldRemind: false }), false);
   function by2(arr, id) { return arr.find(x => x.id === id); }
-  t.eq('sendOne calls the warning before POST', /async function sendOne\(id\) \{\n  if\(!confirmManualSend\(\)\) return;[\s\S]{0,800}t1OwesNothing\(_t1\)[\s\S]{0,300}fetch\(API\+'\/send\/'\+id/.test(app57), true);   // v2.14.85 — window 400 → 800 (confirmPayerSplit added before it, ON PURPOSE)
+  t.eq('sendOne calls the warning before POST', /async function sendOne\(id\) \{\n  if\(!confirmManualSend\(\)\) return;[\s\S]{0,800}t1OwesNothing\(_t1\)[\s\S]{0,330}fetch\(API\+'\/send\/'\+id/.test(app57), true);   // v2.14.85 — window 400 → 800 (confirmPayerSplit added before it, ON PURPOSE)
 
   t.section('v2.14.57 — payments-tab debt cell + status list wiring');
   t.eq('debt cell: owed after credit branch', app57.includes("אחרי קיזוז קרדיט '+creditApplied+'₪"), true);
@@ -3102,7 +3103,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   // so "קרדיט: ₪0" cannot come back; a real credit shows via creditApplied / creditBalance.
   t.eq('no credit line in the debt breakdown (owedNow is net of credit)', !/breakdown\.push\('קרדיט/.test(app68), true);
   const feeExpr = app68.match(/const zeroFee = [^\n]*\n\s*const amtInner = [\s\S]*?ברירת מחדל<\/span>'\);/)[0];
-  const fee = v => new Function('t', feeExpr + '\nreturn amtInner;')({ customAmount: v });
+  const fee = v => new Function('t', 'esc', 'lbl', feeExpr + '\nreturn amtInner;')({ customAmount: v }, String, () => 'דייר');   // v2.14.122 — the title uses the org term
   t.eq('explicit ₪0 → "ברירת מחדל ⓘ" with the why (suspend instead)', fee(0).includes('ברירת מחדל ⓘ') && fee(0).includes('השתמשו בהשהיה'), true);
   t.eq('"0" STRING → "₪0" (truthy; the server charges parseFloat("0") = 0 — honest)', fee('0').includes('₪0') && !fee('0').includes('ברירת מחדל'), true);
   t.eq('no fee set → plain "ברירת מחדל" (unchanged)', [fee(null).includes('ברירת מחדל ⓘ'), fee(null).includes('ברירת מחדל')], [false, true]);
@@ -3340,10 +3341,10 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
            { id: 'tpl_new', label: 'חדש', type: 'fixed', frequency: 'monthly', amount: 0 }]);
     const h = els.accountTemplatesList.innerHTML;
     t.eq('"חובה לכל החברים" checkbox, checked from requiredForAll', /class="tpl-required" checked/.test(h), true);
-    t.eq('linked count shown from the server field', h.includes('משויך ל-3 חברים'), true);
+    t.eq('linked count shown from the server field', h.includes('משויך ל-3 דיירים'), true);
     t.eq('bulk actions take the row INDEX only', ["openTplAction(0,'apply')", "openTplAction(0,'start')", "openTplAction(0,'remove')"].every(x => h.includes(x)), true);
     t.eq('"▶ התחל גבייה לכולם" shows the pending count', h.includes('▶ התחל גבייה לכולם (2)'), true);
-    t.eq('unsaved row: no actions, a hint instead', [h.includes("openTplAction(1,"), h.includes('שמרו את התבניות כדי להחיל על חברים')], [false, true]);
+    t.eq('unsaved row: no actions, a hint instead', [h.includes("openTplAction(1,"), h.includes('שמרו את התבניות כדי להחיל על דיירים')], [false, true]);
     t.eq('label is HTML-escaped', [h.includes('ביטוח &lt;b&gt;'), h.includes('ביטוח <b>')], [true, false]);
     t.eq('payments-tab shortcut shown once a saved template exists', els.payAccShortcut.style.display, '');
     S.run([{ id: 'tpl_new', label: 'x', type: 'fixed', frequency: 'monthly', amount: 1 }]);
@@ -3363,7 +3364,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     t.eq('apply + start suspended: explained', S.renderTplPlan('apply', Object.assign({}, P, { startSuspended: true })).includes('ייווצר <strong>מושהה</strong>'), true);
     const r = S.renderTplPlan('remove', { del: [{ name: 'אור' }], suspend: [{ name: 'בן' }, { name: 'דנה' }], keep: [] });
     t.eq('remove: delete vs ⏸ split shown with names', [r.includes('יימחק אצל <strong>1</strong>'), r.includes('יושהה אצל <strong>2</strong>'), r.includes('בן, דנה')], [true, true, true]);
-    t.eq('start: count + manual-⏸ note', [S.renderTplPlan('start', { start: [{ name: 'אור' }] }).includes('<strong>1</strong> חברים'), S.renderTplPlan('start', { start: [] }).includes('ידנית')], [true, true]);
+    t.eq('start: count + manual-⏸ note', [S.renderTplPlan('start', { start: [{ name: 'אור' }] }).includes('<strong>1</strong> דיירים'), S.renderTplPlan('start', { start: [] }).includes('ידנית')], [true, true]);
   }
 
   t.section('v2.14.74 — commit sends dryRun:false + the options (EXECUTED tplActCommit)');
@@ -3378,7 +3379,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     global.__crRuns = global.__crRuns || [];
     global.__crRuns.push(S.commit().then(() => {
       t.eq('commit → /account-templates/tpl_a/apply with dryRun:false + options + amounts', calls[0], ['/api/account-templates/tpl_a/apply', { dryRun: false, startSuspended: true, includeSuspended: false, amounts: { '4': '75' } }]);
-      t.eq('success toast from the server count', toasts[0][0], '✅ נוסף ל-2 חברים');
+      t.eq('success toast from the server count', toasts[0][0], '✅ נוסף ל-2 דיירים');
     }));
     const calls2 = [];
     const S2 = runInSandbox('var tplAct;' + urlConst + '\n' + extractFunctions(app, ['tplActCommit', 'tplActBody']) + '\nmodule.exports={set:function(x){tplAct=x;},commit:tplActCommit};', {
@@ -3406,7 +3407,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     const S = runInSandbox(extractFunctions(app, ['renderValidateCollection', 'esc']) + '\nmodule.exports={renderValidateCollection};', {});
     const h = S.renderValidateCollection({ ok: true, summary: { members: 4, templates: 1, accounts: 3, errors: 1, warnings: 0 },
       issues: [{ code: 'hiddenDebt', severity: 'error', title: 'חשבון "לא פעיל" עם יתרה', items: ['דנה · <חניה>'], hint: 'השהו' }] });
-    t.eq('summary line from the server counts', h.includes('4 חברים · 1 חשבונות מוגדרים · 3 חשבונות חברים') && h.includes('1 שגיאות, 0 אזהרות'), true);
+    t.eq('summary line from the server counts', h.includes('4 דיירים · 1 חשבונות מוגדרים · 3 חשבונות דיירים') && h.includes('1 שגיאות, 0 אזהרות'), true);
     t.eq('issue rendered with severity class, escaped items, hint', [h.includes('vc-issue vc-error'), h.includes('דנה · &lt;חניה&gt;'), h.includes('💡 השהו')], [true, true, true]);
     t.eq('no issues → ✅', S.renderValidateCollection({ ok: true, summary: { members: 1, templates: 0, accounts: 0 }, issues: [] }).includes('✅ לא נמצאו בעיות'), true);
   }
@@ -3416,9 +3417,9 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   t.eq('🩺 button + result area in the accounts card', app.includes('onclick="runValidateCollection()"') && app.includes('id="validateCollectionResult"'), true);
   t.eq('payments-tab shortcut → goAccountTemplates()', app.includes('id="payAccShortcut" style="display:none;" onclick="goAccountTemplates()"'), true);
   t.eq('modal is not inside a tab panel wrapper (depth-0 panels kept)', app.indexOf('id="tplApplyModal"') > app.lastIndexOf('<div class="tab-panel"'), true);
-  t.eq('guide: apply / start suspended / required', ['👥 החל על חברים — חשבון לכולם', 'התחל מושהה', '▶ התחל גבייה לכולם', 'חובה לכל החברים'].every(x => gd.includes(x)), true);
+  t.eq('guide: apply / start suspended / required', ['👥 החל על דיירים — חשבון לכולם', 'התחל מושהה', '▶ התחל גבייה לכולם', 'חובה לכל הדיירים'].every(x => gd.includes(x)), true);
   t.eq('guide: remove with balance → ⏸, "פעיל" hides the balance', gd.includes('חשבון עם יתרה לא נמחק') && gd.includes('מסתיר את החשבון ואת היתרה'), true);
-  t.eq('guide: link + 🩺 report', gd.includes('🔗 החשבון של החבר מקושר להגדרה') && gd.includes('🩺 בדיקת תקינות'), true);
+  t.eq('guide: link + 🩺 report', gd.includes('🔗 החשבון של הדייר מקושר להגדרה') && gd.includes('🩺 בדיקת תקינות'), true);
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -3500,7 +3501,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     t.eq('no unknown columns → null (no server call)', E.tfAccountInput(plan, ['שם', 'טלפון', 'סטטוס'], []), null);
 
     const withExtras = { tenants: [{ id: 1, extraAccounts: [{ id: 'a' }] }] };
-    const R = load(['tfRenderAccountPlan'], { data: withExtras });
+    const R = load(['tfRenderAccountPlan'], { data: withExtras, lbl: k => ({ person: 'דייר', persons: 'דיירים' })[k] })   // v2.14.122 — org terms;
     t.eq('no account plan, no error → nothing', R.tfRenderAccountPlan({}), '');
     t.eq('server error + building with extras → warning (columns not imported)', R.tfRenderAccountPlan({ accError: 'x' }).includes('לא נבדקו'), true);
     t.eq('server error + building WITHOUT extras → nothing (preview unchanged)', load(['tfRenderAccountPlan'], { data: { tenants: [] } }).tfRenderAccountPlan({ accError: 'x' }), '');
@@ -3640,7 +3641,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     const v = S.amountTimelineView(d, { tpl: 'ins' });
     const h = P.amtRenderView(v);
     t.eq('title escapes the label', h.title.includes('ביטוח &lt;b&gt;'), true);
-    t.eq('current amount + linked + personal from the server', [h.current.includes('₪50'), h.current.includes('משויך ל-2 חברים'), h.current.includes('1 עם סכום אישי')], [true, true, true]);
+    t.eq('current amount + linked + personal from the server', [h.current.includes('₪50'), h.current.includes('משויך ל-2 דיירים'), h.current.includes('1 עם סכום אישי')], [true, true, true]);
     t.eq('timeline: 2 segments, planned one cancellable via data-amt-op', [(h.timeline.match(/class="amt-seg"/g) || []).length, h.timeline.includes('⏳ מתוכנן'), h.timeline.includes('data-amt-op="cancel"')], [2, true, true]);
     t.eq('form: month bounded by the server (min/max) and defaults to it', [h.form.includes('min="' + MK + '"'), h.form.includes('max="' + v.maxMonth + '"'), h.form.includes('value="' + v.defaultFrom + '"')], [true, true, true]);
     t.eq('include-personal option shown only when there are personal members', h.form.includes('amtInclPersonal'), true);
@@ -3681,7 +3682,7 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
     t.eq('commit sends dryRun:false only after a preview', /async function amtCommit\(\)[\s\S]*?!amtCtx\.plan[\s\S]*?dryRun: false/.test(app), true);
     t.eq('template save restores the list on amountLocked (v2.14.80: + scheduleLocked)', app.includes('if (d.linked || d.amountLocked || d.scheduleLocked) loadAccountTemplates();'), true);
     t.eq('member modal amount uses taAmountCell', app.includes('${taAmountCell(acc, i)}'), true);
-    t.eq('guide: 📅 box with anchor, both scopes, month rule, paid rule, cancel', ['id="vpg-acc-dated"', '📅 סכום מתוארך', 'לכל החברים', 'לחבר אחד', 'חזור לסכום ההגדרה', 'החודש הפעיל או חודש עתידי', 'כבר שילמו החודש?', 'שינוי מתוכנן'].every(x => gd.includes(x)), true);
+    t.eq('guide: 📅 box with anchor, both scopes, month rule, paid rule, cancel', ['id="vpg-acc-dated"', '📅 סכום מתוארך', 'לכל הדיירים', 'לדייר אחד', 'חזור לסכום ההגדרה', 'החודש הפעיל או חודש עתידי', 'כבר שילמו החודש?', 'שינוי מתוכנן'].every(x => gd.includes(x)), true);
     t.eq('guide: tenants-file amount = from the active month', gd.includes('בחשבון קיים, סכום חדש חל <strong>מהחודש הפעיל</strong>'), true);
   }
 }
@@ -3904,7 +3905,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('accountDebtors filters on the server list only', [a.X.accountDebtors(tenants, 'T1').map(x => x.id), a.X.accountDebtors(tenants, 'T2').map(x => x.id), a.X.accountDebtors(tenants, '').length], [[1, 2], [2], 0]);
     const s = await run({ tpls: TP, data: { tenants }, pick: 'T1', send: true });
     t.eq('send → POST /api/send/:id for the 2 debtors of T1 only', s.posted, ['/api/send/1', '/api/send/2']);
-    t.eq('one confirm names the account and the count', s.asked.some(m => m.includes('ל-2 חברים') && m.includes('ביטוח')), true);
+    t.eq('one confirm names the account and the count', s.asked.some(m => m.includes('ל-2 דיירים') && m.includes('ביטוח')), true);
     const n = await run({ tpls: TP, data: { tenants }, pick: 'T2', send: true, confirm: false });
     t.eq('cancel → nothing sent', n.posted, []);
     const z = await run({ tpls: TP, data: { tenants: [{ id: 9, remindAcc: [] }] }, pick: 'T1', send: true });
@@ -3997,12 +3998,12 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
       sentLog: {}, paymentHistory: {}, closedMonthsExtra: [] };
     const v = S.tplScheduleView(st, 'ins');
     const h = U.schedRenderView(v);
-    t.eq('view: title escaped, linked + personal counts', [h.title.includes('ביטוח &lt;b&gt;'), h.current.includes('משויך ל-2 חברים'), h.current.includes('1 עם תדירות אישית')], [true, true, true]);
+    t.eq('view: title escaped, linked + personal counts', [h.title.includes('ביטוח &lt;b&gt;'), h.current.includes('משויך ל-2 דיירים'), h.current.includes('1 עם תדירות אישית')], [true, true, true]);
     t.eq('view: include-personal checkbox + from-month bounds', [h.form.includes('id="schedInclPersonal"'), h.form.includes('min="' + MK + '"'), h.form.includes('max="' + v.maxMonth + '"')], [true, true, true]);
     t.eq('view: one segment (from the start)', [(h.timeline.match(/class="sched-seg"/g) || []).length, h.timeline.includes('מההתחלה')], [1, true]);
     const plan = S.planTemplateSchedule(J(st), 'ins', { op: 'set', frequency: 'bimonthly', fromMonth: N1 });
     const ph = U.schedRenderPlan(plan);
-    t.eq('plan: old → new, follow 1 (אור), personal 1 (בן)', [ph.includes('חודשי (כל חודש) → דו-חודשי'), ph.includes('יעברו: <strong>1</strong> חברים (אור)'), ph.includes('לא ישתנו: 1 (בן)')], [true, true, true]);
+    t.eq('plan: old → new, follow 1 (אור), personal 1 (בן)', [ph.includes('חודשי (כל חודש) → דו-חודשי'), ph.includes('יעברו: <strong>1</strong> דיירים (אור)'), ph.includes('לא ישתנו: 1 (בן)')], [true, true, true]);
     t.eq('plan: timeline after has a ⏳ planned segment', ph.includes('⏳ מתוכנן'), true);
     const err = U.schedRenderPlan({ ok: false, error: 'x <y>', paidBlocked: [{ name: 'אור' }] });
     t.eq('refusal: escaped + names who paid', [err.includes('x &lt;y&gt;'), err.includes('כבר שילמו: אור')], [true, true]);
@@ -4443,7 +4444,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     const B = runInSandbox(extractFunctions(app, ['bankTargetTemplates', 'tplIsProject']) + '\nmodule.exports={bankTargetTemplates};', {});
     t.eq('bank-file target: a project is not offered (P2)', B.bankTargetTemplates([Object.assign({ linked: 1 }, PT), { id: 'T1', type: 'fixed', linked: 1 }]).map(x => x.id), ['T1']);
     t.eq('💳 \"הוסף מתבנית\": no project definitions', app.includes('accountTemplates.filter(t => !tplIsProject(t) && !existingTpl.includes(t.id)'), true);
-    t.eq('tenants-file preview: project columns explained', app.includes("if ((cols.project || []).length) h += '<div class=\"import-row warn\">ℹ️ חשבון פרויקט לא נקבע בקובץ דיירים"), true);
+    t.eq('tenants-file preview: project columns explained', app.includes("if ((cols.project || []).length) h += '<div class=\"import-row warn\">ℹ️ חשבון פרויקט לא נקבע בקובץ "), true);
     const pf = extractFunctions(portal86, ['portalEsc', 'portalMoney', 'portalAccHistoryHtml', 'renderUnifiedBreakdown']);
     const els = { breakdownCard: { style: {} }, breakdownRows: { innerHTML: '' }, breakdownTotalAmount: { textContent: '' } };
     new Function('document', pf + '\n; return renderUnifiedBreakdown;')({ getElementById: id => els[id] || null })(
@@ -5243,7 +5244,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
 // ════════════════════════════════════════════════════════════════
 {
   const vmX = require('vm');
-  const persist = (ctx) => { const c = Object.assign({ module: { exports: {} }, console }, ctx); vmX.createContext(c); return { c, run: code => vmX.runInContext(code, c) }; };
+  const persist = (ctx) => { const c = Object.assign({ module: { exports: {} }, console }, ctx); vmX.createContext(Object.assign(c, { ...ORG_DEFAULTS, ...c })); return { c, run: code => vmX.runInContext(code, c) }; };
   const mic = async n => { for (let k = 0; k < n; k++) await null; };
   global.__crRuns = global.__crRuns || [];
   const appX = readSource('public/app.html'), gdX = readSource('public/vaadpro-guide.js');
@@ -5384,7 +5385,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
     t.eq('saved report carries the account balance', store.saved[0].balance, 17518.22); }
 
   t.section('v2.14.102 — saved message template');
-  const TPL = extractFunctions(appX, ['rptTplSaved', 'rptTplStateText', 'rptRenderTplState', 'rptInitTemplate', 'rptTplOnInput', 'rptSaveTemplate', 'rptResetTemplate']);
+  const TPL = extractFunctions(appX, ['rptTemplateDefault', 'rptTplSaved', 'rptTplStateText', 'rptRenderTplState', 'rptInitTemplate', 'rptTplOnInput', 'rptSaveTemplate', 'rptResetTemplate']);
   const DEF = (appX.match(/const RPT_TEMPLATE_DEFAULT = ('[^\n]*');/) || [])[1];
   t.eq('default template constant present', !!DEF, true);
   const mkTpl = (dataObj, extra) => { const dom = mkDom({}); const out = { previews: 0, toasts: [], posts: [] };
@@ -6222,6 +6223,187 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('personal sending stays in all three screens', [ap.includes('onclick="rptSendAll()"'), ap.includes('onclick="rptToggleSendList()"'), ap.includes("blSetChannel('wa')"), ap.includes('<option value="whatsapp">')], [true, true, true, true]);
   t.eq('payment reminders have no group option (3 senders never use groups)', /waGroup|send-group/.test(extractFunctions(ap, ['sendOne', 'sendAll', 'sendUnpaidOnly', 'sendAccountDebtors'])), false);
   t.eq('guide: setup, bulletin, report, meeting', ['vpg-a-wa-groups', 'vpg-bl-group', 'vpg-rpt-group', 'vpg-mtg-group'].map(i => gd.includes('id="' + i + '"')), [true, true, true, true]);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.122 — organisation terms: tenants tab + "הודעות ל…" tab (EXECUTED)
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.122 — org terms in the tenants tab + messages tab title (EXECUTED)');
+  const ap = readSource('public/app.html'), gd = readSource('public/vaadpro-guide.js');
+  const labelsDecl = ap.match(/^const LABELS = \{[\s\S]*?^\};/m)[0] + "\nconst LABEL_LANG = 'he';\n";
+  const FNS = ['esc', 'computeLabels', 't', 'lbl', 'orgTerms', 'feeText', 'tenantsFileBase', 'applyLabels'];
+  const cfg = { vaad: {}, kibbutz: { orgType: 'kibbutz' }, payers: { orgType: 'kibbutz', labelOverrides: { he: { person: 'משלם', persons: 'משלמים' } } } };
+  const mk = (config, extra, names, tenants) => {
+    const els = {}, el = id => els[id] || (els[id] = { id, style: {}, value: '', innerHTML: '', textContent: '', title: '', checked: false, firstChild: {}, childNodes: [{}] });
+    const out = { toasts: [], confirms: [] };
+    const c = Object.assign({ window: {}, data: { config, tenants: tenants || [], sentLog: {} }, API: '/api', vpPlan: null,
+      document: { getElementById: el, querySelectorAll: () => [] }, toast: m => out.toasts.push(m), confirm: m => { out.confirms.push(m); return true; },
+      fetch: async () => ({ json: async () => ({ ok: true }) }), render() {}, loadData: async () => {}, console }, extra || {});
+    const all = FNS.concat(names || []);
+    const F = new Function('c', 'with (c) {\n' + labelsDecl + extractFunctions(ap, all) + '\nwindow.LBL = computeLabels(data.config);\nreturn {' + all.join(',') + '}; }')(c);
+    return { F, el, out, c };
+  };
+  // the static text of a piece of markup after the REAL applyLabels
+  const paint = (html, config) => {
+    const spans = []; const body = html.replace(/<span data-lbl="(\w+)">([^<]*)<\/span>/g, (m, k, v) => { spans.push({ textContent: v, getAttribute: () => k }); return '\u0001' + (spans.length - 1) + '\u0001'; });
+    const x = mk(config, { document: null });
+    const els = {}; x.c.document = { getElementById: id => els[id] || (els[id] = { style: {}, firstChild: {}, childNodes: [{}] }), querySelectorAll: q => q === '[data-lbl]' ? spans : [] };
+    x.F.applyLabels();
+    return { text: body.replace(/\u0001(\d+)\u0001/g, (m, i) => spans[i].textContent).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' '), els };
+  };
+  const tabBar = ap.slice(ap.indexOf('<div class="tabs-outer">'), ap.indexOf('<main>'));
+  const tenTab = ap.slice(ap.indexOf('<!-- TAB TENANTS -->'), ap.indexOf('<!-- TAB PAYMENTS -->'));
+  const titles = [['vaad', 'דיירים', 'דייר'], ['kibbutz', 'חברים', 'חבר'], ['payers', 'משלמים', 'משלם']];
+  titles.forEach(([k, many, one]) => {
+    const bar = paint(tabBar, cfg[k]).text, tt = paint(tenTab, cfg[k]);
+    t.eq(k + ': tab "הודעות ל' + many + '", cards "הוספת ' + one + '" / "ייבוא ' + many + ' מאקסל", tooltip',
+      [bar.includes('📣 הודעות ל' + many + ' '), tt.text.includes('➕ הוספת ' + one + ' '), tt.text.includes('📥 ייבוא ' + many + ' מאקסל'), tt.els.btnKwCheck.title], [true, true, true, 'מציג מילות חיפוש המשותפות לכמה ' + many]);
+  });
+  // "רשימת דיירים" + the tooltip are painted by id (checked above / v2.13)
+  t.eq('payers: no "דייר" is left in the static text of the tenants tab', paint(tenTab, cfg.payers).text.replace('רשימת דיירים', '').includes('דייר'), false);
+  t.eq('"הודעות ועד הבית" is gone from the page and the guide', [ap.includes('הודעות ועד הבית'), gd.includes('הודעות ועד הבית')], [false, false]);
+  t.eq('flex parents: the whole text is ONE item (no gap between "ל" and the term)', [
+    tabBar.includes('<span>📣 הודעות ל<span data-lbl="persons">'), tenTab.includes('<span>➕ הוספת <span data-lbl="person">'), tenTab.includes('<span>📥 ייבוא <span data-lbl="persons">')], [true, true, true]);
+
+  t.eq('export file / sheet: default unchanged; other terms = the term', ['vaad', 'kibbutz', 'payers'].map(k => mk(cfg[k]).F.tenantsFileBase()),
+    [{ sheet: 'דיירים', file: 'דיירים-ועד-הבית' }, { sheet: 'חברים', file: 'חברים' }, { sheet: 'משלמים', file: 'משלמים' }]);
+  { const b = mk({ labelOverrides: { he: { persons: 'בעלים/שוכרים [א]: ' + 'x'.repeat(40) } } }).F.tenantsFileBase();
+    t.eq('a term with / [ ] : and a long one → a name Excel accepts', [/[\\\/:*?"<>|\[\]]/.test(b.sheet), b.sheet.length <= 31], [false, true]); }
+
+  const T1 = () => [{ id: 1, name: 'דנה', phone: '0501234567', keywords: 'כהן', openingDebt: 0 }];
+  const run = async () => {
+    { const x = mk(cfg.payers, { findKeywordCollisions: () => [{ keyword: 'כהן', members: [] }] }, ['addTenant'], T1());
+      x.el('inName').value = 'רון'; x.el('inPhone').value = '0501234568'; x.el('inKeywords').value = 'כהן';
+      await x.F.addTenant();
+      t.eq('add: both messages use the term', [x.out.toasts[0].includes('משותפת למשלם קיים'), x.out.toasts[1], x.c.data.tenants.length], [true, '✅ משלם נוסף!', 2]); }
+    { const x = mk(cfg.payers, {}, ['removeTenant'], T1()); await x.F.removeTenant(1);
+      t.eq('delete: confirm + message', [x.out.confirms[0], x.out.toasts[0]], ['למחוק משלם זה?', '🗑️ משלם הוסר']); }
+    { const x = mk(cfg.payers, { isEditing: true, findKeywordCollisions: () => [{ keyword: 'כהן', members: [] }] }, ['saveEdit'], T1());
+      x.c.data.paymentHistory = { 1: [{ creditBanked: true }] };
+      Object.entries({ en: 'דנה', ep: '0501234567', ek: 'כהן', eod: '50' }).forEach(([k, v]) => { x.el(k + '-1').value = v; });
+      await x.F.saveEdit(1);
+      t.eq('edit (local `t` = the row): confirm, shared word, saved', [x.out.confirms[0].includes('החוב של משלם זה'), x.out.toasts[0].includes('משותפת למשלם אחר'), x.out.toasts[1], x.c.data.tenants[0].openingDebt], [true, true, '💾 משלם עודכן!', 50]); }
+    { const x = mk(cfg.payers, {}, ['exportTenantsExcel', 'exportTenantsCSV']); await x.F.exportTenantsExcel(); await x.F.exportTenantsCSV();
+      t.eq('export with an empty list', x.out.toasts, ['⚠️ אין משלמים לייצא', '⚠️ אין משלמים לייצא']); }
+    { const x = mk({ labelOverrides: { he: { persons: '<b>x' } } }, { findKeywordCollisions: () => [{ keyword: 'כהן', members: [] }] }, ['checkKeywordUniqueness']);
+      x.F.checkKeywordUniqueness(); const h = x.el('kwUniqueReport').innerHTML;
+      t.eq('the term is escaped in HTML', [h.includes('<b>x'), h.includes('&lt;b&gt;x')], [false, true]); }
+  };
+  (global.__crRuns = global.__crRuns || []).push(run());
+  t.eq('guide: tab name follows the terms', [gd.includes('id="vpg-bl-title"'), gd.includes('הוספת משלם')], [true, true]);
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.123 — organisation terms everywhere + who signs the outgoing texts (EXECUTED)
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.123 — org terms on every screen, outgoing texts signed by the body (EXECUTED)');
+  const ap = readSource('public/app.html'), pt = readSource('public/tenant-portal.html'), ad = readSource('public/admin.html'), sv = readSource('server.js'), gdSrc = readSource('public/vaadpro-guide.js');
+  const labelsDecl = ap.match(/^const LABELS = \{[\s\S]*?^\};/m)[0] + "\nconst LABEL_LANG = 'he';\n";
+  const rptDecl = ap.match(/^const RPT_TEMPLATE_DEFAULT = [^\n]*/m)[0] + '\n';
+  const NY = { orgType: 'kibbutz', labelOverrides: { he: { person: 'משלם', persons: 'משלמים', unit: 'נכס', body: 'צוות המפרק' } } };
+  const page = (config, names, extra) => {
+    const c = Object.assign({ window: { __vpBuilding: {} }, data: { config, tenants: [] }, document: { getElementById: () => null, querySelectorAll: () => [] } }, extra || {});
+    const all = ['esc', 'computeLabels', 't', 'lbl', 'orgTerms', 'feeText', 'applyLabels', 'rptTemplateDefault'].concat(names || []);
+    return new Function('c', 'with (c) {\n' + labelsDecl + rptDecl + extractFunctions(ap, all) + '\nwindow.LBL = computeLabels(data.config);\nreturn {' + all.join(',') + '}; }')(c);
+  };
+
+  // ── the guard: no hard-coded דייר left in the page ──
+  const lines = ap.split('\n'), at = x => { const i = lines.findIndex(l => l.includes(x)); if (i < 0) throw new Error('marker moved: ' + x); return i; };
+  const skip = [[at('const LABELS = {'), at("const LABEL_LANG = 'he'")], [at('סוג הארגון ומונחים'), at('id="orgSaveStatus"')], [at('const TS_ITEMS = ['), at('let tsFiltered')], [at("title: '👥 מדריך — דיירים'") - 40, at("title: '👥 מדריך — דיירים'") + 160]];
+  const bad = lines.map((l, i) => [i, l]).filter(([i, l]) => !skip.some(([a, b]) => i >= a && i <= b))
+    .map(([i, l]) => [i + 1, l.replace(/<!--.*?(-->|$)/g, '').replace(/(^|[\s;,{}()])\/\/.*$/, '$1').replace(/<span data-lbl="persons?">[^<]*<\/span>/g, '').replace(/data-lbl-attr="(\w+)" \1="[^"]*"/g, '')])
+    .filter(([i, l]) => /דייר/.test(l) && !/^\s*\*/.test(l) && !/const PROJ_TABS|orgTerms|\/דיירים\|דייר|\^דיירים\(\?=|^\s*"דיירים":/.test(l) && !/id="(taModalTitleLabel|tabBtnTenants|tenantsListHeader|btnKwCheck)"/.test(l));
+  t.eq('guard: no new hard-coded "דייר" in app.html — use data-lbl / lbl() (see DURABLE RULES)', bad.map(b => b[0] + ': ' + b[1].trim().slice(0, 90)), []);
+
+  // ── orgTerms ──
+  { const d = page({}), n = page(NY), x = page({ labelOverrides: { he: { person: '<b>', persons: '$&' } } });
+    t.eq('orgTerms: default = the text as is; terms; דייר/חבר once; escaped; "$&" is literal', [d.orgTerms('לדיירים · דייר/חבר'), n.orgTerms('לדיירים · דייר/חבר · הדייר'), x.orgTerms('דייר', true), x.orgTerms('דיירים')], ['לדיירים · דייר/חבר', 'למשלמים · משלם · המשלם', '&lt;b&gt;', '$&']); }
+  { const el = { a: { 'data-lbl-attr': 'title', title: 'קישור לדיירים — ועד הבית' }, getAttribute(k) { return this.a[k]; }, setAttribute(k, v) { this.a[k] = v; } };
+    const doc = { getElementById: () => null, querySelectorAll: q => q === '[data-lbl-attr]' ? [el] : [] };
+    page(NY, [], { document: doc }).applyLabels(); const one = el.a.title; page({}, [], { document: doc }).applyLabels();
+    t.eq('attributes: painted, and back to the original when the terms are cleared', [one, el.a.title], ['קישור למשלמים — צוות המפרק', 'קישור לדיירים — ועד הבית']); }
+
+  // ── expense report default ──
+  t.eq('expense default: ועד unchanged; another body → no "ועד הבית"', [page({}).rptTemplateDefault().includes('סיכום הוצאות ועד הבית:'), page(NY).rptTemplateDefault().includes('ועד'), page(NY).rptTemplateDefault().includes('להלן סיכום ההוצאות:')], [true, false, true]);
+
+  // ── warning letter ──
+  const row = { id: 1, name: 'דנה', apartment: '12/4', owed: 500, currentMonthDebt: 0, priorDebt: 500, openingDebt: 0, months: [{ hebMonth: 'יוני', monthKey: '2026-06', amount: 500 }], accounts: [] };
+  const letter = cfg => page(cfg, ['getBuildingInfo', 'buildExcessLetterHtml']).buildExcessLetterHtml(row, { docNo: 'X', today: '1.1.2027', dueDate: '15.1.2027' });
+  { const v = letter({}), n = letter(NY);
+    t.eq('letter, ועד בית: the legal sentences are word for word as before', [v.includes('יתרת חוב פתוחה לועד הבית של הבניין בכתובת הנ"ל. לאחר'), v.includes('ועד הבית יהיה רשאי לנקוט'), v.includes('חתימת מנהל הועד'), v.includes('דירה: 12/4')], [true, true, true, true]);
+    t.eq('letter, another body: signed by it, no ועד, unit term', [/ועד הבית|הועד/.test(n), n.includes('יתרת חוב פתוחה לצוות המפרק. לאחר'), n.includes('במועד הנקוב, נהיה רשאים לנקוט'), n.includes('חתימה מטעם צוות המפרק'), n.includes('נכס: 12/4')], [false, true, true, true, true]); }
+
+  // ── server: excess-debt default, meeting summary ──
+  { const S = require('./test-lib').loadServer();
+    const D = cfg => S.buildExcessDebtMessage({ config: cfg, tenants: [] }, { id: 1, name: 'דנה' }, row, '', null);
+    t.eq('excess default: ועד as before; another body → its signature', [D({}).includes('ברישומי הוועד מופיע') && D({}).endsWith('בברכה,\nועד הבית'), D(NY).includes('ברישומינו מופיע') && D(NY).endsWith('בברכה,\nצוות המפרק'), /ועד/.test(D(NY))], [true, true, false]);
+    t.eq('…a SAVED template is sent as written', D(Object.assign({ excessDebtTemplate: 'שלום, ועד הבית' }, NY)), 'שלום, ועד הבית');
+    const M = new Function(extractFunctions(sv, ['meetingSummaryText']) + '\nreturn meetingSummaryText;')(), m = { date: '1.1', type: 'רגילה', decisions: [] };
+    const nyL = S.getLabels(NY);
+    t.eq('meeting summary: terms + signature; group version too', [M(m, 'L', nyL).startsWith('📋 סיכום אסיפת משלמים\n') && M(m, 'L', nyL).endsWith('בברכה, צוות המפרק'), M(m, null, nyL).includes('לפורטל המשלמים'), M(m, 'L').endsWith('בברכה, ועד הבית')], [true, true, true]);
+    t.eq('meeting: every sender passes the labels', (sv.match(/meetingSummaryText\(mtg, [^;]*getLabels\(/g) || []).length, 2);
+    const rem = sv.slice(sv.indexOf('תזכורת — אסיפת') - 250, sv.indexOf('תזכורת אישור אסיפת') + 60);
+    t.eq('5-day reminder uses the labels', [/ועד הבית|דייר/.test(rem), rem.includes('${orgL.body}`'), rem.includes('${orgL.persons}')], [false, true, true]); }
+  t.eq('mail subjects', [ap.includes("('הודעה מ' + lbl('body'))"), /'הודעה על חוב פתוח — ' \+ getLabels\(/.test(sv)], [true, true]);
+
+  // ── portal ──
+  { const mk = b => { const els = {}, doc = { getElementById: id => els[id] || (els[id] = { textContent: 'ORIG' }) };
+      const F = new Function('document', pt.match(/^let portalOrg = [^\n]*/m)[0] + '\n' + extractFunctions(pt, ['portalSetOrg', 'portalBodyText']) + '\nreturn { portalSetOrg, portalBodyText };')(doc); F.portalSetOrg(b); return { F, els, doc }; };
+    const v = mk({ body: 'ועד הבית', person: 'דייר', persons: 'דיירים' }), n = mk({ body: 'צוות המפרק', person: 'משלם', persons: 'משלמים' }), old = mk({});
+    t.eq('portal: titles + sentences follow the building; ועד unchanged; an older server → defaults', [v.els.portalLogoSub.textContent, v.F.portalBodyText('הוועד'), v.els.disagreeInfo, n.doc.title, n.els.portalMtgTitle.textContent, n.F.portalBodyText('הוועד'), n.els.disagreeInfo.textContent, old.els.portalLogoSub.textContent],
+      ['פורטל דיירים', 'הוועד', undefined, 'VaadPro — פורטל משלמים', '📋 אסיפות משלמים', 'צוות המפרק', 'תישלח הודעה לצוות המפרק על אי-הסכמתך.', 'פורטל דיירים']);
+    t.eq('portal payload carries the terms', /building: \{ name: portalBuildingName,[^}]*body: [^}]*person: [^}]*persons: /.test(sv), true); }
+
+  // ── the new field: page + admin (the admin save replaces the whole set → must send body too) ──
+  { const els = { ovPerson: { value: '' }, ovPersons: { value: '' }, ovUnit: { value: '' }, ovMainAccount: { value: '' }, ovBody: { value: ' צוות המפרק ' } };
+    const c = { data: { config: { amount: 5 } }, window: {}, orgSaveTimer: null, clearTimeout() {}, setTimeout() {}, applyLabels() {}, render() {}, document: { querySelector: () => ({ value: 'kibbutz' }), getElementById: id => els[id] || null } };
+    new Function('c', 'with (c) {' + labelsDecl + extractFunctions(ap, ['computeLabels', 'saveOrgSettings']) + '\nsaveOrgSettings(); }')(c);
+    t.eq('settings: "מי חותם" saved as labelOverrides.he.body, live', [c.data.config.labelOverrides, c.window.LBL.body, c.data.config.amount], [{ he: { body: 'צוות המפרק' } }, 'צוות המפרק', 5]);
+    const a = {}; ['labelsEmail', 'labelsOrgType', 'labelsOvPerson', 'labelsOvPersons', 'labelsOvUnit', 'labelsOvMainAccount', 'labelsOvBody'].forEach(k => { a[k] = { value: '' }; }); a.labelsOvBody.value = 'צוות המפרק'; let sent;
+    new Function('document', 'fetch', 'adminHeaders', 'toast', 'closeModal', extractFunctions(ad, ['saveLabels']) + '\nreturn saveLabels;')({ getElementById: id => a[id] }, async (u, o) => { sent = JSON.parse(o.body); return { json: async () => ({ ok: true }) }; }, () => ({}), () => {}, () => {})();
+    t.eq('admin: body is sent and loaded (saving there does not erase it)', [sent.labelOverrides, ad.includes("('labelsOvBody').value = ov.body || ''")], [{ he: { body: 'צוות המפרק' } }, true]); }
+  t.eq('settings: the two radios sit next to their words', (ap.match(/<label style="display:inline-flex[^"]*"><input type="radio" name="orgType" value="\w+" style="width:auto;margin:0;"/g) || []).length, 2);
+
+  // ── guide ──
+  { const G = w => new Function('window', extractFunctions(gdSrc, []) + gdSrc.match(/^  function orgText\(html\) \{[\s\S]*?^  \}/m)[0] + '\nreturn orgText;')(w);
+    const n = page(NY), gdS = gdSrc.slice(0, gdSrc.indexOf('BY_ID[s.id] = s'));
+    t.eq('guide: terms in place, ⟦…⟧ kept as written, works without the page', [G({ orgTerms: n.orgTerms, feeText: n.feeText })('לדייר · ⟦"דייר"⟧ · דיירים'), G({})('לדייר ⟦"דייר"⟧')], ['למשלם · "דייר" · משלמים', 'לדייר "דייר"']);
+    // the REAL buildToc + buildContent (a loop variable once hid the helper → the guide did not open)
+    const fn = k => gdSrc.match(new RegExp('^  function ' + k + '\\([\\s\\S]*?^  \\}', 'm'))[0];
+    const B = new Function('window', "var GROUPS = [{ title: 'א', ids: ['x'] }], BY_ID = { x: { id: 'x', icon: '👥', title: 'טאב דיירים', body: 'הוספת דייר' } };\n" + ['orgText', 'buildToc', 'buildContent'].map(fn).join('\n') + '\nreturn buildToc() + buildContent();')({ orgTerms: n.orgTerms, feeText: n.feeText });
+    t.eq('guide: the list and the chapters are built with the terms', [B.includes('👥 טאב משלמים</a>'), B.includes('👥 טאב משלמים</h2>הוספת משלם</section>')], [true, true]);
+    t.eq('guide: every ⟦ is closed; the field is explained', [(gdS.match(/⟦/g) || []).length === (gdS.match(/⟧/g) || []).length && gdS.includes('⟦'), gdSrc.includes('id="vpg-org-body"')], [true, true]); }
+}
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.124 — "ועד" as the main account's name; regular accounts say the building's term
+// ════════════════════════════════════════════════════════════════
+{
+  t.section('v2.14.124 — main-account word + "חברים" follow the terms (EXECUTED)');
+  const ap = readSource('public/app.html'), sv = readSource('server.js'), gd = readSource('public/vaadpro-guide.js');
+  const labelsDecl = ap.match(/^const LABELS = \{[\s\S]*?^\};/m)[0] + "\nconst LABEL_LANG = 'he';\n";
+  const page = cfg => { const c = { window: {} }; return new Function('window', labelsDecl + extractFunctions(ap, ['esc', 'computeLabels', 't', 'lbl', 'feeText']) + '\nreturn function(cfg) { window.LBL = computeLabels(cfg); return feeText; };')(c.window)(cfg); };
+  const srv = new Function(sv.match(/const LABELS = \{[\s\S]*?\n\};\n/)[0] + sv.match(/const LABEL_LANG = [^;]*;/)[0] + extractFunctions(sv, ['getLabels', 'feeText']) + '\nreturn feeText;')();
+  const K = { orgType: 'kibbutz' };
+  const cases = [
+    ['הכול לוועד', 'הכול לערבות הדדית'], ['זכות בוועד ', 'זכות בערבות הדדית '], ['גבוה מהוועד ול', 'גבוה מערבות הדדית ול'], ['בין הוועד לפרויקט', 'בין ערבות הדדית לפרויקט'],
+    ['ועד קודם (', 'ערבות הדדית קודם ('], ['<label>ועד <input', '<label>ערבות הדדית <input'], ['פיצול ועד / פרויקט', 'פיצול ערבות הדדית / פרויקט'],
+    ['פטור מדמי ועד)', 'פטור מערבות הדדית)'], ['דמי הוועד של ', 'ערבות הדדית של '], ['כדמי-ועד רגילים.', 'כערבות הדדית.'], ['ונגבה דמי הוועד הרגילים.', 'ונגבה ערבות הדדית.'],
+    ['יצא מקופת הוועד', 'יצא מהקופה הכללית'], ['העברה לקופת הוועד', 'העברה לקופה הכללית'],
+    ['וגם „ועד“ בהערה → ועד קודם', 'וגם „ועד“ בהערה → ערבות הדדית קודם'], ['המועד הבא, במועד, למועד', 'המועד הבא, במועד, למועד'], ['ועד הבית · בוועד בית', 'ועד הבית · בוועד בית'], ['הסכם וועדה', 'הסכם וועדה']];
+  t.eq('feeText, kibbutz: every form', cases.map(c => page(K)(c[0])), cases.map(c => c[1]));
+  t.eq('feeText: server = page (same rules)', cases.map(c => srv(K, c[0])), cases.map(c => c[1]));
+  t.eq('feeText: ועד בית → word for word as before', cases.map(c => page({})(c[0]) === c[0] && srv({}, c[0]) === c[0]).every(Boolean), true);
+  { const X = { labelOverrides: { he: { mainAccount: '<b>$&' } } }; t.eq('own account name: escaped in HTML, "$&" literal', [page(X)('לוועד', true), page(X)('לוועד')], ['ל&lt;b&gt;$&amp;', 'ל<b>$&']); }
+  // guard: account wording outside feeText, and "חברים" outside WhatsApp groups
+  const strip = l => l.replace(/<!--.*?(-->|$)/g, '').replace(/(^|[\s;,{}()])\/\/.*$/, '$1');
+  const lines = ap.split('\n').map((l, i) => [i + 1, strip(l)]);
+  const H = '(?<![א-ת„])';
+  t.eq('guard: "דמי ועד" / "הוועד" only inside feeText (or data-lbl-fee)', lines.filter(([, l]) => new RegExp(H + '([לבמ]?ה?וועד|[לבמכ]?דמי[ -]ה?וו?עד)(?![א-ת])').test(l.replace(/feeText\('(?:\\.|[^'\\])*'/g, '').replace(/<span data-lbl-fee>[^<]*/g, '')) && !/\.replace\(|וועד מים/.test(l)).map(x => x[0] + ': ' + x[1].trim().slice(0, 80)), []);
+  t.eq('guard: "חברים" only for WhatsApp groups and the terms card', lines.filter(([, l]) => /(?<![א-ת_])[להבמ]{0,2}חברים(?![א-ת_])/.test(l) && !/g\.size|kibbutz: \{|משנה את המונחים/.test(l)).map(x => x[0] + ': ' + x[1].trim().slice(0, 80)), []);
+  t.eq('guide: no member word left outside groups / examples', gd.split('\n').filter(l => /(?<![א-ת_])[להבמ]{0,2}חברים(?![א-ת_])/.test(l.replace(/⟦[\s\S]*?⟧/g, '')) && !/קבוצ/.test(l)).length, 0);
 }
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });
