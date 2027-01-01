@@ -371,7 +371,7 @@ function loadTenantData(tenantId) {
   const empty = () => ({ tenants: [], sentLog: {}, config: {}, reports: [], rptLayouts: {} });
   if (!fs.existsSync(f)) return empty();
   try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
+    return archiveOldSentLog(JSON.parse(fs.readFileSync(f, 'utf8')));   // v2.14.126
   } catch(e) {
     // Layer 1 (backup): primary file is corrupt — try the .bak before giving up.
     console.error('[Data] Failed to parse ' + tenantId + '.json:', e.message);
@@ -380,7 +380,7 @@ function loadTenantData(tenantId) {
       try {
         const recovered = JSON.parse(fs.readFileSync(backup, 'utf8'));
         console.log('[Data] Recovered ' + tenantId + ' from backup file (.bak)');
-        return recovered;
+        return archiveOldSentLog(recovered);
       } catch(e2) { console.error('[Data] .bak for ' + tenantId + ' also unreadable:', e2.message); }
     }
     keepCorrupt(f);   // v2.14.121
@@ -406,7 +406,7 @@ function loadTenantData(tenantId) {
  */
 function saveTenantData(tenantId, patch) {
   const current = loadTenantData(tenantId);
-  const merged  = Object.assign(current, patch);
+  const merged  = archiveOldSentLog(Object.assign(current, patch));   // v2.14.126 — also a page opened before the month changed
   const f       = tenantFile(tenantId);
   const tmp     = f + '.tmp';
   const backup  = f + '.bak';
@@ -1521,8 +1521,63 @@ function sentLogMonthKey(hebMonth, val, refMonthKey, history) {
   const mk = hebMonthToMonthKey(hebMonth, st[1]);
   const has = k => (history || []).some(r => r && r.month === k && r.type !== 'wa_sent');
   const next = (parseInt(mk, 10) + 1) + '-' + mm, prev = (parseInt(mk, 10) - 1) + '-' + mm;
-  if (has(mk)) return mk;
-  return has(next) ? next : has(prev) ? prev : mk;
+  // v2.14.126 — written IN its own month → no guess (a record of the same month a year ago must not
+  // pull April 2027 back to 2026); next year only for an earlier month, last year only for a later one.
+  if (mk === st[1] || has(mk)) return mk;
+  return (mk < st[1] && has(next)) ? next : (mk > st[1] && has(prev)) ? prev : mk;
+}
+
+// ── v2.14.126 — SENTLOG ARCHIVE: last year's month leaves before the new one starts ──
+// A sentLog key has room for ONE April. Without this, in April 2027 the April 2026 payment was
+// still there: everybody looked paid, a manual mark was refused, a bank row was ADDED to it
+// (230 + 250 = 480) and nobody was reminded. Locked with Tal 2027-01-01 (archive, not new keys).
+// Rule: the screens and both imports work on the last 12 months (active month − 11 … active).
+// A value of an older month moves, as is, to d.sentLogArchive['YYYY-MM'][key]. Nothing is deleted.
+// It runs inside loadTenantData / saveTenantData, so EVERY building, route and cron sees a clean
+// sentLog, with no cron of its own: a load never writes, the next ordinary save stores it.
+// main == extra: __acc__ keys too.
+function sentLogStaleKeys(sentLog, paymentHistory, floorMk) {
+  const out = [];
+  for (const key of Object.keys(sentLog || {})) {
+    const sep = key.lastIndexOf('_');
+    const idx = sep < 0 ? -1 : HEBREW_MONTHS.indexOf(key.slice(sep + 1));
+    if (idx < 0) continue;                                       // legacy / ISO key — untouched
+    const val = sentLog[key], mm = '-' + String(idx + 1).padStart(2, '0');
+    const at = String(val || '').indexOf('_20');                 // fast path: written in its own month (almost all)
+    const ym = at > 0 ? val.slice(at + 1, at + 8) : '';
+    if (ym.slice(4) === mm) { if (ym < floorMk) out.push({ key, mk: ym }); continue; }
+    const hist = (paymentHistory || {})[key.slice(0, sep)] || [];
+    let mk;
+    if (/^(?:bank_import|manual_paid|sent)_\d{4}-\d{2}-\d{2}/.test(String(val || ''))) {
+      mk = sentLogMonthKey(key.slice(sep + 1), val, floorMk, hist);
+    } else {                                                     // no date in the value → its newest record
+      mk = hist.filter(r => r && r.type !== 'wa_sent' && String(r.month).endsWith(mm)).map(r => r.month).sort().pop() || null;
+    }
+    if (mk && mk < floorMk) out.push({ key, mk });
+  }
+  return out;
+}
+function archiveOldSentLog(d) {
+  if (!d || !d.sentLog || typeof d.sentLog !== 'object') return d;
+  const cal = getMonthKey({}), act = getMonthKey(d.config || {});
+  const stale = sentLogStaleKeys(d.sentLog, d.paymentHistory, crMonthAdd(act > cal ? act : cal, -11));
+  if (!stale.length) return d;
+  const ar = Object.assign({}, d.sentLogArchive || {}), gone = new Set(), fresh = new Set();
+  for (const { key, mk } of stale) {
+    if (!fresh.has(mk)) { ar[mk] = Object.assign({}, ar[mk] || {}); fresh.add(mk); }
+    if (ar[mk][key] === undefined) ar[mk][key] = d.sentLog[key];
+    gone.add(key);
+  }
+  const sl = {};
+  for (const key of Object.keys(d.sentLog)) if (!gone.has(key)) sl[key] = d.sentLog[key];
+  d.sentLog = sl; d.sentLogArchive = ar;
+  return d;
+}
+// The stored value of an account (tenant id, or "<id>__acc__<acc>") for a real month YYYY-MM.
+function sentLogValueFor(d, prefix, mk) {
+  const key = prefix + '_' + HEBREW_MONTHS[Number(String(mk).slice(5)) - 1];
+  const old = (((d && d.sentLogArchive) || {})[mk] || {})[key];
+  return old !== undefined ? old : ((d && d.sentLog) || {})[key];
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1832,7 +1887,14 @@ function calcShortfallFromSentLog(tenantData, tenantId, opts) {
   // January lands in the FUTURE — that is last year's month, not an open one.
   const _mkNowLive = (typeof getMonthKey === 'function') ? getMonthKey(tenantData.config || {}) : '9999-12';
   const months = [];
-  Object.keys(sentLog).forEach(key => {
+  // v2.14.126 — archived months still count until they are banked (e.g. the credit of a suspended
+  // month, which month-close never banks): the same rules below, the real month from the archive.
+  const entries = [], own = String(tenantId) + '_';
+  for (const key in sentLog) if (key.startsWith(own)) entries.push([key, sentLog[key], null]);
+  for (const [mk, vals] of Object.entries(tenantData.sentLogArchive || {})) {
+    for (const key in (vals || {})) if (key.startsWith(own)) entries.push([key, vals[key], mk]);
+  }
+  entries.forEach(([key, slVal, archivedMk]) => {
     if (key.includes('__acc__')) return;                 // extra accounts: separate path
     const lastSep = key.lastIndexOf('_');
     if (lastSep < 0) return;
@@ -1840,10 +1902,10 @@ function calcShortfallFromSentLog(tenantData, tenantId, opts) {
     const hebMonth = key.slice(lastSep + 1);
     const idx = HEBREW_MONTHS.indexOf(hebMonth);
     if (idx < 0) return;                                  // legacy/ISO key -> untouched
-    const monthKey = sentLogMonthKey(hebMonth, sentLog[key], year + '-12', history);   // v2.14.125
+    const monthKey = archivedMk || sentLogMonthKey(hebMonth, slVal, year + '-12', history);   // v2.14.125
     if (o.excludeMonthKey && monthKey === o.excludeMonthKey) return;
     const expected = getExpectedAmount(history, monthKey, live);
-    const bal = calcMonthBalance(sentLog[key], expected);
+    const bal = calcMonthBalance(slVal, expected);
     if (bal.status === 'partial') {
       // ⚠️ Stage 4 double-count guard (symmetric with getDerivedCredit).
       // Once closeMonthUnpaid banks a partial-payment shortfall into openingDebt
@@ -2548,7 +2610,7 @@ app.get('/api/data', authMiddleware, (req, res) => {
       const totalNow = _split.totalDebt;
       return {
         ...t,
-        creditBalance: getCreditBalance(d, tid),
+        creditBalance: _split.credit,
         totalDebt:     totalNow,
         priorDebt:     _split.priorDebt, // accrued debt BEFORE the active month
         // 💳 v2.14.57 — credit-aware "owed right now" (design A). Screens use
@@ -2879,6 +2941,10 @@ app.post('/api/data', authMiddleware, (req, res) => {
       const _pv = validateProjectAllocations(current, req.body.sentLog, req._projAllocs);
       if (!_pv.ok) return res.status(400).json({ ok: false, error: _pv.error });
     }
+    // v2.14.126 — a page opened before the month changed still posts last year's keys; they are
+    // in the archive already, and the sync below must not file them as this year's payments.
+    { const _mkA = getMonthKey({}), _mkB = getMonthKey(config);
+      sentLogStaleKeys(req.body.sentLog, current.paymentHistory, crMonthAdd(_mkB > _mkA ? _mkB : _mkA, -11)).forEach(x => { delete req.body.sentLog[x.key]; }); }
     // Column A (v2.13.16): lazy-seed tariff tables so the per-key freeze below
     // can resolve the historical rate for each imported month.
     const seededSync = seedTariffsIfMissing(current);
@@ -3309,6 +3375,7 @@ app.post('/api/reset-building-payments', authMiddleware, (req, res) => {
   // admin-only endpoint, since v2.14.51 /api/admin/reset-building-full). tenants/extraAccounts definitions stay byte-untouched.
   saveTenantData(req.user.tenantId, {
     sentLog: {},
+    sentLogArchive: {},   // v2.14.126
     paymentHistory: {},
     importedBankFingerprints: [],
     importedBankFingerprintsAcc: {},   // v2.14.78 (1ה) — per-account dedup memory
@@ -3422,6 +3489,7 @@ app.post('/api/admin/reset-building-full', superAdminMiddleware, (req, res) => {
   const patch = {
     tenants: seedHolder.tenants,
     sentLog: {},
+    sentLogArchive: {},   // v2.14.126
     paymentHistory: {},
     importedBankFingerprints: [],
     importedBankFingerprintsAcc: {},   // v2.14.78 (1ה)
@@ -3776,7 +3844,24 @@ function buildBalanceLine(d, tenant, mk) {
 //   creditLeft    = credit − (monthDue + priorDebt)  (credit still on the books)
 //   owedCurrent   = min(monthDue, owedNow), owedPrior = owedNow − owedCurrent
 // Month-close still owns every write — nothing here touches openingDebt.
+// ── v2.14.126 — MAIN account on the 1st, before the close (twin of extraPendingClose) ──
+// Until the close at 08:00 (server) an unpaid previous month was missing from the debt. While
+// that close is due, the REAL closeMonthUnpaidForBuilding runs on a COPY of this one member and
+// the callers read the copy. Nothing is written. Returns { d, t } (the originals when not due).
+function mainCloseView(d, t, mkNow) {
+  const prev = monthBeforeKey(mkNow);
+  if (!monthCloseCatchUpDue(d.closedMonths, prev)) return { d, t };
+  const tid = String(t.id), t2 = Object.assign({}, t);
+  const v = Object.assign({}, d, { tenants: [t2], closedMonths: d.closedMonths.slice(),
+    paymentHistory: { [tid]: ((d.paymentHistory || {})[tid] || []).map(r => Object.assign({}, r)) } });
+  const log = console.log, warn = console.warn;   // the protected close logs every member; a preview must not
+  try { console.log = console.warn = () => {}; closeMonthUnpaidForBuilding(v, prev, HEBREW_MONTHS[Number(prev.slice(5)) - 1]); }
+  finally { console.log = log; console.warn = warn; }
+  return { d: v, t: t2 };
+}
+
 function splitCurrentMonthDebt(d, t, mkNow, emNow, monthBalances, chargeOverride) {
+  { const _v = mainCloseView(d, t, mkNow); d = _v.d; t = _v.t; }   // v2.14.126
   const tid  = String(t.id);
   const hist = (d.paymentHistory || {})[tid] || [];
   const live = t.customAmount || (d.config && d.config.amount) || 300;
@@ -5018,7 +5103,7 @@ function autoSendShouldRemind(d, tenant, mk) {
   if (!val) {
     const live0 = (tenant.customAmount) || ((d.config || {}).amount) || 300;
     const monthCharge = getExpectedAmount((d.paymentHistory || {})[String(tenant.id)] || [], mk, live0);
-    const credit = getCreditBalance(d, String(tenant.id));
+    const credit = getCreditBalance(mainCloseView(d, tenant, mk).d, String(tenant.id));   // v2.14.126
     if (credit >= monthCharge && monthCharge >= 0) {
       // Main account is covered by credit → remind ONLY if an extra account owes.
       return tenantOwesActiveExtra(d, tenant, month);
@@ -5082,6 +5167,7 @@ function getExcessDebtThreshold(config) {
  *   accounts[] = [{label, months:[{monthKey,hebMonth,amount}], openingDebt, total}]
  */
 function buildDebtDetail(d, tenant, mkNow) {
+  { const _m = mainCloseView(d, tenant, mkNow); if (_m.d !== d) { d = Object.assign({}, d, { closedMonths: _m.d.closedMonths, paymentHistory: Object.assign({}, d.paymentHistory, _m.d.paymentHistory) }); tenant = _m.t; } }   // v2.14.126
   const tid     = String(tenant.id);
   const sentLog = d.sentLog || {};
   const history = (d.paymentHistory || {})[tid] || [];
@@ -5319,7 +5405,7 @@ function buildExcessDebtMessage(d, tenant, row, tmpl, tenantDataId) {
   // Credit placeholders: a tenant ON the חריגים list has debt, so credit is 0
   // here — but wire them anyway so a stray {שורת_זכות}/{יתרת_זכות} in the letter
   // template renders empty/0 rather than leaking the literal placeholder text.
-  const exCredit = getCreditBalance(d, tenant.id);
+  const exCredit = getCreditBalance(mainCloseView(d, tenant, getMonthKey(d.config || {})).d, tenant.id);   // v2.14.126
   return template
     .replace(/{שם}/g, tenant.name || '')
     .replace(/{חודש}/g, month)
@@ -6318,7 +6404,7 @@ app.post('/api/fix-payment-history', authMiddleware, (req, res) => {
 
     // האם sentLog אומר ש"שולם" עבור tenantId נתון בחודש הזה?
     const sentSaysPaid = (tenantId) => {
-      const v = sentLog[tenantId + '_' + hebMonthName];
+      const v = sentLogValueFor(d, tenantId, month);   // v2.14.126 — that month, not its namesake
       if (!v) return false;
       const s = String(v);
       return s.startsWith('manual_paid') || s.startsWith('bank_import');
@@ -9566,8 +9652,7 @@ function portalAccountsView(d, tenant, mk, em) {
       let paid = r.paid === true, review = false;
       if (r.month === mk) paid = isPay(sentLog[phKey + '_' + em]);
       else if (paid) {
-        const heb = HEBREW_MONTHS[parseInt(String(r.month).split('-')[1], 10) - 1];
-        if (!isPay(sentLog[phKey + '_' + heb])) { paid = false; review = true; }
+        if (!isPay(sentLogValueFor(d, phKey, r.month))) { paid = false; review = true; }
       }
       const pa = parseFloat(r.paidAmount);
       return { monthKey: r.month, monthLabel: label(r.month), paid, review,
@@ -9671,9 +9756,7 @@ app.get('/api/portal/:token', (req, res) => {
       // or disk. (Aggressive here, unlike the conservative closeMonthUnpaid warning,
       // precisely BECAUSE this is display-only and reversible; closeMonthUnpaid writes
       // openingDebt to disk so it only warns. See SKILL.)
-      const rm = parseInt(r.month.split('-')[1], 10);
-      const rHeb = HEBREW_MONTHS[rm - 1];
-      const rSlVal = String((d.sentLog || {})[entry.tenantId + '_' + rHeb] || '');
+      const rSlVal = String(sentLogValueFor(d, entry.tenantId, r.month) || '');
       const rPaidBySl = rSlVal.startsWith('bank_import') || rSlVal.startsWith('manual_paid');
       // v2.14.56 (design B, Tal): NOT "unpaid" — the money calc does not count this
       // month as debt (calcTotalDebt reads paid:true; closeMonthUnpaid only warns).
@@ -9716,7 +9799,7 @@ app.get('/api/portal/:token', (req, res) => {
     // mutated history. Reads the ORIGINAL d.paymentHistory (see copies above).
     const fig    = buildReminderFigures(d, tenant, currentMonthKey, currentMonthName, amount);
     const bal    = fig.balance;                 // {status,paidAmount,expected,shortfall,credit}; 'exempt' when suspended
-    const credit = getCreditBalance(d, entry.tenantId);
+    const credit = getCreditBalance(mainCloseView(d, tenant, currentMonthKey).d, entry.tenantId);   // v2.14.126
     const od     = parseFloat(tenant.openingDebt) || 0;
     const priorDebt = fig.priorDebt;
     // 💳 v2.14.57 — fig.total is already net of credit (splitCurrentMonthDebt).
@@ -9743,7 +9826,7 @@ app.get('/api/portal/:token', (req, res) => {
   const _accountsView = portalAccountsView(d, tenant, currentMonthKey, currentMonthName);
   res.json({
     ok: true,
-    tenant: { name: tenant.name, openingDebt: parseFloat(tenant.openingDebt) || 0, creditBalance: getCreditBalance(d, entry.tenantId),
+    tenant: { name: tenant.name, openingDebt: parseFloat(tenant.openingDebt) || 0, creditBalance: _current.creditBalance,
       extraAccounts: (tenant.extraAccounts || []).map(a => ({
         id: a.id, label: a.label, amount: extraAmountForMonth(d, a, getMonthKey(d.config || {})), frequency: extraScheduleAt(d, a, getMonthKey(d.config || {})).frequency, openingDebt: a.openingDebt || 0, active: a.active !== false,
         suspended: a.suspended === true

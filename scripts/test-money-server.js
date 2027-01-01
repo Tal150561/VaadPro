@@ -4100,8 +4100,8 @@ const v2_14_64_async = async () => {
   // The page posts its WHOLE sentLog (app.html commitBankImport) — reproduce exactly that.
   const sync = (disk, newKeys, month) => {
     const body = { sentLog: Object.assign({}, disk.sentLog, newKeys), bankMonthOverride: month };
-    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
-      ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
+    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'sentLogStaleKeys', 'crMonthAdd', 'paymentRateForMonth', 'recordPayment', 'console', blk)
+      ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.sentLogStaleKeys, S.crMonthAdd, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
     disk.sentLog = body.sentLog; disk.paymentHistory = body.paymentHistory;
     if (body.tenants) disk.tenants = body.tenants; if (body.defaultTariffs) disk.defaultTariffs = body.defaultTariffs;
     return body;
@@ -7354,9 +7354,9 @@ const v2_14_88_async = async () => {
     const body = { sentLog: Object.assign({}, disk.sentLog, newKeys), bankMonthOverride: MK };
     let status = 200, out = null;
     const res = { status(c) { status = c; return this; }, json(o) { out = o; return o; } };
-    new Function('req', 'res', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment',
+    new Function('req', 'res', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'sentLogStaleKeys', 'crMonthAdd', 'paymentRateForMonth', 'recordPayment',
       'validateProjectAllocations', 'writeProjectAllocations', 'console', blk)
-      ({ body, user: { tenantId: 'B' }, _projAllocs: allocs || null }, res, () => JSON.parse(JSON.stringify(disk)), S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey,
+      ({ body, user: { tenantId: 'B' }, _projAllocs: allocs || null }, res, () => JSON.parse(JSON.stringify(disk)), S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.sentLogStaleKeys, S.crMonthAdd,
         S.paymentRateForMonth, S.recordPayment, S.validateProjectAllocations, S.writeProjectAllocations, { error() {}, log() {} });
     if (status !== 200) return { status, out, body };
     const prev = JSON.parse(JSON.stringify(disk));
@@ -8205,8 +8205,8 @@ function v2_14_125() {
   { const src = lib.readSource('server.js'); const pd = src.slice(src.indexOf("app.post('/api/data', authMiddleware, (req, res) => {"));
     const blk = pd.slice(pd.indexOf('  if (req.body.sentLog) {'), pd.indexOf('  if (_undoPrev) {'));
     const d = fx(); const body = { sentLog: Object.assign({}, d.sentLog, { '1_ינואר': 'bank_import_2027-01-05T07:00:00.000Z_250_payer_X' }), bankMonthOverride: '2027-01' };
-    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
-      ({ body, user: { tenantId: 'B' } }, () => d, N.seedTariffsIfMissing, N.getMonthKey, N.hebMonthToMonthKey, N.sentLogMonthKey, N.paymentRateForMonth, N.recordPayment, { error() {}, log() {} });
+    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'sentLogStaleKeys', 'crMonthAdd', 'paymentRateForMonth', 'recordPayment', 'console', blk)
+      ({ body, user: { tenantId: 'B' } }, () => d, N.seedTariffsIfMissing, N.getMonthKey, N.hebMonthToMonthKey, N.sentLogMonthKey, N.sentLogStaleKeys, N.crMonthAdd, N.paymentRateForMonth, N.recordPayment, { error() {}, log() {} });
     t.eq('January bank import adds January only (was + April–July 2027)', body.paymentHistory[1].map(r => r.month).filter(m => m > '2026-12'), ['2027-01']);
     t.eq('…and nothing for a member who did not pay', body.paymentHistory[2].filter(r => r.month > '2026-12').length, 0); }
   { const { findFutureCopies } = require('./check-newyear'); const d = fx(); const clean = findFutureCopies(d, '2027-01').length;
@@ -8215,6 +8215,73 @@ function v2_14_125() {
     t.eq('check-newyear: finds only the copied record; a payment in advance is left alone', [clean, findFutureCopies(d, '2027-01').map(h => h.tid + ' ' + h.month)], [0, ['1 2027-04']]); }
 }
 v2_14_125();
+
+// v2.14.126 — last year's month is archived when it leaves the 12-month window; MAIN on the 1st.
+function v2_14_126() {
+  const lib = require('./test-lib');
+  t.section('v2.14.126 — sentLog archive (every month, two years) + main debt on the 1st');
+  const HEB = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+  const J = x => JSON.parse(JSON.stringify(x));
+  const val = (mk, a) => 'bank_import_' + mk + '-10T08:00:00.000Z_' + a + '_payer_X';
+  // member 1 pays every month on the 10th, 2026-04 → 2028-03; member 2 never pays; both have an extra account.
+  let d = { config: { amount: 250 }, defaultTariffs: [{ rate: 250, startDate: '2000-01-01', endDate: null }], closedMonths: ['2026-03'], closedMonthsExtra: ['2026-03'], sentLog: {}, paymentHistory: { 1: [], 2: [] },
+    tenants: [1, 2].map(id => ({ id, name: 'm' + id, customAmount: null, openingDebt: 0, extraAccounts: [{ id: 'x', label: 'ביטוח', type: 'fixed', frequency: 'monthly', amount: 50, openingDebt: 0, active: true }] })) };
+  const bad = []; let months = 0;
+  for (let y = 2026, m = 4; y < 2028 || m <= 3; m === 12 ? (m = 1, y++) : m++) {
+    const mk = y + '-' + String(m).padStart(2, '0'), h = HEB[m - 1]; months++;
+    const A = lib.loadServer(mk + '-02T10:00:00Z');
+    const prev = A.monthBeforeKey(mk);
+    if (!d.closedMonths.includes(prev)) { A.closeMonthUnpaidForBuilding(d, prev, HEB[Number(prev.slice(5)) - 1]); d.tenants.forEach(x => A.closeExtraAccountsUnpaid(d, x, prev)); d.closedMonthsExtra.push(prev); }
+    d = A.archiveOldSentLog(d);
+    const sp = i => A.splitCurrentMonthDebt(d, d.tenants[i], mk, h), ex = i => A.extraAccountSplit(d, d.tenants[i], d.tenants[i].extraAccounts[0], mk, h);
+    if (sp(0).owedNow !== 250 || sp(0).emBal.status !== 'unpaid' || ex(0).owedNow !== 50) bad.push(mk + ' start: ' + JSON.stringify([sp(0).owedNow, sp(0).emBal.status, ex(0).owedNow]));
+    if (!A.autoSendShouldRemind(d, d.tenants[0], mk)) bad.push(mk + ' no reminder');
+    d.sentLog['2_' + h] = 'sent_' + mk + '-05T08:00:00.000Z';
+    if (Object.keys(d.sentLog).some(k => k.startsWith('1_') && k.endsWith('_' + h))) bad.push(mk + ' key not free');
+    for (const k of ['1', '1__acc__x']) { const fee = k === '1' ? 250 : 50;
+      d.sentLog[k + '_' + h] = val(mk, A.accumulatePaidAmount(d.sentLog[k + '_' + h], fee)); (d.paymentHistory[k] = d.paymentHistory[k] || []).push({ month: mk, paid: true, amount: fee, paidAmount: fee, type: 'bank' }); }
+    d = A.archiveOldSentLog(d);
+    if (sp(0).owedNow !== 0 || ex(0).owedNow !== 0) bad.push(mk + ' after paying: ' + sp(0).owedNow + '/' + ex(0).owedNow);
+    if (sp(1).owedNow !== 250 * months || ex(1).owedNow !== 50 * months) bad.push(mk + ' debtor: ' + sp(1).owedNow + '/' + ex(1).owedNow + ' want ' + 250 * months);
+    if (d.sentLog['2_' + h] === undefined) bad.push(mk + ' reminder mark lost');
+    if (A.archiveOldSentLog(d) !== d || JSON.stringify(A.archiveOldSentLog(J(d))) !== JSON.stringify(d)) bad.push(mk + ' not idempotent');
+  }
+  t.eq('24 months in a row, main + extra: each month opens unpaid, pays once, debt adds up', [months, bad], [24, []]);
+  { const all = Object.values(d.sentLogArchive).reduce((s, x) => s + Object.keys(x).length, 0) + Object.keys(d.sentLog).length; t.eq('nothing deleted: 24 × (2 payments + 1 reminder)', all, 72); }
+
+  const Ap = lib.loadServer('2027-04-05T08:00:00Z');
+  const base = () => ({ config: { amount: 250 }, closedMonths: ['2027-03'], closedMonthsExtra: ['2027-03'], tenants: [{ id: 1, name: 'א', openingDebt: 0 }], sentLog: { '1_אפריל': val('2026-04', 230), '1_מאי': val('2026-05', 230) }, paymentHistory: { 1: [{ month: '2026-04', paid: true, amount: 230, paidAmount: 230 }, { month: '2026-05', paid: true, amount: 230, paidAmount: 230 }] } });
+  { const x = Ap.archiveOldSentLog(base()); t.eq('April 2026 leaves, May 2026 stays', [Object.keys(x.sentLog), Object.keys(x.sentLogArchive)], [['1_מאי'], ['2026-04']]);
+    t.eq('the old month is still readable by its real date', [Ap.sentLogValueFor(x, '1', '2026-04') === val('2026-04', 230), Ap.sentLogValueFor(x, '1', '2027-04'), Ap.sentLogValueFor(x, '1', '2026-05') === val('2026-05', 230)], [true, undefined, true]); }
+  { const x = base(); x.sentLog['1_אפריל'] = 'sent_2027-04-02T08:00:00.000Z'; t.eq('this year\'s reminder is never archived', Ap.archiveOldSentLog(x).sentLog['1_אפריל'], 'sent_2027-04-02T08:00:00.000Z');
+    x.sentLog['1_אפריל'] = val('2027-04', 250); t.eq('this year\'s payment without a record yet is never archived', Ap.archiveOldSentLog(x).sentLog['1_אפריל'], val('2027-04', 250)); }
+  t.eq('a payment of April 2027 without its record is not pulled back to April 2026', Ap.sentLogMonthKey('אפריל', val('2027-04', 250), '2027-04', [{ month: '2026-04', paid: true }]), '2027-04');
+  { const x = base(); x.sentLog['1_אפריל'] = 'paid'; t.eq('a value without a date goes by its record', Object.keys(Ap.archiveOldSentLog(x).sentLogArchive), ['2026-04']); }
+  { const x = base(); x.config.manualMonth = 'מאי'; t.eq('a month set by hand ahead frees that month too', Object.keys(Ap.archiveOldSentLog(x).sentLog), []); }
+  { // credit of a suspended month lives ONLY in the stored value (month-close never banks it)
+    const x = base(); x.tenants[0].openingDebt = -200; x.sentLog = { '1_אפריל': val('2026-04', 100) }; x.paymentHistory[1] = [{ month: '2026-04', paid: true, amount: 0, paidAmount: 100 }];
+    t.eq('credit of a suspended month survives the archive', [Ap.getCreditBalance(x, '1'), Ap.getCreditBalance(Ap.archiveOldSentLog(x), '1')], [300, 300]); }
+  { const src = lib.readSource('server.js');
+    const fn = n => lib.extractFunctions(src, [n]);
+    t.eq('runs on every load and every save', [/return archiveOldSentLog\(JSON\.parse/.test(fn('loadTenantData')), /archiveOldSentLog\(Object\.assign\(current, patch\)\)/.test(fn('saveTenantData'))], [true, true]);
+    t.eq('🧹 and 🧨 empty the archive', (src.match(/sentLogArchive: \{\},/g) || []).length, 2); }
+
+  // the 1st, before the close
+  const F = lib.loadServer('2027-02-01T06:00:00Z');
+  const one = (x) => Object.assign({ config: { amount: 250 }, closedMonths: ['2026-12'], closedMonthsExtra: ['2026-12'], sentLog: {}, paymentHistory: {} }, x);
+  const own = (d2) => { const before = JSON.stringify(d2); const s = F.splitCurrentMonthDebt(d2, d2.tenants[0], '2027-02', 'פברואר'); const a = [s.owedNow, s.owedPrior, s.credit];
+    if (JSON.stringify(d2) !== before) a.push('WROTE'); F.closeMonthUnpaidForBuilding(d2, '2027-01', 'ינואר'); const q = F.splitCurrentMonthDebt(d2, d2.tenants[0], '2027-02', 'פברואר'); a.push([q.owedNow, q.owedPrior, q.credit].join() === a.slice(0, 3).join()); return a; };
+  const T = (o, more) => one(Object.assign({ tenants: [Object.assign({ id: 1, name: 'א', openingDebt: 0 }, o)] }, more));
+  t.eq('January unpaid → in the debt before the close; same after it', own(T({})), [500, 250, 0, true]);
+  t.eq('unpaid + reminded', own(T({}, { sentLog: { '1_ינואר': 'sent_2027-01-25T09:00:00Z' }, paymentHistory: { 1: [{ month: '2027-01', paid: false, type: 'wa_sent', amount: 250 }] } })), [500, 250, 0, true]);
+  t.eq('partial 100', own(T({}, { sentLog: { '1_ינואר': val('2027-01', 100) }, paymentHistory: { 1: [{ month: '2027-01', paid: true, amount: 250, paidAmount: 100 }] } })), [400, 150, 0, true]);
+  t.eq('surplus 100', own(T({}, { sentLog: { '1_ינואר': val('2027-01', 350) }, paymentHistory: { 1: [{ month: '2027-01', paid: true, amount: 250, paidAmount: 350 }] } })), [150, 0, 100, true]);
+  t.eq('credit 250 covers January, not February', own(T({ openingDebt: -250 })), [250, 0, 0, true]);
+  t.eq('suspended → nothing added', own(T({ suspended: true, openingDebt: 70 })), [70, 70, 0, true]);
+  t.eq('a building that never closed a month → as before', F.splitCurrentMonthDebt(T({}, { closedMonths: [] }), T({}).tenants[0], '2027-02', 'פברואר').owedNow, 250);
+  { const x = T({}); const row = F.buildExcessDebtRows(Object.assign(x, { config: { amount: 250, excessDebtThreshold: 100 } })).rows[0]; t.eq('debt letter adds up on the 1st', [row.owed, row.months.reduce((s, m) => s + m.shortfall, 0) + row.openingDebt], [500, 500]); }
+}
+v2_14_126();
 
 v2_14_115();
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

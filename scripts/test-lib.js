@@ -78,7 +78,7 @@ const SERVER_FNS = [
   // v2.13.23 — year-boundary-safe Hebrew-month → monthKey
   'hebMonthToMonthKey',
   // v2.14.125 — year of a stored key + the previous month before its close
-  'sentLogMonthKey', 'extraPendingClose', 'monthCloseCatchUpDue', 'closeExtraAccountsUnpaid',
+  'sentLogMonthKey', 'sentLogStaleKeys', 'archiveOldSentLog', 'sentLogValueFor', 'mainCloseView', 'closeMonthUnpaidForBuilding', 'extraPendingClose', 'monthCloseCatchUpDue', 'closeExtraAccountsUnpaid',
   // v2.14.0 — חייבים חריגים (excessive debt)
   'getExcessDebtThreshold', 'buildDebtDetail', 'buildExcessDebtRows',
   'buildDebtDetailBlock', 'buildExcessDebtMessage', 'excessDefaultTemplate', 'feeText',
@@ -743,8 +743,8 @@ function runDataSync(S, disk, posted) {
   const pd = src.slice(src.indexOf("app.post('/api/data', authMiddleware, (req, res) => {"));
   const blk = pd.slice(pd.indexOf('  if (req.body.sentLog) {'), pd.indexOf('  if (_undoPrev) {'));
   const body = { sentLog: posted.sentLog, bankMonthOverride: posted.bankMonthOverride };
-  new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
-    ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
+  new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'sentLogStaleKeys', 'crMonthAdd', 'paymentRateForMonth', 'recordPayment', 'console', blk)
+    ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.sentLogStaleKeys, S.crMonthAdd, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
   disk.sentLog = body.sentLog; disk.paymentHistory = body.paymentHistory;
   if (body.tenants) disk.tenants = body.tenants; if (body.defaultTariffs) disk.defaultTariffs = body.defaultTariffs;
   if (posted.importedBankFingerprints) disk.importedBankFingerprints = posted.importedBankFingerprints;
