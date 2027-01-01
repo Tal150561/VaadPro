@@ -1502,6 +1502,29 @@ function hebMonthToMonthKey(hebMonth, refMonthKey) {
   return year + '-' + String(monthNum).padStart(2, '0');
 }
 
+// ── v2.14.125 — which YEAR a STORED sentLog key belongs to (incident 1.1.2027) ──
+// A sentLog key has a Hebrew month name and no year. Reading it with the CURRENT year
+// turned every 2026 payment into a 2027 one on 1 January: no frozen record was found for
+// 2027-04, the live fee (250) was used against the 230 that was paid → ₪140 phantom debt,
+// and the creditBanked / shortfallBanked stamps were missed. The value itself carries the
+// date it was written (bank_import_<ISO> / manual_paid_<ISO> / sent_<ISO>), so the year is
+// resolved against THAT date, never against today. A month paid ahead over New Year (written
+// in December for January), or an old month marked late (April 2026 marked in January 2027),
+// is recognised by its own paymentHistory record.
+// A value with no date → the reference year, exactly as before.
+function sentLogMonthKey(hebMonth, val, refMonthKey, history) {
+  const idx = HEBREW_MONTHS.indexOf(hebMonth);
+  if (idx < 0) return null;
+  const mm = String(idx + 1).padStart(2, '0');
+  const st = /^(?:bank_import|manual_paid|sent)_(\d{4}-(?:0[1-9]|1[0-2]))-\d{2}/.exec(String(val || ''));
+  if (!st) return String(refMonthKey).split('-')[0] + '-' + mm;
+  const mk = hebMonthToMonthKey(hebMonth, st[1]);
+  const has = k => (history || []).some(r => r && r.month === k && r.type !== 'wa_sent');
+  const next = (parseInt(mk, 10) + 1) + '-' + mm, prev = (parseInt(mk, 10) - 1) + '-' + mm;
+  if (has(mk)) return mk;
+  return has(next) ? next : has(prev) ? prev : mk;
+}
+
 // ════════════════════════════════════════════════════════════════
 // PARTIAL PAYMENT SUPPORT (v2.13.8) — Stage 1: derivation only
 // ════════════════════════════════════════════════════════════════
@@ -1817,7 +1840,7 @@ function calcShortfallFromSentLog(tenantData, tenantId, opts) {
     const hebMonth = key.slice(lastSep + 1);
     const idx = HEBREW_MONTHS.indexOf(hebMonth);
     if (idx < 0) return;                                  // legacy/ISO key -> untouched
-    const monthKey = year + '-' + String(idx + 1).padStart(2, '0');
+    const monthKey = sentLogMonthKey(hebMonth, sentLog[key], year + '-12', history);   // v2.14.125
     if (o.excludeMonthKey && monthKey === o.excludeMonthKey) return;
     const expected = getExpectedAmount(history, monthKey, live);
     const bal = calcMonthBalance(sentLog[key], expected);
@@ -1922,7 +1945,10 @@ function getMonthKey(config) {
   if (config && config.manualMonth) {
     const idx = HEBREW_MONTHS.indexOf(config.manualMonth);
     const now = new Date();
-    const year = now.getFullYear();
+    let year = now.getFullYear();
+    // v2.14.125 — a month fixed by hand in December and read in January is last year's
+    // (same > 6 rule as hebMonthToMonthKey; was December of the NEW year)
+    if (idx - now.getMonth() > 6) year -= 1;
     const month = idx >= 0 ? idx + 1 : now.getMonth() + 1;
     return year + '-' + String(month).padStart(2,'0');
   }
@@ -2510,7 +2536,7 @@ app.get('/api/data', authMiddleware, (req, res) => {
         const heb = key.slice(sep + 1);
         const idx = HEBREW_MONTHS.indexOf(heb);
         if (idx < 0) return; // legacy/ISO key — untouched
-        const mKey = String(mkNow).split('-')[0] + '-' + String(idx + 1).padStart(2, '0');
+        const mKey = sentLogMonthKey(heb, d.sentLog[key], mkNow, hist);   // v2.14.125
         monthBalances[heb] = calcMonthBalance(d.sentLog[key], getExpectedAmount(hist, mKey, live));
       });
       // v2.14.54 — the active-month split (emBal / totalNow / priorDebt) now lives in
@@ -2630,7 +2656,13 @@ app.post('/api/sentlog-key', authMiddleware, (req, res) => {
   const hebMonth = lastSep >= 0 ? String(key).slice(lastSep + 1) : null;
   const tenant = tenantId ? (d.tenants || []).find(t => String(t.id) === tenantId) : null;
   // Year-boundary safe (v2.13.23): infer the year relative to the current month.
-  const monthKey = hebMonth ? hebMonthToMonthKey(hebMonth, getMonthKey(d.config || {})) : null;
+  // v2.14.125 — un-marking: the year is in the stored value. Marking: the month selector only
+  // goes BACK 12 months, so a month later than the active one is last year's.
+  const _mkSl = getMonthKey(d.config || {});
+  const _oldSl = (d.sentLog || {})[key];
+  let monthKey = hebMonth ? hebMonthToMonthKey(hebMonth, _mkSl) : null;
+  if (monthKey && (value === null || value === undefined) && _oldSl) monthKey = sentLogMonthKey(hebMonth, _oldSl, _mkSl, d.paymentHistory[tenantId]);
+  else if (monthKey && monthKey > _mkSl) monthKey = (parseInt(monthKey, 10) - 1) + monthKey.slice(4);
 
   if (value === null || value === undefined) {
     delete d.sentLog[key];
@@ -2883,7 +2915,11 @@ app.post('/api/data', authMiddleware, (req, res) => {
       if (lastSep < 0) return;
       const tenantId = key.slice(0, lastSep);
       const hebMonth = key.slice(lastSep + 1);
-      const keyMonthKey = hebMonthToMonthKey(hebMonth, mk);
+      // v2.14.125 — a value that did NOT change in this save keeps the year it was written in;
+      // in January the old rule filed April–July of last year as paid months of THIS year.
+      const keyMonthKey = (String(_syncPrevSent[key] || '') === String(val))
+        ? sentLogMonthKey(hebMonth, val, mk, current.paymentHistory[tenantId])
+        : hebMonthToMonthKey(hebMonth, mk);
       if (!keyMonthKey) return; // unexpected key (e.g. legacy ISO key like _2026-04) — leave untouched
       const tenant = tenants.find(t => String(t.id) === tenantId);
       if (!tenant) return;
@@ -4594,14 +4630,31 @@ function extraBillingView(d, acc, mk) {
 //   owedCurrent = min(monthDue, owedNow)   (this month, after credit)
 //   owedPrior   = owedNow − owedCurrent
 // Returns null for an inactive account.
+// ── v2.14.125 — the previous month between the 1st at 00:00 and its close at 08:00 (server) ──
+// The split below reads openingDebt + the ACTIVE month. Until the close runs, the previous
+// month was in neither, so a payment made in it disappeared from the account (1.1.2027: a
+// project showed 750 instead of 1,250). While that close is still due, run the REAL close on a
+// COPY of this one account and read its result. Nothing is written. Same "due" rule as the
+// catch-up: a building that never closed a month is untouched.
+function extraPendingClose(d, t, acc, mkNow) {
+  const prev = monthBeforeKey(mkNow);
+  if (!monthCloseCatchUpDue(d.closedMonthsExtra, prev)) return null;
+  const phKey = String(t.id) + '__acc__' + acc.id;
+  const a = Object.assign({}, acc);
+  const v = Object.assign({}, d, { paymentHistory: { [phKey]: ((d.paymentHistory || {})[phKey] || []).map(r => Object.assign({}, r)) } });
+  closeExtraAccountsUnpaid(v, { id: t.id, extraAccounts: [a] }, prev);
+  return { openingDebt: parseFloat(a.openingDebt) || 0, history: v.paymentHistory[phKey] };
+}
+
 function extraAccountSplit(d, t, acc, mkNow, emNow) {
   if (!acc || acc.active === false) return null;
   const r2 = n => Math.round(n * 100) / 100;
   const tid = String(t.id);
   const phKey = tid + '__acc__' + acc.id;
-  const banked = parseFloat(acc.openingDebt) || 0;
+  const pend = extraPendingClose(d, t, acc, mkNow);   // v2.14.125
+  const banked = pend ? pend.openingDebt : (parseFloat(acc.openingDebt) || 0);
   let histDebt = 0;
-  ((d.paymentHistory || {})[phKey] || []).forEach(r => {
+  (pend ? pend.history : ((d.paymentHistory || {})[phKey] || [])).forEach(r => {
     if (r && !r.paid && r.type !== 'wa_sent' && r.month !== mkNow) histDebt += parseFloat(r.amount) || 0;
   });
   const prior = r2(banked + histDebt);
@@ -5048,7 +5101,7 @@ function buildDebtDetail(d, tenant, mkNow) {
     const heb = key.slice(sep + 1);
     const idx = HEBREW_MONTHS.indexOf(heb);
     if (idx < 0) return;                                  // legacy/ISO key — skip
-    const mKey = year + '-' + String(idx + 1).padStart(2, '0');
+    const mKey = sentLogMonthKey(heb, sentLog[key], year + '-12', history);   // v2.14.125
     if (suspendedNow && mKey === mkNow) return;            // ⏸ active month exempt
     const expected = getExpectedAmount(history, mKey, live);
     const bal = calcMonthBalance(sentLog[key], expected);

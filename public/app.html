@@ -2137,7 +2137,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.124';
+const HTML_VERSION = '2.14.125';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -10019,7 +10019,9 @@ function getPaidAmountForMonth(tenantId, monthName, defaultAmount) {
 function annualMonthKey(monthName) {
   const idx = MONTHS_HE.indexOf(monthName);
   if (idx < 0) return null;
-  return (new Date().getFullYear()) + '-' + String(idx + 1).padStart(2, '0');
+  // v2.14.125 — the sheet covers the last 12 months: a month later than today is last year's
+  const _n = new Date();
+  return (_n.getFullYear() - (idx > _n.getMonth() ? 1 : 0)) + '-' + String(idx + 1).padStart(2, '0');
 }
 function annualRecordFor(tenantId, monthName) {
   const mk = annualMonthKey(monthName);

@@ -1,3 +1,4 @@
+require('./test-clock');   // v2.14.125 — first line on purpose
 // ════════════════════════════════════════════════════════════════
 // test-money-server.js — server-side debt/credit math
 // Run: npm test    (or: node scripts/test-money-server.js)
@@ -4099,8 +4100,8 @@ const v2_14_64_async = async () => {
   // The page posts its WHOLE sentLog (app.html commitBankImport) — reproduce exactly that.
   const sync = (disk, newKeys, month) => {
     const body = { sentLog: Object.assign({}, disk.sentLog, newKeys), bankMonthOverride: month };
-    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
-      ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
+    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
+      ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
     disk.sentLog = body.sentLog; disk.paymentHistory = body.paymentHistory;
     if (body.tenants) disk.tenants = body.tenants; if (body.defaultTariffs) disk.defaultTariffs = body.defaultTariffs;
     return body;
@@ -7353,9 +7354,9 @@ const v2_14_88_async = async () => {
     const body = { sentLog: Object.assign({}, disk.sentLog, newKeys), bankMonthOverride: MK };
     let status = 200, out = null;
     const res = { status(c) { status = c; return this; }, json(o) { out = o; return o; } };
-    new Function('req', 'res', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'paymentRateForMonth', 'recordPayment',
+    new Function('req', 'res', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment',
       'validateProjectAllocations', 'writeProjectAllocations', 'console', blk)
-      ({ body, user: { tenantId: 'B' }, _projAllocs: allocs || null }, res, () => JSON.parse(JSON.stringify(disk)), S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey,
+      ({ body, user: { tenantId: 'B' }, _projAllocs: allocs || null }, res, () => JSON.parse(JSON.stringify(disk)), S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey,
         S.paymentRateForMonth, S.recordPayment, S.validateProjectAllocations, S.writeProjectAllocations, { error() {}, log() {} });
     if (status !== 200) return { status, out, body };
     const prev = JSON.parse(JSON.stringify(disk));
@@ -8150,6 +8151,70 @@ function v2_14_115() {
   t.eq('admin entry for a deleted user → 401', [call({ userId: 'gone', tenantId: 'TX', imp: 'tal@admin' }).status, call({ userId: 'gone', tenantId: 'TX', imp: 'tal@admin' }).next], [401, false]);
   t.eq('v2.14.120: a deleted user with a normal token → 401 (was allowed; changed ON PURPOSE)', [call({ userId: 'gone', tenantId: 'TX' }).status, call({ userId: 'gone', tenantId: 'TX' }).next], [401, false]);
 }
+
+// ════════════════════════════════════════════════════════════════
+// v2.14.125 — INCIDENT 1.1.2027: on New Year's morning every member who paid the old fee got a
+// phantom debt, and the project ignored December until the 08:00 close. REAL functions, frozen clock.
+// ════════════════════════════════════════════════════════════════
+function v2_14_125() {
+  const lib = require('./test-lib');
+  t.section('v2.14.125 — New Year: year of a stored month + the 1st before the close');
+  const HEB = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+  const J1 = '2027-01-01T06:20:00Z', D31 = '2026-12-31T20:00:00Z';
+  const N = lib.loadServer(J1), O = lib.loadServer(D31);
+  const bk = (m, amt) => 'bank_import_2026-' + String(m).padStart(2, '0') + '-20T07:00:00.000Z_' + amt + '_payer_X';
+  const AC = () => ({ id: 'p1', label: 'שיפוץ', type: 'fixed', frequency: 'monthly', amount: 1250, openingDebt: -500, payer: 'owner', active: true,
+    amountTariffs: [{ rate: 0, startDate: '2000-01-01', endDate: '2026-11-01' }, { rate: 750, startDate: '2026-11-01', endDate: '2026-12-01' },
+      { rate: 1250, startDate: '2026-12-01', endDate: '2027-02-01' }, { rate: 0, startDate: '2027-02-01', endDate: null }],
+    project: { total: 3250, installments: 3, startMonth: '2026-11' } });
+  const fx = () => {
+    const d = { config: { amount: 250 }, defaultTariffs: [{ rate: 230, startDate: '2000-01-01', endDate: '2026-11-01' }, { rate: 250, startDate: '2026-11-01', endDate: null }],
+      tenants: [{ id: 1, name: 'א', customAmount: null, openingDebt: 0, extraAccounts: [AC()] }, { id: 2, name: 'ב', customAmount: null, openingDebt: 0 }, { id: 3, name: 'ג', customAmount: null, openingDebt: 0 }],
+      closedMonths: ['2026-09', '2026-10', '2026-11'], closedMonthsExtra: ['2026-09', '2026-10', '2026-11'], sentLog: {}, paymentHistory: {} };
+    for (const id of [1, 2]) { d.paymentHistory[id] = [];
+      for (let m = 4; m <= 12; m++) { const fee = m < 11 ? 230 : 250, paid = id === 2 && m === 10 ? 480 : fee;
+        d.sentLog[id + '_' + HEB[m - 1]] = bk(m, paid);
+        d.paymentHistory[id].push(Object.assign({ month: '2026-' + String(m).padStart(2, '0'), paid: true, amount: fee, paidAmount: paid, type: 'bank' }, paid > fee ? { creditBanked: true } : {})); } }
+    // 3: a closed partial month, already in openingDebt
+    d.tenants[2].openingDebt = 130; d.sentLog['3_ספטמבר'] = bk(9, 100); d.sentLog['3_דצמבר'] = bk(12, 250);
+    d.paymentHistory[3] = [{ month: '2026-09', paid: true, amount: 230, paidAmount: 100, type: 'bank', shortfallBanked: true }, { month: '2026-12', paid: true, amount: 250, paidAmount: 250, type: 'bank' }];
+    const K = '1__acc__p1'; d.sentLog[K + '_נובמבר'] = bk(11, 1250); d.sentLog[K + '_דצמבר'] = bk(12, 750);
+    d.paymentHistory[K] = [{ month: '2026-11', paid: true, amount: 750, paidAmount: 1250, creditBanked: true }, { month: '2026-12', paid: true, amount: 1250, paidAmount: 750 }];
+    return d;
+  };
+  const main = (S, d, i) => { const s = S.splitCurrentMonthDebt(d, d.tenants[i], S.getMonthKey(d.config), S.getEffectiveMonth(d.config)); return [s.owedNow, s.priorDebt, s.credit]; };
+  const ext = (S, d) => { const s = S.extraAccountSplit(d, d.tenants[0], d.tenants[0].extraAccounts[0], S.getMonthKey(d.config), S.getEffectiveMonth(d.config)); return [s.owedNow, s.creditLeft]; };
+  t.eq('1.1: paid the old fee all year → only January (was 250 + 140)', main(N, fx(), 0), [250, 0, 0]);
+  t.eq('1.1: a surplus already banked is not counted again', main(N, fx(), 1), [250, 0, 0]);
+  t.eq('1.1: a partial already banked is not counted twice', main(N, fx(), 2), [380, 130, 0]);
+  t.eq('1.1: debt letter lists only January', N.buildDebtDetail(fx(), fx().tenants[1], '2027-01').months.map(m => m.monthKey), ['2027-01']);
+  t.eq('1.1 before the close: project = 1,250 (was 750)', ext(N, fx()), [1250, 0]);
+  { const d = fx(); const before = JSON.stringify(d); ext(N, d); t.eq('the preview of the close writes nothing', JSON.stringify(d), before);
+    const pv = N.projectMemberView(d, d.tenants[0], d.tenants[0].extraAccounts[0], '2027-01', 'ינואר'); t.eq('progress = what was really paid', [pv.paid, pv.remaining], [2000, 1250]);
+    N.closeExtraAccountsUnpaid(d, d.tenants[0], '2026-12'); d.closedMonthsExtra.push('2026-12');
+    t.eq('after the REAL close: same number', ext(N, d), [1250, 0]); }
+  t.eq('31.12: unchanged', [main(O, fx(), 0), ext(O, fx())], [[0, 0, 0], [0, 0]]);
+  { const d = fx(); d.closedMonthsExtra = []; t.eq('a building that never closed a month: openingDebt as is', ext(N, d), [750, 0]); }
+  { const d = fx(); const K = '1__acc__p1'; delete d.sentLog[K + '_דצמבר']; d.paymentHistory[K].pop(); t.eq('December not paid at all → in the debt before the close too', ext(N, d), [2000, 0]);
+    d.paymentHistory[K].push({ month: '2026-12', paid: false, amount: 1250 }); t.eq('…an unpaid record is not counted twice', ext(N, d), [2000, 0]); }
+  const mk = (h, v, ref, hist) => N.sentLogMonthKey(h, v, ref, hist);
+  t.eq('year comes from the value', [mk('אפריל', bk(5, 230), '2027-01'), mk('דצמבר', 'manual_paid_2027-01-03T08:00:00Z_amount_250', '2027-01'), mk('ינואר', 'sent_2027-01-25T09:00:00Z', '2027-06')], ['2026-04', '2026-12', '2027-01']);
+  t.eq('January paid ahead in December → by its record', mk('ינואר', bk(12, 250), '2027-01', [{ month: '2027-01', paid: true }]), '2027-01');
+  t.eq('April 2026 marked late, in January 2027 → by its record', mk('אפריל', 'manual_paid_2027-01-01T06:21:00Z_amount_230', '2027-01', [{ month: '2026-04', paid: true }]), '2026-04');
+  t.eq('no date in the value → reference year, as before', mk('אפריל', 'x', '2026-06'), '2026-04');
+  { const src = lib.readSource('server.js'); const pd = src.slice(src.indexOf("app.post('/api/data', authMiddleware, (req, res) => {"));
+    const blk = pd.slice(pd.indexOf('  if (req.body.sentLog) {'), pd.indexOf('  if (_undoPrev) {'));
+    const d = fx(); const body = { sentLog: Object.assign({}, d.sentLog, { '1_ינואר': 'bank_import_2027-01-05T07:00:00.000Z_250_payer_X' }), bankMonthOverride: '2027-01' };
+    new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
+      ({ body, user: { tenantId: 'B' } }, () => d, N.seedTariffsIfMissing, N.getMonthKey, N.hebMonthToMonthKey, N.sentLogMonthKey, N.paymentRateForMonth, N.recordPayment, { error() {}, log() {} });
+    t.eq('January bank import adds January only (was + April–July 2027)', body.paymentHistory[1].map(r => r.month).filter(m => m > '2026-12'), ['2027-01']);
+    t.eq('…and nothing for a member who did not pay', body.paymentHistory[2].filter(r => r.month > '2026-12').length, 0); }
+  { const { findFutureCopies } = require('./check-newyear'); const d = fx(); const clean = findFutureCopies(d, '2027-01').length;
+    d.paymentHistory[1].push({ month: '2027-04', paid: true, amount: 250, paidAmount: 230, type: 'bank' }, { month: '2027-01', paid: true, amount: 250, paidAmount: 250, type: 'bank' });
+    d.sentLog['2_פברואר'] = 'bank_import_2027-01-05T07:00:00.000Z_250_payer_X'; d.paymentHistory[2].push({ month: '2027-02', paid: true, amount: 250, paidAmount: 250, type: 'bank' });
+    t.eq('check-newyear: finds only the copied record; a payment in advance is left alone', [clean, findFutureCopies(d, '2027-01').map(h => h.tid + ' ' + h.month)], [0, ['1 2027-04']]); }
+}
+v2_14_125();
 
 v2_14_115();
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

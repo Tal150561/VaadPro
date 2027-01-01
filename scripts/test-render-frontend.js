@@ -1,3 +1,4 @@
+require('./test-clock');   // v2.14.125 — first line on purpose
 // ════════════════════════════════════════════════════════════════
 // test-render-frontend.js — EXECUTES real code from app.html / portal
 // Run: npm test    (or: node scripts/test-render-frontend.js)

@@ -77,6 +77,8 @@ const SERVER_FNS = [
   'buildCreditLine', 'buildCreditLinesFig',
   // v2.13.23 — year-boundary-safe Hebrew-month → monthKey
   'hebMonthToMonthKey',
+  // v2.14.125 — year of a stored key + the previous month before its close
+  'sentLogMonthKey', 'extraPendingClose', 'monthCloseCatchUpDue', 'closeExtraAccountsUnpaid',
   // v2.14.0 — חייבים חריגים (excessive debt)
   'getExcessDebtThreshold', 'buildDebtDetail', 'buildExcessDebtRows',
   'buildDebtDetailBlock', 'buildExcessDebtMessage', 'excessDefaultTemplate', 'feeText',
@@ -150,9 +152,11 @@ const SERVER_FNS = [
 // v2.14.80 (ה6) — + the billing-months resolver: the split, the report and the PROTECTED close
 // decide "is this a billing month" through extraBillsInMonth.
 const EXTRA_AMOUNT_FNS = ['monthInInterval', 'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'accTemplateFor', 'tplNameKey', 'crAccountKey', 'crSuspendedIn',
-  'billRotations', 'billDefaultMonths', 'billMatchRotation', 'billNormalize', 'billEntryAt', 'extraScheduleAt', 'extraBillsInMonth'];
+  'billRotations', 'billDefaultMonths', 'billMatchRotation', 'billNormalize', 'billEntryAt', 'extraScheduleAt', 'extraBillsInMonth',
+  'extraPendingClose', 'monthBeforeKey', 'monthCloseCatchUpDue', 'closeExtraAccountsUnpaid'];   // v2.14.125
 
-function loadServer() {
+// nowIso (v2.14.125) — freeze today inside the server functions (New Year, the 1st of a month).
+function loadServer(nowIso) {
   const src = readSource('server.js');
   const months = src.match(/const HEBREW_MONTHS = \[[^\]]*\];/);
   if (!months) throw new Error('test-lib: HEBREW_MONTHS not found in server.js');
@@ -182,7 +186,7 @@ function loadServer() {
     + 'function getOrCreatePortalUrl(){ return "https://portal.test/x"; }\n'
     + extractFunctions(src, SERVER_FNS)
     + 'module.exports={' + SERVER_FNS.join(',') + ',HEBREW_MONTHS,PAYER_DEFAULT_TEMPLATE};';
-  return runInSandbox(code);
+  return runInSandbox(code, nowIso ? { Date: class extends Date { constructor(...a) { super(...(a.length ? a : [nowIso])); } static now() { return +new Date(nowIso); } } } : {});
 }
 
 // ── Load the Agent bank-import analyzer (Fix #0 / v2.13.15) ────────
@@ -739,8 +743,8 @@ function runDataSync(S, disk, posted) {
   const pd = src.slice(src.indexOf("app.post('/api/data', authMiddleware, (req, res) => {"));
   const blk = pd.slice(pd.indexOf('  if (req.body.sentLog) {'), pd.indexOf('  if (_undoPrev) {'));
   const body = { sentLog: posted.sentLog, bankMonthOverride: posted.bankMonthOverride };
-  new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
-    ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
+  new Function('req', 'loadTenantData', 'seedTariffsIfMissing', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogMonthKey', 'paymentRateForMonth', 'recordPayment', 'console', blk)
+    ({ body, user: { tenantId: 'B' } }, () => disk, S.seedTariffsIfMissing, S.getMonthKey, S.hebMonthToMonthKey, S.sentLogMonthKey, S.paymentRateForMonth, S.recordPayment, { error() {}, log() {} });
   disk.sentLog = body.sentLog; disk.paymentHistory = body.paymentHistory;
   if (body.tenants) disk.tenants = body.tenants; if (body.defaultTariffs) disk.defaultTariffs = body.defaultTariffs;
   if (posted.importedBankFingerprints) disk.importedBankFingerprints = posted.importedBankFingerprints;
