@@ -3680,7 +3680,7 @@ const v2_14_64_async = async () => {
   // WA {חשבונות} block — the REAL buildAccountsBlock with its real dependencies
   const months = src.match(/const HEBREW_MONTHS = \[[^\]]*\];/)[0];
   const WA = lib.runInSandbox(months + '\n' + lib.extractFunctions(src, ['payerSlotResolve', 'resolvePayerPhone', 'buildAccountsBlock', 'extraAccountSplit', 'extraMonthKeyFor',
-    'getMonthKey', 'hebMonthToMonthKey', 'sentLogIsPayment', 'parseSentLogAmount'].concat(lib.EXTRA_AMOUNT_FNS)) + 'module.exports={buildAccountsBlock};');
+    'ilDay', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogIsPayment', 'parseSentLogAmount'].concat(lib.EXTRA_AMOUNT_FNS)) + 'module.exports={buildAccountsBlock};');
   const block = (d, accs) => WA.buildAccountsBlock(d, { id: 9, name: 'x', extraAccounts: accs }, EM).block;
   t.section('v2.14.64 — WA {חשבונות}: byte-identical where it was right, fixed where it was wrong');
   t.eq('unpaid → "• חשמל: *100 ₪*" (unchanged)', block(base(), [A({})]), '\n• חשמל: *100 ₪*');

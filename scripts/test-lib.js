@@ -58,7 +58,7 @@ function runInSandbox(code, extraGlobals = {}) {
 
 // ── Load the server's money functions ──────────────────────────────
 const SERVER_FNS = [
-  'getEffectiveMonth', 'getMonthKey',
+  'ilDay', 'getEffectiveMonth', 'getMonthKey', 'calcNextDue',   // v2.14.127: ilDay
   'parseSentLogAmount', 'sentLogIsPayment', 'getExpectedAmount',
   'calcMonthBalance', 'getDerivedCredit', 'calcShortfallFromSentLog',
   'calcTotalDebt', 'getCreditBalance', 'recordPayment',
@@ -200,7 +200,7 @@ function loadBankAnalyzer() {
   const splitMonths = src.match(/const SPLIT_MONTHS_HE = \[[^\]]*\];/);
   const code = (months ? months[0] + '\n' : '')
     + (splitMonths ? splitMonths[0] + '\n' : '')
-    + extractFunctions(src, ['getEffectiveMonth', 'getMonthKey', 'monthBeforeKey', 'splitWallMonthKey', 'applyPaymentToDebt', 'bankRowFingerprint', 'bankFpPrefixes', 'bankFpAlreadySeen', 'bankRowMonthKey', 'groupMatchesByMonth', 'prevMonthKey', 'monthsNamedInNote', 'splitOverpayAcrossMonths', 'monthInInterval', 'pickRateFromIntervals', 'resolveTariffRate', 'kwMatchCount', 'scoreTenantRowMatch', 'compareScore', 'resolveRowCandidates', 'parseSentLogAmount', 'accumulatePaidAmount', 'mergeExtraPaymentHistory', 'analyzeBankRowsServer', 'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'accTemplateFor', 'tplNameKey', 'crAccountKey', 'crSuspendedIn'])
+    + extractFunctions(src, ['ilDay', 'getEffectiveMonth', 'getMonthKey', 'monthBeforeKey', 'splitWallMonthKey', 'applyPaymentToDebt', 'bankRowFingerprint', 'bankFpPrefixes', 'bankFpAlreadySeen', 'bankRowMonthKey', 'groupMatchesByMonth', 'prevMonthKey', 'monthsNamedInNote', 'splitOverpayAcrossMonths', 'monthInInterval', 'pickRateFromIntervals', 'resolveTariffRate', 'kwMatchCount', 'scoreTenantRowMatch', 'compareScore', 'resolveRowCandidates', 'parseSentLogAmount', 'accumulatePaidAmount', 'mergeExtraPaymentHistory', 'analyzeBankRowsServer', 'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'accTemplateFor', 'tplNameKey', 'crAccountKey', 'crSuspendedIn'])
     + 'module.exports={getMonthKey,splitWallMonthKey,applyPaymentToDebt,bankRowFingerprint,bankRowMonthKey,groupMatchesByMonth,splitOverpayAcrossMonths,resolveTariffRate,parseSentLogAmount,accumulatePaidAmount,mergeExtraPaymentHistory,analyzeBankRowsServer};';
   return runInSandbox(code);
 }
@@ -255,7 +255,7 @@ function loadCloseRoute(building, nowDate) {
   const months = src.match(/const HEBREW_MONTHS = \[[^\]]*\];/)[0];
   const saved = [], captured = {};
   const code = months + '\n' + monthCloseLogSrc(src)
-    + extractFunctions(src, ['closeMonthUnpaidForBuilding', 'closeExtraAccountsForBuilding', 'closeExtraAccountsUnpaid', 'pickRateFromIntervals', 'resolveTariffRate'].concat(EXTRA_AMOUNT_FNS))
+    + extractFunctions(src, ['closeMonthUnpaidForBuilding', 'closeExtraAccountsForBuilding', 'closeExtraAccountsUnpaid', 'pickRateFromIntervals', 'resolveTariffRate', 'ilDay', 'getMonthKey'].concat(EXTRA_AMOUNT_FNS))
     + 'function handler(req, res) {' + handlerBody + '}\nmodule.exports = { handler };';
   const stubs = {
     loadTenantData: () => building,
@@ -450,7 +450,7 @@ function loadUndoRoute(building, reqBody) {
 // test drives the actual shipped logic (receipt guard, openingDebt subtraction,
 // sentLog write). The handler closes over resolveTariffRate + HEBREW_MONTHS, so
 // we inject those (extracted verbatim from server.js) into the sandbox.
-function loadApplyClosedMonth(building, reqBody) {
+function loadApplyClosedMonth(building, reqBody, nowIso) {
   const src = readSource('server.js');
   const start = src.indexOf("app.post('/api/apply-closed-month-payment'");
   if (start < 0) throw new Error('test-lib: /api/apply-closed-month-payment route not found');
@@ -478,8 +478,9 @@ function loadApplyClosedMonth(building, reqBody) {
     }
   };
   const code = months + '\n'
-    + extractFunctions(src, ['pickRateFromIntervals', 'resolveTariffRate'].concat(EXTRA_AMOUNT_FNS))   // v2.14.76 (1ג)
+    + extractFunctions(src, ['pickRateFromIntervals', 'resolveTariffRate', 'ilDay', 'getMonthKey', 'crMonthAdd'].concat(EXTRA_AMOUNT_FNS))   // v2.14.76 (1ג)
     + 'function handler(req, res) {' + handlerBody + '}\nmodule.exports = { handler };';
+  if (nowIso) stubs.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [nowIso])); } };   // v2.14.127
   const mod = runInSandbox(code, stubs);
   mod.handler(stubs.req, stubs.res);
   return { result: captured.result, status: captured.status, saved, building };
@@ -519,7 +520,7 @@ function loadApplyAmbiguous(building, reqBody) {
     }
   };
   const code = months + '\n'
-    + extractFunctions(src, ['getMonthKey', 'bankRowFingerprint', 'bankFpPrefixes', 'bankFpAlreadySeen', 'bankRowMonthKey', 'monthInInterval', 'pickRateFromIntervals', 'resolveTariffRate', 'crSuspendedIn', 'paymentRateForMonth', 'applyPaymentToDebt', 'recordPayment', 'parseSentLogAmount', 'accumulatePaidAmount',
+    + extractFunctions(src, ['ilDay', 'getMonthKey', 'bankRowFingerprint', 'bankFpPrefixes', 'bankFpAlreadySeen', 'bankRowMonthKey', 'monthInInterval', 'pickRateFromIntervals', 'resolveTariffRate', 'crSuspendedIn', 'paymentRateForMonth', 'applyPaymentToDebt', 'recordPayment', 'parseSentLogAmount', 'accumulatePaidAmount',
          // v2.14.78 (1ה) — the extra-account branch + the shared row key
          'ambiguousRowKey', 'accFpList', 'accLinkedToTemplate', 'mergeExtraPaymentHistory', 'extraIvAt', 'tplAmountForMonth', 'extraAmountForMonth', 'accTemplateFor', 'tplNameKey', 'crAccountKey', 'getLabels'])
     + src.match(/const LABELS = \{[\s\S]*?\n\};\n/)[0] + src.match(/const LABEL_LANG = [^;]*;/)[0]
@@ -576,7 +577,7 @@ function loadPortalRoute(d, tenantId) {
   const S = loadServer();
   const g = Object.assign({}, S, {
     loadPortalTokens: () => ({ tk: { tenantId: String(tenantId), tenantDataId: 'B', expires: Date.now() + 1e9 } }),
-    savePortalTokens() {}, loadTenantData: () => d, loadUsers: () => [],
+    savePortalTokens() {}, renewPortalEntry: () => false, loadTenantData: () => d, loadUsers: () => [],
     getLabels: () => ({}), t: () => 'x'
   });
   const names = Object.keys(g);
@@ -599,7 +600,7 @@ async function loadSendOneRoute(d, tenantId) {
   const S = loadServer();
   const months60 = src.match(/const HEBREW_MONTHS = \[[^\]]*\];/)[0];
   const X = runInSandbox(months60 + '\n' + extractFunctions(src, ['payerSlotResolve', 'resolvePayerPhone', 'buildAccountsBlock', 'extraAccountSplit', 'extraMonthKeyFor',
-      'getMonthKey', 'hebMonthToMonthKey', 'sentLogIsPayment', 'parseSentLogAmount'].concat(EXTRA_AMOUNT_FNS))
+      'ilDay', 'getMonthKey', 'hebMonthToMonthKey', 'sentLogIsPayment', 'parseSentLogAmount'].concat(EXTRA_AMOUNT_FNS))
     + 'module.exports={resolvePayerPhone,buildAccountsBlock};');
   let msg = null;
   const g = Object.assign({}, S, X, {

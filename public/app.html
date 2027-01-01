@@ -2137,7 +2137,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.126';
+const HTML_VERSION = '2.14.127';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -6616,6 +6616,9 @@ function parseDate(v){
   if(/^\d{1,2}\.\d{1,2}\.\d{4}/.test(s)){
     const p=s.split('.'); return new Date(p[2],p[1]-1,p[0]);
   }
+  // v2.14.127 — DD/MM/YY, DD.MM.YY (was read the American way: 01/02/27 → January, or not at all)
+  const yy = /^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2})$/.exec(s);
+  if(yy && +yy[1] >= 1 && +yy[1] <= 31 && +yy[2] >= 1 && +yy[2] <= 12) return new Date(2000 + (+yy[3]), +yy[2] - 1, +yy[1]);
   // YYYY-MM-DD
   if(/^\d{4}-\d{2}-\d{2}/.test(s)){
     return new Date(s);
@@ -6757,17 +6760,18 @@ function prevMonthKey(mk) {
 
 // Extract DISTINCT Hebrew month keys named in a free-text note, resolved against
 // refYear. Word-bounded so "מאיה" doesn't match "מאי". Returns YYYY-MM strings in
-// the order the months appear on the calendar (not the order typed). Empty if
-// none. Cross-year note (e.g. "דצמבר ינואר") not supported → returns as found and
-// the count-guard in the caller will simply decline to split (safe).
-function monthsNamedInNote(note, refYear) {
+// the order the months appear on the calendar (not the order typed). Empty if none.
+// v2.14.127 — refMon = the month the money arrived in. A named month more than half a year AHEAD
+// of it is last year's ("דצמבר ינואר" paid in January 2027 = 2026-12 + 2027-01; before, half the
+// payment went to December 2027 and the member stayed in debt). No refMon → refYear, as before.
+function monthsNamedInNote(note, refYear, refMon) {
   if (!note) return [];
   const s = String(note);
   const found = new Set();
   for (let i = 0; i < SPLIT_MONTHS_HE.length; i++) {
     const name = SPLIT_MONTHS_HE[i];
     const re = new RegExp('(?:^|[\\s,/(\\-])' + name + '(?=[\\s,/)\\-]|$)');
-    if (re.test(s)) found.add(refYear + '-' + String(i + 1).padStart(2, '0'));
+    if (re.test(s)) found.add((refYear - (refMon && i + 1 - refMon > 6 ? 1 : 0)) + '-' + String(i + 1).padStart(2, '0'));
   }
   return Array.from(found).sort();
 }
@@ -6818,7 +6822,7 @@ function splitOverpayAcrossMonths(buckets, opts) {
 
   // ── Strategy A: note names exactly `mult` months ──────────────────────
   const refYear = opts.refYear != null ? opts.refYear : parseInt(String(onlyMk).split('-')[0]);
-  const named = monthsNamedInNote(note, refYear);
+  const named = monthsNamedInNote(note, refYear, Number(String(onlyMk).split('-')[1]));
   let targetMonths = null;
   if (named.length === mult) {
     // Use the named months verbatim (they may include the row's own month). Only
@@ -10109,7 +10113,12 @@ async function annualAppendAccountSheets(wb, year) {
   if (!hasExtras) return '';
   var rep = null;
   try {
-    var r = await fetch(API + '/collection-report?from=' + year + '-01&to=' + year + '-12&rows=all');
+    var from = year + '-01', to = year + '-12';
+    if (/^\d{4}-\d{4}$/.test(String(year))) {   // v2.14.127 — two years → the last 12 months
+      var n0 = new Date(), f0 = new Date(n0.getFullYear(), n0.getMonth() - 11, 1), ym = function(x) { return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
+      from = ym(f0); to = ym(n0);
+    }
+    var r = await fetch(API + '/collection-report?from=' + from + '&to=' + to + '&rows=all');
     rep = await r.json();
   } catch (e) { rep = null; }
   if (!rep || !Array.isArray(rep.members)) return ' (ללא גיליונות החשבונות הנוספים' + (rep && rep.error ? ': ' + rep.error : '') + ')';
@@ -10132,7 +10141,7 @@ async function exportAnnualPayments() {
   if (!data.tenants || !data.tenants.length) { toast('⚠️ אין ' + lbl('persons'), 'error'); return; }
 
   const cfg    = data.config || {};
-  const year   = new Date().getFullYear();
+  const nowY   = new Date().getFullYear();
 
   // Determine which months have any data
   const activeMonths = MONTHS_HE.filter(function(m) {
@@ -10143,13 +10152,19 @@ async function exportAnnualPayments() {
   // Always include current month
   const curMonth = MONTHS_HE[new Date().getMonth()];
   if (!activeMonths.includes(curMonth)) activeMonths.push(curMonth);
+  // v2.14.127 — the sheet is the last 12 months: in time order, and when it covers two years the
+  // file name and the month columns say which year (was "2027" with the months of 2026 inside).
+  activeMonths.sort(function(a, b) { return String(annualMonthKey(a)).localeCompare(String(annualMonthKey(b))); });
+  const firstY = Number(String(annualMonthKey(activeMonths[0])).slice(0, 4));
+  const year   = firstY < nowY ? firstY + '-' + nowY : nowY;
+  const colName = function(m) { return firstY < nowY ? m + ' ' + String(annualMonthKey(m)).slice(0, 4) : m; };
 
   // ── Build header row ──────────────────────────────────────────
   // Fixed cols: דירה | שם | טלפון | [month cols...] | סה"כ שולם | סה"כ חסר
   const headerFixed = ['דירה', 'שם', 'טלפון'];
   // Each month → two sub-columns: "סטטוס" + "סכום"
   const monthCols = [];
-  activeMonths.forEach(function(m) { monthCols.push(m + ' – סטטוס', m + ' – סכום'); });
+  activeMonths.forEach(function(m) { monthCols.push(colName(m) + ' – סטטוס', colName(m) + ' – סכום'); });
   const headerSummary = ['סה"כ שולם', 'סה"כ חסר', 'חוב מצטבר אמיתי'];
   const header = headerFixed.concat(monthCols).concat(headerSummary);
 

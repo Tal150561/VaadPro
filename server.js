@@ -1451,11 +1451,18 @@ app.post('/api/bridge/ack', (req, res) => {
 });
 
 // ── Helpers ──────────────────────────────────────────────────────
+// v2.14.127 — today in ISRAEL, 'YYYY-MM-DD' (Railway runs UTC). On the 1st, until 02:00 / 03:00,
+// the server was still in the previous month while the page was in the new one: a payment marked at
+// 00:30 on 1.1.2027 was filed as January 2026 and disappeared. The ACTIVE month and the start day of
+// a tariff use this clock. The month-close jobs keep their own (08:00 server time).
+function ilDay(dt) {
+  const f = ilDay.f || (ilDay.f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }));
+  return f.format(dt || new Date());
+}
 function getEffectiveMonth(config) {
-  const now = new Date();
   const names = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
   if (config && config.manualMonth) return config.manualMonth;
-  return names[now.getMonth()];
+  return names[Number(ilDay().slice(5, 7)) - 1];
 }
 
 // Returns YYYY-MM key for paymentHistory (independent of display month name)
@@ -1516,7 +1523,9 @@ function sentLogMonthKey(hebMonth, val, refMonthKey, history) {
   const idx = HEBREW_MONTHS.indexOf(hebMonth);
   if (idx < 0) return null;
   const mm = String(idx + 1).padStart(2, '0');
-  const st = /^(?:bank_import|manual_paid|sent)_(\d{4}-(?:0[1-9]|1[0-2]))-\d{2}/.exec(String(val || ''));
+  const st = /^(?:bank_import|manual_paid|sent)_(\d{4}-(?:0[1-9]|1[0-2]))-(\d{2})(?:T(2[1-3]):[\d:.]+Z)?/.exec(String(val || ''));
+  // v2.14.127 — the stamp is UTC; late on the last day of a month it is already the 1st in Israel
+  if (st && st[3] && Number(st[2]) >= 28) st[1] = ilDay(new Date(st[1] + '-' + st[2] + 'T' + st[3] + ':30:00Z')).slice(0, 7);
   if (!st) return String(refMonthKey).split('-')[0] + '-' + mm;
   const mk = hebMonthToMonthKey(hebMonth, st[1]);
   const has = k => (history || []).some(r => r && r.month === k && r.type !== 'wa_sent');
@@ -2006,16 +2015,15 @@ function getMonthKey(config) {
   // If manual month is set, map Hebrew name back to YYYY-MM
   if (config && config.manualMonth) {
     const idx = HEBREW_MONTHS.indexOf(config.manualMonth);
-    const now = new Date();
-    let year = now.getFullYear();
+    const nowMon = Number(ilDay().slice(5, 7)) - 1;
+    let year = Number(ilDay().slice(0, 4));
     // v2.14.125 — a month fixed by hand in December and read in January is last year's
     // (same > 6 rule as hebMonthToMonthKey; was December of the NEW year)
-    if (idx - now.getMonth() > 6) year -= 1;
-    const month = idx >= 0 ? idx + 1 : now.getMonth() + 1;
+    if (idx - nowMon > 6) year -= 1;
+    const month = idx >= 0 ? idx + 1 : nowMon + 1;
     return year + '-' + String(month).padStart(2,'0');
   }
-  const now = new Date();
-  return now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+  return ilDay().slice(0, 7);
 }
 
 // Write a payment record to paymentHistory (permanent archive, never reset)
@@ -2859,7 +2867,7 @@ app.post('/api/data', authMiddleware, (req, res) => {
       const prevById = {};
       (prev.tenants || []).forEach(t => { prevById[String(t.id)] = t; });
       const dfltRateNow = pickRateFromIntervals(prev.defaultTariffs, '2999-12');
-      const today = new Date().toISOString().split('T')[0];
+      const today = ilDay();   // v2.14.127
       req.body.tenants.forEach(t => {
         const before = prevById[String(t.id)];
         // Preserve any interval history the client omitted.
@@ -2921,7 +2929,7 @@ app.post('/api/data', authMiddleware, (req, res) => {
         // First time: seed one open interval at the NEW amount (no history to preserve).
         dt = [{ rate: newAmt, startDate: '2000-01-01', endDate: null }];
       } else if (oldAmt == null || newAmt !== oldAmt) {
-        dt = closeAndOpenInterval(dt, newAmt, new Date().toISOString().split('T')[0]);
+        dt = closeAndOpenInterval(dt, newAmt, ilDay());   // v2.14.127
       }
       if (req.body.defaultTariffs == null) req.body.defaultTariffs = dt;
     } catch (e) { console.error('[default-tariff-maint]', e.message); }
@@ -7450,9 +7458,12 @@ function saveMaintenance(tenantId, tasks) {
  */
 function calcNextDue(lastDone, frequencyMonths) {
   if (!lastDone) return null;
-  const d = new Date(lastDone);
-  d.setMonth(d.getMonth() + frequencyMonths);
-  return d.toISOString().split('T')[0];
+  // v2.14.127 — 30.1 + 1 month = 28.2 (was 2.3: the short month was skipped, and the task stayed
+  // on the 1st from then on)
+  const p = String(lastDone).slice(0, 10).split('-').map(Number);
+  const last = new Date(Date.UTC(p[0], p[1] - 1 + Number(frequencyMonths) + 1, 0));
+  if (isNaN(last.getTime())) return null;
+  return last.toISOString().slice(0, 8) + String(Math.min(p[2], last.getUTCDate())).padStart(2, '0');
 }
 
 // GET — רשימת משימות תחזוקה
@@ -7573,10 +7584,8 @@ app.post('/api/maintenance/:id/alert', authMiddleware, async (req, res) => {
 // parameter: it always closes the PREVIOUS calendar month, same as the cron.
 app.post('/api/close-previous-month', authMiddleware, (req, res) => {
   try {
-    const now = new Date();
-    const prevDate     = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prevKey      = prevDate.getFullYear() + '-' + String(prevDate.getMonth() + 1).padStart(2, '0');
-    const prevHebMonth = HEBREW_MONTHS[prevDate.getMonth()];
+    const prevKey      = monthBeforeKey(getMonthKey({}));   // v2.14.127 — the month the page names (Israel)
+    const prevHebMonth = HEBREW_MONTHS[Number(prevKey.slice(5)) - 1];
 
     const d = loadTenantData(req.user.tenantId);
     if (!d.tenants || !d.tenants.length) {
@@ -7741,8 +7750,14 @@ app.post('/api/apply-closed-month-payment', authMiddleware, (req, res) => {
 
     // sentLog key so the month reads as paid in every derivation.
     const slKey = isExtra ? (phKey + '_' + heb) : (tid + '_' + heb);
+    // v2.14.127 — a month older than the 12-month window goes to the archive: its name in sentLog
+    // belongs to THIS year's month by now (approving July 2026 in July 2027 erased July 2027).
     if (!d.sentLog) d.sentLog = {};
-    d.sentLog[slKey] = `manual_paid_${new Date().toISOString()}_${paid}_payer_${payerName || ''}`;
+    const slVal = `manual_paid_${new Date().toISOString()}_${paid}_payer_${payerName || ''}`;
+    if (month < crMonthAdd(getMonthKey({}), -11)) {
+      d.sentLogArchive = Object.assign({}, d.sentLogArchive || {});
+      d.sentLogArchive[month] = Object.assign({}, d.sentLogArchive[month] || {}, { [slKey]: slVal });
+    } else d.sentLog[slKey] = slVal;
 
     // Drop this hit from the pending queue (match tenant+month+scope+account).
     if (Array.isArray(d.pendingClosedMonthPayments)) {
@@ -7752,6 +7767,7 @@ app.post('/api/apply-closed-month-payment', authMiddleware, (req, res) => {
     }
 
     const savePatch = { sentLog: d.sentLog, paymentHistory: d.paymentHistory, tenants: d.tenants };
+    if (d.sentLogArchive) savePatch.sentLogArchive = d.sentLogArchive;
     if (Array.isArray(d.pendingClosedMonthPayments)) savePatch.pendingClosedMonthPayments = d.pendingClosedMonthPayments;
     saveTenantData(req.user.tenantId, savePatch);
 
@@ -9348,6 +9364,15 @@ function savePortalTokens(tokens) {
 }
 
 // Helper: קבל/צור portal URL לדייר (לשימוש בשליחת WA)
+// v2.14.127 — a link in use never expires: a year from the LAST time it was opened or sent (was a
+// year from the day it was made → saved bookmarks would die one after the other). Written at most
+// once in 30 days. Returns true when the caller has to save.
+const PORTAL_LINK_MS = 365 * 24 * 60 * 60 * 1000;
+function renewPortalEntry(entry, now) {
+  if (!entry || !(entry.expires > now) || entry.expires - now > PORTAL_LINK_MS - 30 * 24 * 60 * 60 * 1000) return false;
+  entry.expires = now + PORTAL_LINK_MS;
+  return true;
+}
 function getOrCreatePortalUrl(tenantDataId, tenantId, tenantName) {
   const tokens = loadPortalTokens();
   const now = Date.now();
@@ -9358,7 +9383,10 @@ function getOrCreatePortalUrl(tenantDataId, tenantId, tenantName) {
   const existing = Object.entries(tokens).find(([, v]) =>
     v.tenantDataId === tenantDataId && v.tenantId === String(tenantId) && v.expires > now
   );
-  if (existing) return appUrl + '/tenant-portal.html?token=' + existing[0];
+  if (existing) {
+    if (renewPortalEntry(existing[1], now)) savePortalTokens(tokens);
+    return appUrl + '/tenant-portal.html?token=' + existing[0];
+  }
   // צור חדש
   const token = require('uuid').v4().replace(/-/g,'').substring(0,20);
   tokens[token] = {
@@ -9403,6 +9431,7 @@ app.post('/api/portal/token', authMiddleware, (req, res) => {
       v.expires > now
     );
     if (existingEntry) {
+      if (renewPortalEntry(existingEntry[1], now)) savePortalTokens(tokens);
       console.log('[Portal] reusing existing token for tenant', tenantId);
       return res.json({ ok: true, token: existingEntry[0], url: appUrl + '/tenant-portal.html?token=' + existingEntry[0] });
     }
@@ -9680,6 +9709,7 @@ app.get('/api/portal/:token', (req, res) => {
     savePortalTokens(tokens);
     return res.status(410).json({ ok: false, error: 'לינק פג תוקף' });
   }
+  if (renewPortalEntry(entry, Date.now())) savePortalTokens(tokens);   // v2.14.127
     const d = loadTenantData(entry.tenantDataId);
   const tenant = d.tenants.find(t => String(t.id) === entry.tenantId);
   if (!tenant) return res.status(404).json({ ok: false, error: getLabels((d && d.config) || {}).person + ' לא נמצא' });
@@ -10375,6 +10405,9 @@ function bankRowMonthKey(dateVal) {
   }
   if (!d && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s))   { const p = s.split('/'); d = new Date(p[2], p[1]-1, p[0]); }
   if (!d && /^\d{1,2}\.\d{1,2}\.\d{4}/.test(s))    { const p = s.split('.'); d = new Date(p[2], p[1]-1, p[0]); }
+  // v2.14.127 — DD/MM/YY, DD.MM.YY (was read the American way: 01/02/27 → January, or not at all)
+  const yy = d ? null : /^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2})$/.exec(s);
+  if (yy && +yy[1] >= 1 && +yy[1] <= 31 && +yy[2] >= 1 && +yy[2] <= 12) d = new Date(2000 + (+yy[3]), +yy[2] - 1, +yy[1]);
   if (!d && /^\d{4}-\d{2}-\d{2}/.test(s))          { d = new Date(s); }
   // ⚠️ Guard (mirrors client parseDate): a bare number that isn't an Excel serial
   // is an אסמכתא / סכום / קוד בנק, NOT a date. `new Date("6819")` = year 6819 →
@@ -10401,17 +10434,18 @@ function prevMonthKey(mk) {
 
 // Extract DISTINCT Hebrew month keys named in a free-text note, resolved against
 // refYear. Word-bounded so "מאיה" doesn't match "מאי". Returns YYYY-MM strings in
-// the order the months appear on the calendar (not the order typed). Empty if
-// none. Cross-year note (e.g. "דצמבר ינואר") not supported → returns as found and
-// the count-guard in the caller will simply decline to split (safe).
-function monthsNamedInNote(note, refYear) {
+// the order the months appear on the calendar (not the order typed). Empty if none.
+// v2.14.127 — refMon = the month the money arrived in. A named month more than half a year AHEAD
+// of it is last year's ("דצמבר ינואר" paid in January 2027 = 2026-12 + 2027-01; before, half the
+// payment went to December 2027 and the member stayed in debt). No refMon → refYear, as before.
+function monthsNamedInNote(note, refYear, refMon) {
   if (!note) return [];
   const s = String(note);
   const found = new Set();
   for (let i = 0; i < SPLIT_MONTHS_HE.length; i++) {
     const name = SPLIT_MONTHS_HE[i];
     const re = new RegExp('(?:^|[\\s,/(\\-])' + name + '(?=[\\s,/)\\-]|$)');
-    if (re.test(s)) found.add(refYear + '-' + String(i + 1).padStart(2, '0'));
+    if (re.test(s)) found.add((refYear - (refMon && i + 1 - refMon > 6 ? 1 : 0)) + '-' + String(i + 1).padStart(2, '0'));
   }
   return Array.from(found).sort();
 }
@@ -10462,7 +10496,7 @@ function splitOverpayAcrossMonths(buckets, opts) {
 
   // ── Strategy A: note names exactly `mult` months ──────────────────────
   const refYear = opts.refYear != null ? opts.refYear : parseInt(String(onlyMk).split('-')[0]);
-  const named = monthsNamedInNote(note, refYear);
+  const named = monthsNamedInNote(note, refYear, Number(String(onlyMk).split('-')[1]));
   let targetMonths = null;
   if (named.length === mult) {
     // Use the named months verbatim (they may include the row's own month). Only
@@ -11211,7 +11245,7 @@ app.post('/api/import-bank', bankSyncAuth, upload.single('file'), (req, res) => 
     // Column A (v2.13.16): lazy-seed tariff tables so a retroactive import freezes
     // the historical rate for importMonthKey, not today's customAmount.
     const seededImport = seedTariffsIfMissing(d);
-    const importMonthKey = monthKey || (() => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0'); })();
+    const importMonthKey = monthKey || getMonthKey({});
     // ── v2.14.38: record paymentHistory against EACH month written to sentLog, not
     // only the single fallback `month`. Before, this loop read one key (tenantId_month)
     // and wrote ONE paymentHistory record — so a split payment (v2.14.4 multi-row, or

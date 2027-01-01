@@ -51,17 +51,18 @@ function prevMonthKey(mk) {
 
 // Extract DISTINCT Hebrew month keys named in a free-text note, resolved against
 // refYear. Word-bounded so "מאיה" doesn't match "מאי". Returns YYYY-MM strings in
-// the order the months appear on the calendar (not the order typed). Empty if
-// none. Cross-year note (e.g. "דצמבר ינואר") not supported → returns as found and
-// the count-guard in the caller will simply decline to split (safe).
-function monthsNamedInNote(note, refYear) {
+// the order the months appear on the calendar (not the order typed). Empty if none.
+// v2.14.127 — refMon = the month the money arrived in. A named month more than half a year AHEAD
+// of it is last year's ("דצמבר ינואר" paid in January 2027 = 2026-12 + 2027-01; before, half the
+// payment went to December 2027 and the member stayed in debt). No refMon → refYear, as before.
+function monthsNamedInNote(note, refYear, refMon) {
   if (!note) return [];
   const s = String(note);
   const found = new Set();
   for (let i = 0; i < SPLIT_MONTHS_HE.length; i++) {
     const name = SPLIT_MONTHS_HE[i];
     const re = new RegExp('(?:^|[\\s,/(\\-])' + name + '(?=[\\s,/)\\-]|$)');
-    if (re.test(s)) found.add(refYear + '-' + String(i + 1).padStart(2, '0'));
+    if (re.test(s)) found.add((refYear - (refMon && i + 1 - refMon > 6 ? 1 : 0)) + '-' + String(i + 1).padStart(2, '0'));
   }
   return Array.from(found).sort();
 }
@@ -123,7 +124,7 @@ function splitOverpayAcrossMonths(buckets, opts) {
 
   // ── Strategy A: note names exactly `mult` months ──────────────────────
   const refYear = opts.refYear != null ? opts.refYear : parseInt(String(onlyMk).split('-')[0]);
-  const named = monthsNamedInNote(note, refYear);
+  const named = monthsNamedInNote(note, refYear, Number(String(onlyMk).split('-')[1]));
   let targetMonths = null;
   if (named.length === mult) {
     // Use the named months verbatim (they may include the row's own month). Only
