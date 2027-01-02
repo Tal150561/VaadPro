@@ -298,6 +298,17 @@ function use2faCode(admin, code) {
   t.backup.splice(i, 1); return true;
 }
 
+/**
+ * v2.14.128 — member ids that appear on more than one row of `next` and did NOT already appear
+ * as often in `prev`. One id = one ledger: two members on one id share payments, debt, credit
+ * and links. (Ids already doubled in the store are left alone, or no save would ever pass.)
+ * @param {object[]} prev stored members @param {object[]} next posted members @returns {string[]}
+ */
+function newDuplicateIds(prev, next) {
+  const count = list => { const m = new Map(); (Array.isArray(list) ? list : []).forEach(t => { if (t && t.id != null) m.set(String(t.id), (m.get(String(t.id)) || 0) + 1); }); return m; };
+  const before = count(prev);
+  return [...count(next)].filter(([id, n]) => n > 1 && n > (before.get(id) || 0)).map(([id]) => id);
+}
 /** Ids are written into onclick="fn(<id>)" by the page → refuse any that could leave it. */
 function hasUnsafeId(list) {
   return Array.isArray(list) && list.some(x => x && x.id != null && (typeof x.id === 'object' || /[\s<>"'`()&;\\]/.test(String(x.id))));
@@ -2813,6 +2824,12 @@ app.post('/api/data', authMiddleware, (req, res) => {
   req._projAllocs = (req.body && Array.isArray(req.body.projectAllocations) && req.body.projectAllocations.length) ? req.body.projectAllocations : null;
   if (req.body && 'projectAllocations' in req.body) delete req.body.projectAllocations;
   if (req._projAllocs && !req.body.sentLog) return res.status(400).json({ ok: false, error: 'פיצול פרויקט: חסר sentLog' });
+  // v2.14.128 — a save may not create two members with one id. limitError = the key that every page
+  // version already shows (and then reloads). A full backup restore carries paymentHistory → not blocked.
+  if (Array.isArray(req.body.tenants) && !req.body.paymentHistory) {
+    const _prevD = loadTenantData(req.user.tenantId);
+    if (newDuplicateIds(_prevD.tenants, req.body.tenants).length) return res.json({ ok: false, limitError: true, error: 'השמירה נעצרה: שני ' + getLabels(_prevD.config || {}).persons + ' קיבלו אותו מזהה. רעננו את הדף (Ctrl+Shift+R) ונסו שוב.' });
+  }
   // בדוק מגבלת דיירים אם יש עדכון של רשימת דיירים
   if (req.body.tenants) {
     const users = loadUsers();
@@ -9693,6 +9710,7 @@ function portalAccountsView(d, tenant, mk, em) {
     out.push({ id: acc.id, label: acc.label || 'חשבון נוסף', frequency: sP.frequency,
       billingLabel: billMonthsLabel(sP), nextBilling: nbP, nextBillingLabel: nbP ? HEBREW_MONTHS[Number(nbP.slice(5)) - 1] + ' ' + nbP.slice(0, 4) : '',
       suspended: acc.suspended === true, status: sp.status, charge: sp.charge, paidNow: sp.paidNow,
+      monthDue: sp.monthDue,   // v2.14.128 (0c) — gross month due; the page used to subtract by itself
       owedCurrent: sp.owedCurrent, owedPrior: sp.owedPrior, owedNow: sp.owedNow,
       creditLeft: sp.creditLeft, creditApplied: sp.creditApplied, history,
       ...(pv ? { project: { total: pv.total, paid: pv.paid, remaining: pv.remaining, left: pv.left, status: pv.status, statusLabel: pv.statusLabel, progressText: pv.progressText } } : {}) });

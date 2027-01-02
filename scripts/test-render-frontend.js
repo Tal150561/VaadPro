@@ -2904,9 +2904,9 @@ t.section('v2.14.44 — settings ? buttons open the right guide sub-anchor');
   // (11.12 backup: תמי שיפוץ לובי — charge 1250, credit 250 → owed 1000).
   {
     const AV2 = [{ id: 'L', label: 'שיפוץ לובי', frequency: 'monthly', history: [], status: 'unpaid',
-      charge: 1250, paidNow: 0, owedCurrent: 1000, owedPrior: 0, owedNow: 1000, creditLeft: 0, creditApplied: 250 },
+      charge: 1250, paidNow: 0, monthDue: 1250, owedCurrent: 1000, owedPrior: 0, owedNow: 1000, creditLeft: 0, creditApplied: 250 },
       { id: 'Q', label: 'חשמל', frequency: 'monthly', history: [], status: 'partial',
-      charge: 300, paidNow: 100, owedCurrent: 150, owedPrior: 0, owedNow: 150, creditLeft: 0, creditApplied: 50 },
+      charge: 300, paidNow: 100, monthDue: 200, owedCurrent: 150, owedPrior: 0, owedNow: 150, creditLeft: 0, creditApplied: 50 },
       { id: 'R', label: 'מים', frequency: 'monthly', history: [], status: 'unpaid',
       charge: 100, paidNow: 0, owedCurrent: 100, owedPrior: 40, owedNow: 140, creditLeft: 0, creditApplied: 0 }];
     const P2 = runP({ tenant: { extraAccounts: [] }, current: { monthKey: '2026-12' }, accountsView: AV2, grandTotal: 1290 });
@@ -6274,7 +6274,7 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
 
   const T1 = () => [{ id: 1, name: 'דנה', phone: '0501234567', keywords: 'כהן', openingDebt: 0 }];
   const run = async () => {
-    { const x = mk(cfg.payers, { findKeywordCollisions: () => [{ keyword: 'כהן', members: [] }] }, ['addTenant'], T1());
+    { const x = mk(cfg.payers, { findKeywordCollisions: () => [{ keyword: 'כהן', members: [] }] }, ['addTenant', 'newMemberId', 'usedMemberIds'], T1());
       x.el('inName').value = 'רון'; x.el('inPhone').value = '0501234568'; x.el('inKeywords').value = 'כהן';
       await x.F.addTenant();
       t.eq('add: both messages use the term', [x.out.toasts[0].includes('משותפת למשלם קיים'), x.out.toasts[1], x.c.data.tenants.length], [true, '✅ משלם נוסף!', 2]); }
@@ -6406,5 +6406,42 @@ global.__crRuns = (global.__crRuns || []).concat([(async () => {
   t.eq('guard: "חברים" only for WhatsApp groups and the terms card', lines.filter(([, l]) => /(?<![א-ת_])[להבמ]{0,2}חברים(?![א-ת_])/.test(l) && !/g\.size|kibbutz: \{|משנה את המונחים/.test(l)).map(x => x[0] + ': ' + x[1].trim().slice(0, 80)), []);
   t.eq('guide: no member word left outside groups / examples', gd.split('\n').filter(l => /(?<![א-ת_])[להבמ]{0,2}חברים(?![א-ת_])/.test(l.replace(/⟦[\s\S]*?⟧/g, '')) && !/קבוצ/.test(l)).length, 0);
 }
+
+// ── v2.14.128 — one member = one id ───────────────────────────────
+// Real page code: plan + confirm of a 158-row file (the size of נווה ים) into an empty building.
+(global.__crRuns = global.__crRuns || []).push((async () => {
+  const ap = readSource('public/app.html'), fns = ['tenantHeaderToKey', 'parseMoneyCell', 'rowToFields', 'planTenantImport', 'newMemberId', 'usedMemberIds', 'confirmImport'];
+  const KEYS = ['id', 'name', 'phone', 'keywords', 'customAmount', 'openingDebt'];
+  const row = (i, id, phone) => [id || '', 'חבר ' + i, phone || '050' + String(1000000 + i), 'חבר' + i, '100', String(i)];
+  const run = async (tenants, rows, answer) => {
+    const posts = [], toasts = [], win = {}, data = { tenants };
+    const F = new Function('data', 'window', 'document', 'API', 'fetch', 'loadData', 'render', 'toast', 'tfAccountCommitNeeded', 'lbl', extractFunctions(ap, fns).replace(/^async function confirmImport/m, 'async function confirmImport') + '\nreturn { planTenantImport, confirmImport };')
+      (data, win, { getElementById: () => ({}) }, '/api', async (u, o) => { posts.push(JSON.parse(o.body)); return { json: async () => answer || { ok: true } }; }, async () => {}, () => {}, (m, k) => toasts.push([k, m]), () => false, () => 'דיירים');
+    const plan = F.planTenantImport(tenants, KEYS, rows); win._importPlan = plan; await F.confirmImport();
+    return { plan, posts, toasts, data };
+  };
+  const big = await run([], Array.from({ length: 158 }, (_, i) => row(i)));
+  t.eq('158 new members → 158 different ids, each keeps its own debt', [new Set(big.posts[0].tenants.map(x => String(x.id))).size, big.posts[0].tenants.every((x, i) => x.openingDebt === i)], [158, true]);
+  t.eq('the accounts / links of a row follow its own new id', big.plan.creates.every((c, i) => c.newId === big.data.tenants[i].id), true);
+  { const H = new Function('data', extractFunctions(ap, ['newMemberId', 'usedMemberIds']) + '\nreturn { newMemberId, usedMemberIds };')({ tenants: Array.from({ length: 2000 }, (_, i) => ({ id: Date.now() - 500 + i })) });
+    const used = H.usedMemberIds(), got = [H.newMemberId(used), H.newMemberId(used)];
+    t.eq('ids already taken by stored members are skipped', [got[0] !== got[1], used.size], [true, 2002]); }
+  t.eq('no random member id left on the page; the manual add uses the same helper', [/Math\.random\(\)\*1000/.test(ap), /const newT=\{id:newMemberId\(usedMemberIds\(\)\)/.test(ap)], [false, true]);
+  const two = () => [{ id: 7, name: 'א', phone: '0501111111', openingDebt: 0, customAmount: 100 }];
+  const sameId = await run(two(), [row(1, '7'), row(2, '7', '0502222222')]);
+  t.eq('two rows with one id: the second is refused, the first is kept', [sameId.plan.updates.length, sameId.plan.creates.length, sameId.plan.errors.map(e => e.row), sameId.data.tenants[0].name], [1, 0, [3], 'חבר 1']);
+  t.eq('the error names the first row', sameId.plan.errors[0].msg.includes('כמו שורה 2'), true);
+  const samePhone = await run(two(), [row(1, '', '050-1111111'), row(2, '', '0501111111')]);
+  t.eq('two id-less rows on one stored phone: the second is refused', [samePhone.plan.updates.length, samePhone.plan.errors.length], [1, 1]);
+  const newShared = await run([], [row(1, '', '0501111111'), row(2, '', '0501111111')]);
+  t.eq('a shared phone between NEW rows is allowed, as before (warning only)', [newShared.plan.creates.length, newShared.plan.errors.length, newShared.plan.warnings.length], [2, 0, 1]);
+  const oldFile = await run([], [row(1, '55'), row(2, '55', '0502222222')]);
+  t.eq('an old export with a doubled id into an empty building → two separate members', [oldFile.plan.creates.length, new Set(oldFile.data.tenants.map(x => x.id)).size], [2, 2]);
+  const refused = await run([], [row(1)], { ok: false, limitError: true, error: 'השמירה נעצרה' });
+  t.eq('a save the server refused is shown, not reported as success', refused.toasts.map(x => x[0]), ['error']);
+  t.eq('portal: the gross month figure is the server\'s', /acc\.creditApplied > 0 \? acc\.monthDue : acc\.owedCurrent/.test(readSource('public/tenant-portal.html')), true);
+  const gd = readSource('public/vaadpro-guide.js');
+  t.eq('guide: explains the refused row', gd.includes('id="vpg-import-same"'), true);
+})());
 
 Promise.all(global.__crRuns || []).then(() => process.exit(t.done() ? 1 : 0), e => { console.error(e); process.exit(1); });

@@ -114,6 +114,12 @@ async function server() {
     ok('meeting answer still saved', (await call('POST', '/api/portal/meetings/' + mid + '/confirm', { token: pt, type: 'disagree', note: 'לא מסכים' })).b.ok === true && (await call('GET', '/api/portal/meetings?token=' + pt)).b.meetings[0].myConfirmation.note === 'לא מסכים');
     ok('an id that could leave onclick → 400, nothing saved', (await call('POST', '/api/data', { tenants: [{ id: '1);x(', name: 'n' }] }, H(A))).s === 400 && (await call('GET', '/api/data', undefined, H(A))).b.tenants[0].name === 'dana');
     ok('normal ids pass (number, decimal, uuid)', (await call('POST', '/api/data', { tenants: [{ id: 1, name: 'dana' }, { id: 1.5, name: 'b' }, { id: 'a1-b2', name: 'c' }] }, H(A))).b.ok === true);
+    // v2.14.128 — one member = one id (the real route)
+    const ids = async () => (await call('GET', '/api/data', undefined, H(A))).b.tenants.map(x => x.id);
+    const before128 = JSON.stringify(await ids()), dupe = await call('POST', '/api/data', { tenants: [{ id: 1, name: 'dana' }, { id: 9, name: 'x' }, { id: 9, name: 'y' }] }, H(A));
+    ok('two members with one id → refused with a message, nothing saved', dupe.b.ok === false && dupe.b.limitError === true && /אותו מזהה/.test(dupe.b.error) && JSON.stringify(await ids()) === before128);
+    ok('a full backup restore is not blocked, and saving afterwards still works', (await call('POST', '/api/data', { tenants: [{ id: 1, name: 'dana' }, { id: 9, name: 'x' }, { id: 9, name: 'y' }], paymentHistory: {} }, H(A))).b.ok === true && (await call('POST', '/api/data', { tenants: [{ id: 1, name: 'dana' }, { id: 9, name: 'x2' }, { id: 9, name: 'y' }] }, H(A))).b.ok === true);
+    await call('POST', '/api/data', { tenants: [{ id: 1, name: 'dana' }, { id: 1.5, name: 'b' }, { id: 'a1-b2', name: 'c' }] }, H(A));
     section('5. Bridge + installer closed in server mode');
     const sec = { 'x-bridge-secret': 'test-bridge' };
     for (const [m, url, b, h] of [['GET', '/api/bridge/config', undefined, H(E)], ['GET', '/api/bridge/download', undefined, H(E)], ['POST', '/api/bridge/status', { tenantId: 't', status: 'qr', qrDataUrl: 'x' }, sec], ['GET', '/api/bridge/queue/t', undefined, sec], ['POST', '/api/bridge/ack', {}, sec], ['GET', '/API/Bridge/config', undefined, H(E)], ['POST', '/api/installer/token', {}, H(E)], ['POST', '/api/installer/redeem', { token: 'x' }], ['GET', '/api/admin/init-modules?secret=test-bridge'], ['GET', '/vaadpro-setup.bat'], ['GET', '/vaadpro-setup.ps1']])

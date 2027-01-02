@@ -8283,5 +8283,27 @@ function v2_14_126() {
 }
 v2_14_126();
 
+function v2_14_128() {
+  const lib = require('./test-lib');
+  t.section('v2.14.128 — one member = one id; 0c: the portal card gets the gross month from the server');
+  const src = lib.readSource('server.js'), { newDuplicateIds: nd } = lib.runInSandbox(lib.extractFunctions(src, ['newDuplicateIds']) + 'module.exports={newDuplicateIds};');
+  const L = (...ids) => ids.map(id => ({ id }));
+  t.eq('two new rows with one id (number / text are the same id)', nd(L(1), L(1, 2, '2')), ['2']);
+  t.eq('a new row on a stored id', nd(L(1), L(1, 1)), ['1']);
+  t.eq('ids already doubled in the store do not block a save', nd(L(1, 1, 2), L(1, 1, 2, 3)), []);
+  t.eq('a third row on a doubled id is new', nd(L(1, 1), L(1, 1, 1)), ['1']);
+  t.eq('no members / empty', [nd(undefined, L(1)), nd(L(1), [])], [[], []]);
+  const { findDuplicateIds } = require('./check-duplicate-ids');
+  t.eq('the scan: who shares, and how many ledger keys', findDuplicateIds({ tenants: [{ id: 1, name: 'א' }, { id: 12, name: 'ב' }, { id: '1', name: 'ג' }], paymentHistory: { 1: [], 12: [], '1__acc__x': [] }, sentLog: { '1_מאי': 'x', '12_מאי': 'x' }, sentLogArchive: { '2026-01': { '1_ינואר': 'x' } } }),
+    [{ id: '1', rows: [{ row: 2, name: 'א' }, { row: 4, name: 'ג' }], ledger: 4 }]);
+  const S3 = lib.loadServer(), mk = S3.getMonthKey({}), em = S3.getEffectiveMonth({});
+  const d = { config: {}, tenants: [{ id: 1, name: 'א', customAmount: 100, extraAccounts: [{ id: 'a', label: 'ביטוח', type: 'fixed', amount: 300, openingDebt: -50 }, { id: 's', label: 'מושהה', amount: 40, openingDebt: 20, suspended: true }] }], sentLog: { ['1__acc__a_' + em]: 'manual_paid_x_amount_100' }, paymentHistory: {} };
+  const v = lib.loadPortalRoute(d, 1).accountsView;
+  t.eq('REAL portal route: monthDue = split.monthDue (gross), owedCurrent net of credit', v.map(a => [a.monthDue, a.owedCurrent, a.owedNow]), [[200, 150, 150], [0, 0, 20]]);
+  const det = S3.buildDebtDetail(d, d.tenants[0], mk).accounts;
+  t.eq('0c: suspended account — letter, portal and split agree (carried debt only)', [det.find(a => a.label === 'מושהה').total, det.find(a => a.label === 'מושהה').months.length, S3.extraAccountSplit(d, d.tenants[0], d.tenants[0].extraAccounts[1], mk, em).owedNow], [20, 0, 20]);
+}
+v2_14_128();
+
 v2_14_115();
 (async () => { await v2_14_57_async(); await v2_14_64_async(); await v2_14_79_async(); await v2_14_85_async(); await v2_14_86_async(); await v2_14_87_async(); await v2_14_88_async(); process.exit(t.done() ? 1 : 0); })();

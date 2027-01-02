@@ -2137,7 +2137,7 @@ let data = { tenants:[], config:{amount:300,sendDay:1,sendHour:9,sendMinute:0,ma
 // against data.serverVersion (from /api/data) in applyVersionStamp(); a mismatch
 // means the browser is serving a stale cached page, so the operator is told to
 // hard-refresh (Ctrl+Shift+R). BUMP THIS TO MATCH package.json ON EVERY app.html release.
-const HTML_VERSION = '2.14.127';
+const HTML_VERSION = '2.14.128';
 
 // v2.14.37 — paint the header version stamp and toggle the red refresh warning.
 // Called from loadData() after data arrives. serverVersion may be absent on an
@@ -4136,7 +4136,7 @@ async function addTenant() {
   const gushChelka=(document.getElementById('inGushChelka')?document.getElementById('inGushChelka').value:'').trim();
   const suspEl=document.getElementById('inSuspended');
   const suspended = suspEl ? suspEl.checked : false;
-  const newT={id:Date.now(),name:name,phone:phone,email:email||'',keywords:kw,customAmount:customAmount||null,openingDebt:openingDebt||0,propertyLabel:propertyLabel||'',aptNumber:aptNumber||'',gushChelka:gushChelka||''};
+  const newT={id:newMemberId(usedMemberIds()),name:name,phone:phone,email:email||'',keywords:kw,customAmount:customAmount||null,openingDebt:openingDebt||0,propertyLabel:propertyLabel||'',aptNumber:aptNumber||'',gushChelka:gushChelka||''};
   if (suspended) newT.suspended = true;
   // v2.14.41 (B): soft heads-up if this member's keyword(s) already belong to
   // another member. NOT blocking — shared keywords are legitimate (two כהן);
@@ -4461,6 +4461,19 @@ function rowToFields(headerKeys, row) {
   return f;
 }
 
+// v2.14.128 — a member id that no row has yet. The import used Date.now()+random(1000): in one file
+// of 158 rows that gave 8 pairs of members ONE id, i.e. one shared ledger (נווה ים, 29.12.2026).
+// `used` = Set of String ids, updated here, so a loop never returns the same id twice.
+function newMemberId(used) {
+  var id = Date.now();
+  while (used.has(String(id))) id++;
+  used.add(String(id));
+  return id;
+}
+function usedMemberIds() {
+  return new Set((data.tenants || []).map(function(t) { return String(t.id); }));
+}
+
 // The heart of the importer: given existing tenants + parsed rows, compute the
 // preview plan WITHOUT mutating anything. Returns { updates, creates, errors, warnings }.
 // Identity: id first, then phone (for id-less rows). Never deletes.
@@ -4487,6 +4500,7 @@ function planTenantImport(existingTenants, headerKeys, dataRows) {
     if (t.phone) byPhone[String(t.phone).replace(/\D/g,'')] = t;
   });
   var seenPhones = {};
+  var matchedRow = {};   // v2.14.128 — stored member id → the file row that took it
 
   for (var r = 0; r < dataRows.length; r++) {
     var rowNum = r + 2; // +1 for header, +1 for 1-based
@@ -4525,6 +4539,14 @@ function planTenantImport(existingTenants, headerKeys, dataRows) {
     var idKey = (f.id || '').trim();
     if (idKey && byId[idKey]) match = byId[idKey];
     else if (phone && byPhone[phone.replace(/\D/g,'')]) match = byPhone[phone.replace(/\D/g,'')];
+
+    // v2.14.128 — two rows of the file on ONE stored member (same id, or no id and a shared phone):
+    // the second used to overwrite the first silently.
+    if (match && matchedRow[String(match.id)]) {
+      plan.errors.push({ row:rowNum, msg:'"' + name + '" — מזוהה עם אותה רשומה כמו שורה ' + matchedRow[String(match.id)] + ' (אותו id או אותו טלפון) — השורה לא תיובא' });
+      continue;
+    }
+    if (match) matchedRow[String(match.id)] = rowNum;
 
     var normPhone = phone.replace(/\D/g,'');
     if (seenPhones[normPhone]) {
@@ -4836,9 +4858,10 @@ async function confirmImport() {
     if (u.fields.suspended === true) t.suspended = true;
     else if (u.fields.suspended === false) delete t.suspended;
   });
+  const usedIds = usedMemberIds();   // v2.14.128
   plan.creates.forEach(function(c){
     var nt = {
-      id:Date.now()+Math.floor(Math.random()*1000),
+      id:newMemberId(usedIds),
       name:c.fields.name, phone:c.fields.phone, email:c.fields.email,
       keywords:c.fields.keywords, customAmount:c.fields.customAmount,
       openingDebt:c.fields.openingDebt, propertyLabel:c.fields.propertyLabel,

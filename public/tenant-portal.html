@@ -1153,9 +1153,8 @@ function renderUnifiedBreakdown(d, main) {
       // also says "− קרדיט X", the month part must be the gross month charge, or the line
       // reads "1,000 ₪ החודש − קרדיט 250 ₪" next to a 1,000 total. Same as the main line
       // (mainCurrent = monthDue, gross). No credit → unchanged.
-      var accMonthDue = (acc.creditApplied > 0 && typeof acc.charge === 'number')
-        ? Math.max(0, Math.round((acc.charge - (parseFloat(acc.paidNow) || 0)) * 100) / 100)
-        : acc.owedCurrent;
+      // v2.14.128 (0c) — the gross figure itself comes from the server (monthDue).
+      var accMonthDue = acc.creditApplied > 0 ? acc.monthDue : acc.owedCurrent;
       var monthPart = acc.status === 'paid' ? 'החודש שולם'
                     : acc.status === 'exempt' ? 'החודש: פטור'
                     : acc.status === 'notBilling' ? 'אין חיוב החודש' + (nextTxt ? ' (הבא: ' + nextTxt + ')' : '')
